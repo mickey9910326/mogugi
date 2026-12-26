@@ -49,6 +49,8 @@ export const eventIdOwnerFarm = -8;
 export const eventIdOwnerConditions = -9;
 export const eventIdOwnerExtraSets = -10;
 export const eventIdOwnerReads = -11;
+export const eventIdOwnerAstrology = -12;
+export const eventIdOwnerPets = -13;
 
 export type eventBase = {
     EventId: eventId;
@@ -305,6 +307,10 @@ export type ownerReads = {
     ticks: readState | null;
     circles: readState | null;
     farm: readState | null;
+    charts?: readState | null;
+    /** The deck, the card levels and the chart in use. */
+    cards?: readState | null;
+    pets?: readState | null;
 };
 
 export type eventOwnerReads = eventBase & {
@@ -315,7 +321,36 @@ export type eventOwnerReads = eventBase & {
     Ticks: readState | null;
     Circles: readState | null;
     Farm: readState | null;
+    Charts?: readState | null;
+    Cards?: readState | null;
+    Pets?: readState | null;
 }
+
+/** The star charts and cards; each is null when not read. The game sends no card levels for some characters. */
+export type ownerAstrology = {
+    /** Effect ids by chart, skill and slot, 0 = empty slot; a null chart is empty. */
+    charts: (number[][] | null)[] | null;
+    /** The chart in use, 0 = the first. */
+    active: number | null;
+    /** Five card ids, 0 = empty. */
+    deck: number[] | null;
+    /** Of the cards 1 to 22. */
+    cardLevels: number[] | null;
+};
+
+export type eventOwnerAstrology = eventBase & {
+    EventId: -12;
+    Charts: ownerAstrology['charts'];
+    Active: number | null;
+    Deck: number[] | null;
+    CardLevels: number[] | null;
+}
+
+/** One pet of the account. cumulatedLevel is without the current level; both are absent when not read. */
+export type ownerPet = { race: number; level?: number; cumulatedLevel?: number };
+
+/** As of the login: the game does not send the list again. Null = not read. */
+export type eventOwnerPets = eventBase & { EventId: -13; Pets: ownerPet[] | null }
 
 export type magicCircle = { ability: number; level: number }
 

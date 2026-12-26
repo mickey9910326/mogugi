@@ -2,7 +2,7 @@
 import { computed, onActivated, ref, shallowRef, watch } from 'vue';
 import {
     db, enchantInfoMap, enchantNameMap, itemNameMap, itemUpgradeMap, manualFormMap, metalwareMap, skillNameMap,
-    ownerCharacterName, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerProfile, ownerReads, ownerStats, ownerTotems,
+    ownerAstrology, ownerCharacterName, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems,
 } from '@/store';
 import { buildTip, displayName, isRelicPocket } from '@/lib/itemTooltip';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
@@ -13,6 +13,7 @@ import {
 } from '@/lib/gearModel';
 import { gearStardust } from '@/lib/gearCode';
 import { readItems } from '@/lib/gearReads';
+import { NO_EXTRA, loadExtraTables } from '@/lib/extraInfo';
 import { circleInfo } from '@/lib/magicCircles';
 import { ARCANA_BY_SKILL } from '@/lib/arcanaTable';
 import { TABLES, buildGearData } from '@/vendor/gear/data.js';
@@ -23,6 +24,7 @@ import { useContextMenu, type MenuItem } from '../../ui/useContextMenu';
 import { useToast } from '../../ui/useToast';
 import CircleDetail from './CircleDetail.vue';
 import CharacterInfo from './CharacterInfo.vue';
+import ExtraInfo from './ExtraInfo.vue';
 import GearCodeBar from './GearCodeBar.vue';
 import ReadGuide from './ReadGuide.vue';
 import SourceBoard from './SourceBoard.vue';
@@ -39,6 +41,8 @@ const live = computed(() => ({
     totems: ownerTotems.value,
     magicCircles: ownerMagicCircles.value,
     extraSets: ownerExtraSets.value,
+    astrology: ownerAstrology.value,
+    pets: ownerPets.value,
     reads: ownerReads.value,
     panel: ownerStats.value,
     profile: ownerProfile.value,
@@ -48,7 +52,7 @@ const live = computed(() => ({
 // With auto-update off the page freezes on the last refresh.
 const autoFetch = ref(loadSetting('equipmentAutoFetch', true, (v): v is boolean => typeof v === 'boolean'));
 const frozen = shallowRef<typeof live.value>({
-    equipment: [], totems: null, magicCircles: null, extraSets: null, reads: null, panel: null, profile: null, farm: null, name: '',
+    equipment: [], totems: null, magicCircles: null, extraSets: null, astrology: null, pets: null, reads: null, panel: null, profile: null, farm: null, name: '',
 });
 // Conditions change far more often, so they are kept apart from the rest: only the model and the code read them.
 const frozenConditions = shallowRef<typeof ownerConditions.value>(null);
@@ -92,7 +96,9 @@ const totems = computed(() => (data.value.totems ?? []).map(({ eid, item }) => {
 
 // Loaded once per database; until then the stats are blank.
 const tables = shallowRef<GearTables | null>(null);
+const extraTables = shallowRef(NO_EXTRA);
 function load() {
+    loadExtraTables(db.value).then(loaded => { extraTables.value = loaded; });
     loadGearTables(db.value).then(loaded => { tables.value = loaded; });
 }
 load();
@@ -207,7 +213,7 @@ function rowMenu(e: MouseEvent, row: GearRow) {
     </div>
 
     <ReadGuide :items="reads" :replay="data.reads?.replay ?? false" />
-    <GearCodeBar :input="gearInput" :lacking="lacking" @copy="copy" />
+    <GearCodeBar :input="gearInput" :lacking="lacking" :pets-failed="!!data.reads?.pets?.failed" @copy="copy" />
 
     <div class="cols">
       <section class="block">
@@ -276,6 +282,17 @@ function rowMenu(e: MouseEvent, row: GearRow) {
       :warning="warning"
       @row-menu="rowMenu"
     />
+
+    <section class="block extra">
+      <h3 data-block-title>星盤、特性與寵物</h3>
+      <ExtraInfo
+        :astrology="data.astrology"
+        :skill-ranks="data.profile?.skillRanks ?? null"
+        :pets="data.pets"
+        :reads="data.reads"
+        :tables="extraTables"
+      />
+    </section>
   </div>
 </template>
 
@@ -304,6 +321,7 @@ function rowMenu(e: MouseEvent, row: GearRow) {
     border-radius: var(--radius);
     background: var(--c-surface);
 }
+.extra { margin-top: var(--space-4); }
 h3 { margin: 0 0 var(--space-3); font-size: var(--fs-md); }
 /* 812px = two 400px columns and the gap. */
 @container (min-width: 812px) {

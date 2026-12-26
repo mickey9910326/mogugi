@@ -46,8 +46,8 @@ async function decode(code: string): Promise<string> {
 describe('encodeGear', () => {
     it('round-trips behind the prefix as base64url', async () => {
         const code = await encodeGear(input());
-        expect(code.startsWith('mogugi-gear:1:')).toBe(true);
-        expect(code.slice('mogugi-gear:1:'.length)).toMatch(/^[A-Za-z0-9_-]+$/);
+        expect(code.startsWith('mogugi-gear:2:')).toBe(true);
+        expect(code.slice('mogugi-gear:2:'.length)).toMatch(/^[A-Za-z0-9_-]+$/);
         expect(JSON.parse(await decode(code))).toEqual(buildGear(input()));
     });
 });
@@ -137,6 +137,42 @@ describe('buildGear extra sets', () => {
     });
 });
 
+describe('buildGear star charts, cards and pets', () => {
+    const slots = [4, 7, 6, 7, 7, 7, 7, 3, 5];
+    const chart = slots.map(n => Array.from({ length: n }, (_, i) => i));
+    const astrology = { active: 1, charts: [chart, chart, null, null], deck: [21, 13, 0, 0, 13], cardLevels: Array(22).fill(3) };
+    const pets = [{ race: 490508, level: 44, cumulatedLevel: 20000 }, { race: 490508, level: 1, cumulatedLevel: 0 }, { race: 9 }];
+
+    it('writes the charts and cards, readable by the shared module', () => {
+        const gear = buildGear(input({ astrology }));
+        expect(gear.astrology).toEqual(astrology);
+        expect(normalizeGear(gear).astrology).toEqual(astrology);
+        expect(gear).not.toHaveProperty('pets');
+    });
+    it('leaves out each unread part, and keeps read and none', () => {
+        const none = { active: 0, charts: [null, null, null, null], deck: [0, 0, 0, 0, 0], cardLevels: null };
+        const { cardLevels: _, ...read } = none;
+        expect(buildGear(input({ astrology: none })).astrology).toEqual(read);
+        expect(normalizeGear(buildGear(input({ astrology: none }))).astrology).toEqual(read);
+        for (const unread of [undefined, null, { active: null, charts: null, deck: null, cardLevels: null }]) {
+            expect(buildGear(input({ astrology: unread }))).not.toHaveProperty('astrology');
+        }
+    });
+    it('has the pets only when asked for, and no pets apart from unread ones', () => {
+        expect(buildGear(input({ pets }))).not.toHaveProperty('pets');
+        expect(buildGear(input({ pets, withPets: true })).pets).toEqual(pets);
+        expect(normalizeGear(buildGear(input({ pets, withPets: true }))).pets).toEqual(pets);
+        expect(buildGear(input({ pets: [], withPets: true })).pets).toEqual([]);
+        expect(buildGear(input({ pets: null, withPets: true }))).not.toHaveProperty('pets');
+        // A longer list counts as unread for every reader.
+        expect(buildGear(input({ pets: Array(501).fill({ race: 1 }), withPets: true }))).not.toHaveProperty('pets');
+    });
+    it('takes nothing of a pet but its race and levels', () => {
+        const named = [{ race: 9, level: 1, cumulatedLevel: 2, name: 'SecretName', eid: '4504699138998273' }] as never;
+        expect(JSON.stringify(buildGear(input({ pets: named, withPets: true })))).not.toMatch(/SecretName|4504699138998273/);
+    });
+});
+
 describe('buildGear', () => {
     it('carries the raw parts and the limits of the panel', () => {
         const full = { ...panel, parts: { balance: [1, 2, 3], armorPierce: [40], critRate: [0, 50.5, 16] }, limits: { str: 950 } } as unknown as ownerPanel;
@@ -145,10 +181,10 @@ describe('buildGear', () => {
     it('writes the raw values in order', () => {
         const gear = buildGear(input());
         expect(Object.keys(gear)).toEqual([
-            'v', 'capturedAt', 'mogugi', 'metaRule', 'name', 'panel', 'profile', 'items', 'farm', 'ogham', 'totems', 'skillRanks',
+            'v', 'capturedAt', 'source', 'metaRule', 'name', 'panel', 'profile', 'items', 'farm', 'ogham', 'totems', 'skillRanks',
             'egoWeapons',
         ]);
-        expect(gear).toMatchObject({ v: 1, mogugi: 'v9.9.9', name: NAME, panel });
+        expect(gear).toMatchObject({ v: 2, source: { app: 'mogugi', version: 'v9.9.9' }, name: NAME, panel });
     });
 
     it('drops the unused item fields and every eid', () => {
@@ -159,15 +195,15 @@ describe('buildGear', () => {
         expect(JSON.stringify(gear)).not.toContain('eid');
     });
 
-    it('keeps old-style metalware fields and awakening under version 1', async () => {
+    it('keeps old-style metalware fields and awakening', async () => {
         const w = worn(10);
         w.item.metalware = [{ id: 0, level: 20, code: 155, skill: 54306, var: 0 }];
         w.item.awakening = [{ code: 155, level: 20, skill: 54307, var: 8 }];
         const i = input({ equipment: [w] });
         expect(buildGear(i).items).toMatchObject([{ item: { metalware: w.item.metalware, awakening: w.item.awakening } }]);
         const code = await encodeGear(i);
-        expect(code.startsWith('mogugi-gear:1:')).toBe(true);
-        expect(JSON.parse(await decode(code))).toMatchObject({ v: 1, items: [{ item: { awakening: w.item.awakening } }] });
+        expect(code.startsWith('mogugi-gear:2:')).toBe(true);
+        expect(JSON.parse(await decode(code))).toMatchObject({ v: 2, items: [{ item: { awakening: w.item.awakening } }] });
     });
 
     it('omits an empty name', () => {
@@ -201,7 +237,7 @@ describe('buildGear', () => {
         const skillRanks = { '10003': 15, '10001': 15, '10002': 0, '59120': 18, '10010': 15 };
         const gear = buildGear(input({ profile: { ...profile(), skillRanks } }));
         expect(gear.skillRanks).toEqual({ 0: [10002], 15: [10001, 2, 7], 18: [59120] });
-        expect(gear.v).toBe(1);
+        expect(gear.v).toBe(2);
         expect(normalizeGear(gear).skillRanks).toEqual(skillRanks);
     });
 
@@ -290,7 +326,7 @@ describe('buildGear', () => {
             const gear = buildGear(input({ profile: { ...profile(), blessing } }));
             expect(gear.blessing).toBe(blessing);
             expect(gear.profile).not.toHaveProperty('blessing');
-            expect(gear.v).toBe(1);
+            expect(gear.v).toBe(2);
         }
     });
 
@@ -396,7 +432,7 @@ describe('buildGear pass-through', () => {
         expect(gear.items).toMatchObject([{ item: { prefixEffects: w.item.prefixEffects } }]);
         expect(gear.panel).toMatchObject({ exploLevel: 51 });
         expect(gear.profile).toMatchObject({ supportRace: 0 });
-        expect(gear.v).toBe(1);
+        expect(gear.v).toBe(2);
     });
 
     it('carries artisan, upgrade and holy fire effects under version 1', () => {
@@ -407,7 +443,7 @@ describe('buildGear pass-through', () => {
         const { artisanEffects, upgradeEffects, fireEffects } = w.item;
         const gear = buildGear(input({ equipment: [w] }));
         expect(gear.items).toMatchObject([{ item: { artisanEffects, upgradeEffects, fireEffects } }]);
-        expect(gear.v).toBe(1);
+        expect(gear.v).toBe(2);
     });
 
     it('carries the special upgrade under version 1', () => {
@@ -415,6 +451,6 @@ describe('buildGear pass-through', () => {
         w.item.special = { type: 1024, level: 7 };
         const gear = buildGear(input({ equipment: [w] }));
         expect(gear.items).toMatchObject([{ item: { special: { type: 1024, level: 7 } } }]);
-        expect(gear.v).toBe(1);
+        expect(gear.v).toBe(2);
     });
 });

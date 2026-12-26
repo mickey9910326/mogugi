@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import type { ownerAstrology, ownerPet, ownerReads } from '@/protocols';
+import { raceNameMap, skillNameMap } from '@/store';
+import { chartRows, deckInfo, otherCards, petRows, traitRows, type ExtraTables } from '@/lib/extraInfo';
+import { UNREADABLE } from '@/lib/gearReads';
+import { loadSetting, saveSetting } from '@/lib/settingsStorage';
+import DSegmented from '../../ui/DSegmented.vue';
+
+// What is only looked at, so every part starts folded. None of it is in the totals.
+const props = defineProps<{
+    astrology: ownerAstrology | null;
+    skillRanks: Record<string, number> | null;
+    pets: ownerPet[] | null;
+    reads: ownerReads | null;
+    tables: ExtraTables;
+}>();
+
+const unread = (part: 'charts' | 'cards' | 'pets') => props.reads?.[part]?.failed ? UNREADABLE : '還沒讀到';
+
+const charts = computed(() => props.astrology?.charts ?? null);
+const active = computed(() => props.astrology?.active ?? null);
+const picked = ref<number | null>(null);
+const shown = computed({
+    get: () => picked.value ?? active.value ?? Math.max(0, charts.value?.findIndex(c => c) ?? 0),
+    set: i => { picked.value = i; },
+});
+const chartTabs = computed(() => (charts.value ?? []).map((_, i) => ({ value: i, label: `第 ${i + 1} 組${i === active.value ? '（使用中）' : ''}` })));
+const chart = computed(() => {
+    const slots = charts.value?.[shown.value];
+    return slots ? chartRows(slots, props.tables, skillNameMap.value) : [];
+});
+const deck = computed(() => props.astrology?.deck && deckInfo(props.astrology.deck, props.astrology.cardLevels, props.tables));
+const deckEmpty = computed(() => !props.astrology?.deck?.some(c => c));
+const rest = computed(() => props.astrology?.cardLevels && otherCards(props.astrology.deck, props.astrology.cardLevels, props.tables));
+
+const traits = computed(() => props.skillRanks && traitRows(props.skillRanks, skillNameMap.value));
+const pets = computed(() => props.pets && petRows(props.pets, raceNameMap.value));
+
+const chartSummary = computed(() => {
+    if (!charts.value) return unread('charts');
+    if (!charts.value.some(c => c)) return '沒有星盤';
+    return active.value === null ? '' : `使用中：第 ${active.value + 1} 組`;
+});
+const parts = computed(() => [
+    { id: 'astrology', title: '星盤與卡牌', summary: chartSummary.value, has: !!props.astrology },
+    { id: 'traits', title: '戰鬥特性', summary: !traits.value ? '還沒讀到' : traits.value.length ? `${traits.value.length} 項` : '沒有', has: !!traits.value?.length },
+    { id: 'pets', title: '寵物', summary: !props.pets ? unread('pets') : props.pets.length ? `帳號共 ${props.pets.length} 隻` : '沒有寵物', has: !!props.pets?.length },
+]);
+
+// Shared with the lists of the detail, by id.
+const KEY = 'equipmentOpenLists';
+const stored = () => loadSetting<string[]>(KEY, [], (v): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string'));
+const open = ref(new Set(stored()));
+function toggle(id: string) {
+    const on = !open.value.has(id);
+    open.value = new Set([...open.value].filter(x => x !== id).concat(on ? id : []));
+    saveSetting(KEY, [...stored().filter(x => x !== id), ...(on ? [id] : [])]);
+}
+</script>
+
+<template>
+  <div>
+    <div v-for="p in parts" :key="p.id" class="part" :data-extra-part="p.id">
+      <button type="button" class="head" :disabled="!p.has" :aria-expanded="p.has && open.has(p.id)" @click="toggle(p.id)">
+        <i class="mdi" :class="p.has && open.has(p.id) ? 'mdi-chevron-down' : 'mdi-chevron-right'" />
+        <span>{{ p.title }}</span>
+        <span class="dim">{{ p.summary }}</span>
+      </button>
+      <div v-if="p.has && open.has(p.id)" class="body" data-extra-body>
+        <template v-if="p.id === 'astrology'">
+          <template v-if="charts?.some(c => c)">
+            <DSegmented v-model="shown" :options="chartTabs" data-chart-tabs />
+            <div class="grid" data-chart>
+              <div v-if="!chart.length" class="dim">這一組是空的</div>
+              <section v-for="s in chart" :key="s.skill">
+                <h4>{{ s.name }}</h4>
+                <div v-for="(e, i) in s.effects" :key="i" class="row"><span>{{ e.name }}</span><small>{{ e.text }}</small></div>
+              </section>
+            </div>
+          </template>
+          <div v-else class="dim">星盤：{{ chartSummary }}</div>
+
+          <h4>牌組</h4>
+          <div v-if="!deck" class="dim">{{ unread('cards') }}</div>
+          <div v-else-if="deckEmpty" class="dim">沒有放卡片</div>
+          <template v-else>
+            <div class="grid" data-deck>
+              <div v-for="(c, i) in deck.cards" :key="i" class="row">
+                <template v-if="c">
+                  <span>{{ c.name }}<b v-if="c.level !== null"> Lv.{{ c.level }}</b><span v-if="c.type" class="dim">・{{ c.type }}</span></span>
+                  <small>{{ c.text }}</small>
+                </template>
+                <span v-else class="dim">空</span>
+              </div>
+            </div>
+            <div v-for="b in deck.bonuses" :key="b" class="row">{{ b }}</div>
+            <small v-if="deck.open">有重複的卡片，同類型加成是否成立還沒確認。</small>
+          </template>
+
+          <template v-if="deck">
+            <h4>{{ deckEmpty ? '卡片等級' : '其他卡片' }}</h4>
+            <div v-if="rest" class="chips" data-cards><span v-for="c in rest" :key="c.id">{{ c.name }} <b>Lv.{{ c.level }}</b></span></div>
+            <div v-else class="dim">遊戲沒有送出這個角色的卡片等級</div>
+          </template>
+        </template>
+
+        <div v-else-if="p.id === 'traits'" class="chips"><span v-for="t in traits" :key="t.id">{{ t.name }} <b>Lv.{{ t.rank }}</b></span></div>
+
+        <template v-else>
+          <div class="grid">
+            <div v-for="k in pets" :key="k.name" class="row">
+              <span>{{ k.name }}<span v-if="k.count > 1" class="dim"> ×{{ k.count }}</span></span>
+              <small>{{ k.levels.join('、') }}</small>
+            </div>
+          </div>
+          <small>這是登入時的資料，寵物升級或增加後，要重新登入才會更新。</small>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.part + .part { border-top: 1px solid var(--c-line); }
+.head {
+    display: flex; align-items: center; gap: var(--space-2); width: 100%;
+    padding: var(--space-2) 0; border: 0; background: transparent;
+    color: var(--c-text); font: inherit; text-align: left; cursor: pointer;
+}
+.head:disabled { cursor: default; }
+.head:disabled .mdi { visibility: hidden; }
+.head:focus-visible { outline: 1px solid var(--c-accent); outline-offset: 1px; }
+.body { padding: 0 0 var(--space-3) var(--space-5); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.row { padding: var(--space-1) 0; overflow-wrap: anywhere; }
+.row small { display: block; }
+h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); font-weight: normal; color: var(--c-text-dim); }
+b { font-family: var(--font-num); font-weight: normal; }
+small, .dim { color: var(--c-text-dim); }
+small { font-size: var(--fs-sm); }
+</style>

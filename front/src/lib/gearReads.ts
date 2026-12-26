@@ -3,7 +3,7 @@ import type { ownerReads, readState } from '@/protocols';
 import { codeSets, type GearInput } from './gearCode';
 import { unreadSources } from './gearModel';
 
-export type ReadItemId = 'character' | 'extraSets' | 'ticks' | 'circles' | 'farm';
+export type ReadItemId = 'character' | 'extraSets' | 'ticks' | 'circles' | 'charts' | 'cards' | 'pets' | 'farm';
 
 export interface ReadItem {
     id: ReadItemId;
@@ -13,11 +13,13 @@ export interface ReadItem {
     text: string;
     /** What the code and the stats go without, by name. */
     lacking: string[];
+    /** The code is complete without it. */
+    optional?: boolean;
 }
 
-type Input = Pick<GearInput, 'profile' | 'totems' | 'magicCircles' | 'farm' | 'conditions' | 'extraSets'> & { reads: ownerReads | null };
+type Input = Pick<GearInput, 'profile' | 'totems' | 'magicCircles' | 'farm' | 'conditions' | 'extraSets' | 'astrology' | 'pets'> & { reads: ownerReads | null };
 
-const UNREADABLE = '這一版 mogugi 讀不到';
+export const UNREADABLE = '這一版 mogugi 讀不到';
 
 function timeText(at: number): string {
     const d = new Date(at * 1000);
@@ -29,7 +31,7 @@ function timeText(at: number): string {
 const orData = (state: readState | null | undefined, data: unknown, at = 0): readState | null => state ?? (data ? { at } : null);
 
 export function readItems(i: Input): ReadItem[] {
-    const { reads, extraSets, magicCircles, farm } = i;
+    const { reads, extraSets, magicCircles, farm, astrology, pets } = i;
     const item = (id: ReadItemId, label: string, state: readState | null, none = ''): ReadItem => {
         if (!state) return { id, label, state: 'missing', text: '還沒讀到', lacking: [label] };
         if (state.failed) return { id, label, state: 'failed', text: UNREADABLE, lacking: [label] };
@@ -55,9 +57,14 @@ export function readItems(i: Input): ReadItem[] {
     const anyCircle = magicCircles?.sets.some(set => set.some(c => c));
     const circles = item('circles', '魔法陣', orData(reads?.circles, magicCircles, magicCircles?.at), anyCircle ? '' : '沒有設定');
 
+    const charts = item('charts', '星盤', orData(reads?.charts, astrology?.charts), astrology?.charts?.some(c => c) ? '' : '沒有星盤');
+    const cards = item('cards', '星盤卡牌', orData(reads?.cards, astrology?.deck), astrology?.deck && !astrology.deck.some(c => c) ? '沒有放卡片' : '');
+    // Only in the code when asked for; the code bar tells about them then.
+    const petItem = { ...item('pets', '寵物列表', orData(reads?.pets, pets), pets?.length ? '' : '沒有寵物'), lacking: [], optional: true };
+
     let farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
     if (reads?.farm?.failed && reads.farm.at) {
         farmItem = { ...farmItem, text: `${UNREADABLE}新的紀錄，先用 ${timeText(reads.farm.at)} 的`, lacking: [] };
     }
-    return [character, sets, ticks, circles, farmItem];
+    return [character, sets, ticks, circles, charts, cards, petItem, farmItem];
 }

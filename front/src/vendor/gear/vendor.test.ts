@@ -17,7 +17,7 @@ async function sha256(text: string): Promise<string> {
 
 /** The code after its prefix is base64url(deflate-raw(JSON)); codec.js is not vendored. */
 async function decode(code: string): Promise<object> {
-    const base64 = code.trim().replace('mogugi-gear:1:', '').replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = code.trim().replace(/^mogugi-gear:\d+:/, '').replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     return JSON.parse(await new Response(stream).text());

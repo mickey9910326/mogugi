@@ -7,8 +7,10 @@ const props = defineProps<{ items: ReadItem[]; replay: boolean }>();
 
 const ICON = { read: 'mdi-check', none: 'mdi-check', missing: 'mdi-circle-outline', failed: 'mdi-alert-outline' };
 
+const isRead = (i: ReadItem) => i.state === 'read' || i.state === 'none';
+
 const steps = computed(() => {
-    const step = (text: string, items: ReadItem[]) => ({ text, items, done: items.every(i => i.state !== 'missing') });
+    const step = (text: string, items: ReadItem[]) => ({ text, items, done: items.every(i => i.state !== 'missing' || i.optional) });
     return [
         step('先開 mogugi，再開遊戲登入。遊戲已經開著的話，關掉遊戲再登入。', props.items.filter(i => i.id !== 'farm')),
         step('進一次自己的農場。', props.items.filter(i => i.id === 'farm')),
@@ -16,10 +18,11 @@ const steps = computed(() => {
 });
 const done = computed(() => steps.value.every(s => s.done));
 const summary = computed(() => {
-    const read = props.items.filter(i => i.state === 'read' || i.state === 'none').length;
-    const failed = props.items.filter(i => i.state === 'failed').length;
-    if (read === props.items.length) return '全部讀到了';
-    return `讀到 ${read}／${props.items.length} 項${failed ? `，${failed} 項這一版讀不到` : ''}`;
+    const items = props.items.filter(i => !i.optional);
+    const read = items.filter(isRead).length;
+    const failed = items.filter(i => i.state === 'failed').length;
+    if (read === items.length) return '全部讀到了';
+    return `讀到 ${read}／${items.length} 項${failed ? `，${failed} 項這一版讀不到` : ''}`;
 });
 
 // A replay cannot be completed, so it does not ask for it.
@@ -33,7 +36,7 @@ watch(settled, v => { open.value = !v; });
     <button type="button" class="head" :aria-expanded="open" @click="open = !open">
       <i class="mdi" :class="open ? 'mdi-chevron-down' : 'mdi-chevron-right'" />
       <span class="title">裝備讀取流程</span>
-      <span :class="items.every(i => i.state === 'read' || i.state === 'none') ? 'read' : 'missing'" data-read-summary>{{ summary }}</span>
+      <span :class="items.every(i => i.optional || isRead(i)) ? 'read' : 'missing'" data-read-summary>{{ summary }}</span>
     </button>
     <div v-if="open" class="body">
       <p v-if="replay" class="note" data-read-replay>正在重播錄製，沒讀到的項目無法補上。</p>
@@ -44,7 +47,7 @@ watch(settled, v => { open.value = !v; });
             <li v-for="it in s.items" :key="it.id" :data-read-item="it.id" :data-state="it.state">
               <i class="mdi" :class="[ICON[it.state], it.state]" />
               <span class="lab">{{ it.label }}</span>
-              <span :class="it.state">{{ it.text }}</span>
+              <span :class="it.optional && it.state === 'missing' ? 'none' : it.state">{{ it.text }}{{ it.optional && it.state === 'missing' ? '（選用）' : '' }}</span>
             </li>
           </ul>
         </li>
@@ -53,7 +56,7 @@ watch(settled, v => { open.value = !v; });
         </li>
       </ol>
       <p v-if="!replay" class="note" data-read-again>
-        在遊戲改過替換勾選或魔法陣，要重做第 1 步；改過農場擺設，要再進一次農場。
+        在遊戲改過替換勾選或魔法陣，要重做第 1 步；改過農場擺設，要再進一次農場；寵物升級或增加，要重新登入。
       </p>
     </div>
   </section>

@@ -4,7 +4,7 @@ import * as protocols from '@/protocols';
 
 function sink() {
     return {
-        messageBox: vi.fn(), ownerName: vi.fn(), captureStatus: vi.fn(), ownerEquipment: vi.fn(), ownerExtraSets: vi.fn(), ownerReads: vi.fn(),
+        messageBox: vi.fn(), ownerName: vi.fn(), captureStatus: vi.fn(), ownerEquipment: vi.fn(), ownerExtraSets: vi.fn(), ownerReads: vi.fn(), ownerAstrology: vi.fn(), ownerPets: vi.fn(),
         ownerStats: vi.fn(), ownerProfile: vi.fn(), ownerFarm: vi.fn(), ownerConditions: vi.fn(), tuairim: vi.fn(), sessionReset: vi.fn(), configChanged: vi.fn(), sourceChanged: vi.fn(), clearData: vi.fn(), battle: vi.fn(),
         historyEvicted: vi.fn(), battleBoundary: vi.fn(), zone: vi.fn(), gameMessage: vi.fn(),
         chestOpened: vi.fn(), partyChest: vi.fn(), party: vi.fn(),
@@ -45,6 +45,19 @@ describe('dispatchEvents', () => {
         expect(s.battle).not.toHaveBeenCalled();
     });
 
+    it('routes the star charts and the pets, null when unread', () => {
+        const s = sink();
+        const Charts = [[[1, 0]], null, null, null];
+        dispatchEvents([
+            { EventId: protocols.eventIdOwnerAstrology, At: 1, Id: '7', Charts, Active: 0, Deck: [1, 0, 0, 0, 0], CardLevels: null },
+            { EventId: protocols.eventIdOwnerPets, At: 1, Id: '7', Pets: [{ race: 5, level: 2, cumulatedLevel: 9 }] },
+            { EventId: protocols.eventIdOwnerPets, At: 1, Id: '7', Pets: null },
+        ] as unknown as protocols.eventBase[], s);
+        expect(s.ownerAstrology).toHaveBeenCalledWith({ charts: Charts, active: 0, deck: [1, 0, 0, 0, 0], cardLevels: null });
+        expect(s.ownerPets.mock.calls).toEqual([[[{ race: 5, level: 2, cumulatedLevel: 9 }]], [null]]);
+        expect(s.battle).not.toHaveBeenCalled();
+    });
+
     it('passes worn items and totems to the equipment sink', () => {
         const s = sink();
         const items = [{ pocket: 14, eid: '1', item: {} }];
@@ -64,7 +77,7 @@ describe('dispatchEvents', () => {
         dispatchEvents([{ EventId: protocols.eventIdOwnerExtraSets, At: 1, Id: '7', Active: 3, OwnTitles: { titleId: 1, optionTitleId: 0 }, Sets: [] } as unknown as protocols.eventBase], s);
         expect(s.ownerExtraSets).toHaveBeenLastCalledWith({ active: 3, ownTitles: { titleId: 1, optionTitleId: 0 }, sets: [] });
         dispatchEvents([{ EventId: protocols.eventIdOwnerReads, At: 1, Id: '7', Replay: false, Character: { at: 5 }, ExtraSets: null, Ticks: null, Circles: { at: 6, failed: true }, Farm: null } as unknown as protocols.eventBase], s);
-        expect(s.ownerReads).toHaveBeenCalledWith({ replay: false, character: { at: 5 }, extraSets: null, ticks: null, circles: { at: 6, failed: true }, farm: null });
+        expect(s.ownerReads).toHaveBeenCalledWith({ replay: false, character: { at: 5 }, extraSets: null, ticks: null, circles: { at: 6, failed: true }, farm: null, charts: null, cards: null, pets: null });
     });
 
     it('keeps a missing or null totem list unread', () => {
