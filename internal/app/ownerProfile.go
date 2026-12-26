@@ -34,6 +34,8 @@ func (t *eventPublisher) publishOwnerProfile(p *packet.GamePacket) {
 	prof.Conditions = nil
 	extraSet := prof.ExtraSet // likewise
 	prof.ExtraSet = nil
+	defer t.setOwnerCharts(prof.Charts, p.At.Unix())
+	prof.Charts = nil
 	defer t.setOwnerConditions(conditions, p.At.Unix())
 	t.Lock()
 	t.ownerExtraSet = extraSet

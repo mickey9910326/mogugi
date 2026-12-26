@@ -64,6 +64,8 @@ const (
 	EventIdOwnerConditions
 	EventIdOwnerExtraSets
 	EventIdOwnerReads
+	EventIdOwnerAstrology
+	EventIdOwnerPets
 )
 
 type IEvent interface {
@@ -467,6 +469,26 @@ type EventOwnerReads struct {
 	Ticks     *ReadState // which slots each extra set replaces
 	Circles   *ReadState
 	Farm      *ReadState
+	Charts    *ReadState
+	Cards     *ReadState // deck, card levels and the chart in use
+	Pets      *ReadState
+}
+
+// EventOwnerAstrology is the star charts and cards of the local character;
+// each field is null when it was not read.
+type EventOwnerAstrology struct {
+	EventBase
+	Charts     [][][]uint16 // effect ids by chart, skill and slot; a null chart is empty
+	Active     *uint8       // chart in use, 0 is the first
+	Deck       []uint16     // five card ids, 0 = empty
+	CardLevels []uint16     // of the cards 1 to 22
+}
+
+// EventOwnerPets is the pets of the local character's whole account as of the
+// login; null when not read. No names and no entity ids.
+type EventOwnerPets struct {
+	EventBase
+	Races []uint32
 }
 
 // MagicCircle is one drawn magic circle: its ability id and level.

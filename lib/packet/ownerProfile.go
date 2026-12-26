@@ -31,6 +31,8 @@ type OwnerProfile struct {
 	Conditions []OwnerCondition `json:"-"`
 	// ExtraSet is the extra equipment set in use, -1 for off; nil when unread. Sent in its own event.
 	ExtraSet *int32 `json:"-"`
+	// Charts are the four star charts, nil when unread; see starCharts. Sent in its own event.
+	Charts [][][]uint16 `json:"-"`
 }
 
 // Sides of OwnerProfile.SupportHeld, numbered like SupportRace.
@@ -196,6 +198,10 @@ func ParseOwnerProfile(msg Message) (OwnerProfile, error) {
 	if p.MultiClass != nil {
 		// Its own walker: a failure here must not fail the earlier sections.
 		tail := &profileWalker{msg: msg, i: afterArcana}
+		if tail.u8() != 0 { // CPrivateIslandNPCComponent
+			tail.skip("qhiiiii")
+		}
+		p.Charts = tail.starCharts()
 		p.Ogham = tail.ogham(p.MultiClass.CurrentClassId)
 		p.ExtraSet = tail.extraSet()
 	}
@@ -591,18 +597,9 @@ func (w *profileWalker) multiClass() *OwnerMultiClass {
 	return &mc
 }
 
-// ogham walks from the end of the arcana block to the rune list and returns
+// ogham walks from the end of the star charts to the rune list and returns
 // the runes equipped on classId, or nil if the layout does not match.
 func (w *profileWalker) ogham(classId uint16) []OwnerRune {
-	if w.u8() != 0 {
-		w.skip("qhiiiii")
-	}
-	w.each(int(w.u16()), func() {
-		w.each(int(w.u16()), func() {
-			w.skip("h")
-			w.each(int(w.u16()), func() { w.skip("h") })
-		})
-	})
 	w.skip("bb")
 	w.each(int(w.u16()), func() { w.skip("hbb") })
 	w.skip("iqii")
