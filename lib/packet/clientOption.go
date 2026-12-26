@@ -64,8 +64,8 @@ func readClientOption(msg Message) (uint64, string, error) {
 // ExtraSetOption is what the player chose for one extra equipment set. In the
 // ticks bit n is slot n, 1 = switching replaces it; nil = not in the packet.
 type ExtraSetOption struct {
-	Slots     *int // 9 bits
-	EchoSlots *int // 3 bits
+	Slots     *int `json:"slots,omitempty"`     // 9 bits
+	EchoSlots *int `json:"echoSlots,omitempty"` // 3 bits
 }
 
 // slotTicks reads the bits of a tick attribute; the client keeps 65535 for all.

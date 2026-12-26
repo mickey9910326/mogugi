@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"testing"
 	"time"
 
@@ -52,8 +51,7 @@ func TestOwnerFarm_UnrecordedThenRecordedThenKept(t *testing.T) {
 		t.Fatalf("after entering = %+v, want 2 items at 1000", e)
 	}
 
-	// A new process knows the record from the file.
-	q := newTestPublisher()
+	q := restart(t)
 	q.handleChannelCharacterInfo(giantSnapshotPacket(t))
 	if e := lastFarmEvent(q); e == nil || !e.Recorded || e.Count != 2 || e.RecordedAt != 1000 ||
 		len(e.Items) != 2 || e.Items[0].FacilityId != 57 {
@@ -77,8 +75,8 @@ func TestOwnerFarm_IgnoresOthersFarmBadShapeAndReplay(t *testing.T) {
 	if e := lastFarmEvent(p); e.Recorded {
 		t.Errorf("farm = %+v, want unrecorded", e)
 	}
-	if _, err := os.Stat(farmRecordsPath()); !os.IsNotExist(err) {
-		t.Errorf("record file must not exist, stat err = %v", err)
+	if n := len(restart(t).farms); n != 0 {
+		t.Errorf("%d records were saved", n)
 	}
 }
 
@@ -87,10 +85,8 @@ func TestOwnerFarm_IgnoresOthersFarmBadShapeAndReplay(t *testing.T) {
 func TestOwnerFarm_NotSentWhileReplaying(t *testing.T) {
 	withTestItemDB(t)
 	withFarmDataDir(t)
-	if err := saveFarmRecord(giantOwnerId, farmRecord{At: 1000, Items: []packet.FarmItem{{FacilityId: 57}}}); err != nil {
-		t.Fatal(err)
-	}
-	p := newTestPublisher()
+	newTestPublisher().handlePrivateFarm(farmPacket(giantOwnerId, giantOwnerId, 1000, 57))
+	p := restart(t)
 	p.SetReadOnly(true)
 	p.handleChannelCharacterInfo(giantSnapshotPacket(t))
 	if e := lastFarmEvent(p); e != nil || p.ownerFarm != nil {
@@ -117,21 +113,5 @@ func TestOwnerFarm_RecordedBeforeSnapshotAndPerCharacter(t *testing.T) {
 	p.handleChannelCharacterInfo(giantSnapshotPacket(t))
 	if e := lastFarmEvent(p); e == nil || e.Count != 1 || e.RecordedAt != 1000 {
 		t.Errorf("farm = %+v, want this character's own record", e)
-	}
-}
-
-func TestOwnerFarm_CorruptFileIsBackedUp(t *testing.T) {
-	withFarmDataDir(t)
-	if err := os.WriteFile(farmRecordsPath(), []byte("{oops"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := saveFarmRecord(1, farmRecord{At: 5, Items: []packet.FarmItem{{FacilityId: 57}}}); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(farmRecordsPath() + ".bak"); err != nil || string(b) != "{oops" {
-		t.Errorf("backup = %q, %v", b, err)
-	}
-	if recs, err := loadFarmRecords(); err != nil || len(recs["1"].Items) != 1 {
-		t.Errorf("records = %+v, %v", recs, err)
 	}
 }

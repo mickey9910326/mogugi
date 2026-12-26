@@ -454,10 +454,12 @@ type EventOwnerExtraSets struct {
 }
 
 // ReadState is one record of the character that the game has sent. At is unix
-// seconds, 0 when only a failed one came; Failed = this version cannot read it.
+// seconds, 0 when only a failed one came; Failed = this version cannot read the
+// last one, and a record with a time is the one before it.
 type ReadState struct {
 	At     int64 `json:"at"`
 	Failed bool  `json:"failed,omitempty"`
+	Saved  bool  `json:"saved,omitempty"` // from an earlier run
 }
 
 // EventOwnerReads tells what was read of the local character; null = not yet.

@@ -5,9 +5,10 @@ import (
 	"slices"
 )
 
-// LoginReply is what is used of 0x23: the entity ids of the account's
+// LoginReply is what is used of 0x23: the account and the entity ids of its
 // characters and pets, without partners and Fynni pets.
 type LoginReply struct {
+	Account    string // plain, the same as in BankList
 	Characters []uint64
 	Pets       []uint64
 }
@@ -23,7 +24,17 @@ const (
 
 // ParseLoginReply finds the two lists by their shape, up to the very end of
 // the message: the fields before them vary with the servers and the client.
+// Failing at that still returns the account.
 func ParseLoginReply(msg Message) (LoginReply, error) {
+	head := &profileWalker{msg: msg}
+	head.skip("b")
+	if !head.peekIs(MessageElemTypeString) {
+		return LoginReply{}, errors.New("0x23: no account")
+	}
+	reply := LoginReply{Account: msg[1].Data().(string)}
+	if reply.Account == "" {
+		return LoginReply{}, errors.New("0x23: no account")
+	}
 	for i := range msg {
 		w := &profileWalker{msg: msg, i: i}
 		if !w.peekIs(MessageElemTypeShort) {
@@ -40,10 +51,11 @@ func ParseLoginReply(msg Message) (LoginReply, error) {
 		w.skip("hi")
 		if w.end() {
 			pets = slices.DeleteFunc(pets, func(eid uint64) bool { return eid>>40 != petBlock })
-			return LoginReply{Characters: characters, Pets: pets}, nil
+			reply.Characters, reply.Pets = characters, pets
+			return reply, nil
 		}
 	}
-	return LoginReply{}, errors.New("0x23: no character and pet list")
+	return reply, errors.New("0x23: no character and pet list")
 }
 
 // loginList reads a Short count and the entity ids, the second field of each record.

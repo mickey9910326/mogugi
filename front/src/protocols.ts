@@ -296,8 +296,11 @@ export type eventOwnerExtraSets = eventBase & {
     Sets: ownerExtraSet[];
 }
 
-/** One record the game has sent: when, in unix seconds (0 when only an unreadable one came), and whether this version failed to read it. */
-export type readState = { at: number; failed?: boolean };
+/**
+ * One record the game has sent: when, in unix seconds (0 when only an unreadable one came), and whether this
+ * version failed to read the last one. saved = an earlier run of mogugi has read it.
+ */
+export type readState = { at: number; failed?: boolean; saved?: boolean };
 
 /** What was read of the local character; null = not yet. In a replay what is missing cannot be read later. */
 export type ownerReads = {

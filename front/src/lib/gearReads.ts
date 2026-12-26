@@ -13,6 +13,8 @@ export interface ReadItem {
     text: string;
     /** What the code and the stats go without, by name. */
     lacking: string[];
+    /** Read by an earlier run of mogugi. */
+    saved?: boolean;
     /** The code is complete without it. */
     optional?: boolean;
 }
@@ -30,12 +32,19 @@ function timeText(at: number): string {
 /** Records of older versions have the data without the states. */
 const orData = (state: readState | null | undefined, data: unknown, at = 0): readState | null => state ?? (data ? { at } : null);
 
+/** The game sends these only at a login or in the farm, so an older one stays in use when the new one is unreadable. */
+const KEPT = new Set<ReadItemId>(['ticks', 'circles', 'pets', 'farm']);
+
 export function readItems(i: Input): ReadItem[] {
     const { reads, extraSets, magicCircles, farm, astrology, pets } = i;
     const item = (id: ReadItemId, label: string, state: readState | null, none = ''): ReadItem => {
         if (!state) return { id, label, state: 'missing', text: '還沒讀到', lacking: [label] };
+        if (state.failed && KEPT.has(id) && state.at) {
+            return { id, label, state: 'failed', text: `${UNREADABLE}新的紀錄，先用 ${timeText(state.at)} 的`, lacking: [] };
+        }
         if (state.failed) return { id, label, state: 'failed', text: UNREADABLE, lacking: [label] };
         const when = state.at ? `（${timeText(state.at)}）` : '';
+        if (state.saved) return { id, label, state: none ? 'none' : 'read', text: `上次的紀錄${when}${none && `：${none}`}`, lacking: [], saved: true };
         return { id, label, state: none ? 'none' : 'read', text: `${none || '已讀到'}${when}`, lacking: [] };
     };
 
@@ -62,9 +71,6 @@ export function readItems(i: Input): ReadItem[] {
     // Only in the code when asked for; the code bar tells about them then.
     const petItem = { ...item('pets', '寵物列表', orData(reads?.pets, pets), pets?.length ? '' : '沒有寵物'), lacking: [], optional: true };
 
-    let farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
-    if (reads?.farm?.failed && reads.farm.at) {
-        farmItem = { ...farmItem, text: `${UNREADABLE}新的紀錄，先用 ${timeText(reads.farm.at)} 的`, lacking: [] };
-    }
+    const farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
     return [character, sets, ticks, circles, charts, cards, petItem, farmItem];
 }

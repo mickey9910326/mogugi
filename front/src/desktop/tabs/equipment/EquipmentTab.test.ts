@@ -1185,6 +1185,18 @@ describe('EquipmentTab', () => {
             expect(head().getAttribute('aria-expanded')).toBe('true');
             expect(summary()).toBe('讀到 4／7 項');
         });
+        it('tells which records are of an earlier run', async () => {
+            changeChannel();
+            const farm = { at: at - 86400, saved: true };
+            ownerFarm.value = { recorded: true, count: 1, at: farm.at, items: [{ facilityId: 1, metadata: '' }] };
+            await mountTab();
+            ownerReads.value = reads({ farm }); await nextTick();
+            expect(q('[data-read-item="farm"]').textContent).toContain('上次的紀錄（12/23 16:06）');
+            expect(q('[data-read-saved]')).not.toBeNull();
+            expect(summary()).toBe('讀到 5／7 項');
+            ownerReads.value = reads({ farm: { at } }); await nextTick();
+            expect(q('[data-read-saved]')).toBeNull();
+        });
         it('asks for nothing in a replay', async () => {
             changeChannel();
             ownerReads.value = reads({ replay: true });

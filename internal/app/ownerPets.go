@@ -8,49 +8,63 @@ import (
 	"github.com/mickey9910326/mogugi/lib/packet"
 )
 
-// accountPets is the pets of the last login. They belong to the account, so
-// they count for each of its characters and for no other.
-type accountPets struct {
-	at         int64
-	failed     bool // this version cannot read them
-	characters []uint64
-	order      []uint64                  // entity ids; they stay in here
-	pets       map[uint64]event.OwnerPet // by entity id
+// petLogin is the last login: its pets follow one by one.
+type petLogin struct {
+	at      int64
+	account string // hash; empty when not even that was read
+	failed  bool   // this version cannot read them
+	order   []uint64
+	pets    map[uint64]event.OwnerPet // by entity id; the ids stay in here
 }
 
-// handleLoginReply starts a new list: the pets follow one by one.
+// petList is the pets of an account. They count for each of its characters and
+// for no other.
+type petList struct {
+	recordRead
+	pets []event.OwnerPet
+}
+
+// handleLoginReply starts a new list. The one before stays in use until the new
+// one is complete.
 func (t *eventPublisher) handleLoginReply(p *packet.GamePacket) {
-	a := &accountPets{at: p.At.Unix(), pets: map[uint64]event.OwnerPet{}}
+	l := &petLogin{at: p.At.Unix(), pets: map[uint64]event.OwnerPet{}}
 	reply, err := packet.ParseLoginReply(p.Msg)
+	if reply.Account != "" {
+		l.account = accountHash(reply.Account)
+	}
 	if err != nil {
 		itemLogger.Printf("pets: %v", err)
-		a.failed = true
+		l.failed = true
 	}
-	a.characters, a.order = reply.Characters, reply.Pets
+	l.order = reply.Pets
 	t.Lock()
-	t.pets = a
+	t.petLogin = l
+	if !l.failed {
+		t.setAccountLocked(l.account, reply.Characters)
+	}
+	done := t.finishPetsLocked()
 	t.Unlock()
-	if a.failed || len(a.order) == 0 {
-		t.publishOwnerPets(a.at)
-		t.publishOwnerReads(a.at)
+	if done {
+		t.publishOwnerPets(l.at)
+		t.publishOwnerReads(l.at)
 	}
 }
 
 func (t *eventPublisher) handlePetInfo(p *packet.GamePacket) {
 	pet, ok := packet.ParsePetInfo(p.Msg)
 	t.Lock()
-	a := t.pets
-	if a == nil || a.failed || (ok && !slices.Contains(a.order, pet.Eid)) {
+	l := t.petLogin
+	if l == nil || l.failed || (ok && !slices.Contains(l.order, pet.Eid)) {
 		t.Unlock()
 		return
 	}
 	if ok {
-		a.pets[pet.Eid] = event.OwnerPet{Race: pet.Race, Level: pet.Level, Cumulated: pet.Cumulated}
+		l.pets[pet.Eid] = event.OwnerPet{Race: pet.Race, Level: pet.Level, Cumulated: pet.Cumulated}
 	} else {
-		a.failed = true
+		l.failed = true
 		itemLogger.Printf("pets: unexpected 0x3D of %d elements", len(p.Msg))
 	}
-	done := a.failed || len(a.pets) == len(a.order)
+	done := t.finishPetsLocked()
 	t.Unlock()
 	if done {
 		t.publishOwnerPets(p.At.Unix())
@@ -58,31 +72,45 @@ func (t *eventPublisher) handlePetInfo(p *packet.GamePacket) {
 	}
 }
 
-// ownerPetsLocked has null pets unless the whole list of the owner's account
-// was read. Caller holds t.Lock.
+// finishPetsLocked puts a complete list in use, and reports whether the login
+// has nothing more to wait for. Caller holds t.Lock.
+func (t *eventPublisher) finishPetsLocked() bool {
+	l := t.petLogin
+	if l.failed || len(l.pets) != len(l.order) {
+		return l.failed
+	}
+	pets := make([]event.OwnerPet, len(l.order))
+	for i, eid := range l.order {
+		pets[i] = l.pets[eid]
+	}
+	setIn(&t.petLists, l.account, petList{recordRead: recordRead{at: l.at}, pets: pets})
+	t.saveRecord(l.account, recordPets, l.at, pets)
+	return true
+}
+
+// ownerPetsLocked has null pets unless the account of the owner is known and
+// its list was read. Caller holds t.Lock.
 func (t *eventPublisher) ownerPetsLocked(at int64) *event.EventOwnerPets {
 	e := &event.EventOwnerPets{EventBase: event.EventBase{EventId: event.EventIdOwnerPets, At: at, Id: strconv.FormatUint(t.ownerId, 10)}}
-	a := t.pets
-	if a == nil || a.failed || len(a.pets) != len(a.order) || !slices.Contains(a.characters, t.ownerId) {
-		return e
-	}
-	e.Pets = make([]event.OwnerPet, len(a.order))
-	for i, eid := range a.order {
-		e.Pets[i] = a.pets[eid]
+	if account, ok := t.accounts[t.ownerId]; ok {
+		e.Pets = t.petLists[account].pets
 	}
 	return e
 }
 
-// petsReadLocked is null when the login of the owner's account was not seen.
-// An unreadable one cannot be told apart by account. Caller holds t.Lock.
+// petsReadLocked is null when no login of the owner's account was seen. An
+// unreadable login counts unless it is known to be of another account.
+// Caller holds t.Lock.
 func (t *eventPublisher) petsReadLocked() *event.ReadState {
-	if a := t.pets; a != nil && a.failed {
-		return &event.ReadState{At: a.at, Failed: true}
+	account, known := t.accounts[t.ownerId]
+	var read recordRead
+	if known {
+		read = t.petLists[account].recordRead
 	}
-	if t.ownerPetsLocked(0).Pets == nil {
-		return nil
+	if l := t.petLogin; l != nil && l.failed && (!known || l.account == "" || l.account == account) {
+		read.failed = true
 	}
-	return &event.ReadState{At: t.pets.at}
+	return read.state()
 }
 
 // publishOwnerPets sends the list, or null after a list that may be of another

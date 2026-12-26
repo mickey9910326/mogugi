@@ -48,12 +48,25 @@ describe('readItems', () => {
         expect(one('character', { profile: { ...profile, talent: null }, totems: null })).toEqual(['failed', `${FAILED}：才能、圖騰`, '才能', '圖騰']);
         expect(one('extraSets', { reads: reads({ extraSets: { at, failed: true } }) })).toEqual(['failed', `${FAILED}使用中的組別`, '額外裝備欄使用中的組別']);
         expect(one('extraSets', { extraSets: { active: null, sets: [] }, reads: reads({ extraSets: { at, failed: true } }) })).toEqual(['failed', FAILED, '額外裝備欄']);
-        expect(one('ticks', { extraSets: sets(), reads: reads({ ticks: { at, failed: true } }) })).toEqual(['failed', FAILED, '替換勾選']);
-        expect(one('circles', { magicCircles: null, reads: reads({ circles: { at, failed: true } }) })).toEqual(['failed', FAILED, '魔法陣']);
+        expect(one('ticks', { extraSets: sets(), reads: reads({ ticks: { at: 0, failed: true } }) })).toEqual(['failed', FAILED, '替換勾選']);
+        expect(one('circles', { magicCircles: null, reads: reads({ circles: { at: 0, failed: true } }) })).toEqual(['failed', FAILED, '魔法陣']);
         expect(one('charts', { astrology: null, reads: reads({ charts: { at, failed: true } }) })).toEqual(['failed', FAILED, '星盤']);
         expect(one('cards', { reads: reads({ cards: { at, failed: true } }) })).toEqual(['failed', FAILED, '星盤卡牌']);
         expect(one('farm', { farm: null, reads: reads({ farm: { at: 0, failed: true } }) })).toEqual(['failed', FAILED, '農場物品']);
-        expect(one('farm', { reads: reads({ farm: { at, failed: true } }) })).toEqual(['failed', `${FAILED}新的紀錄，先用 12/24 16:06 的`]);
+    });
+    it('keeps the record before one that this version cannot read', () => {
+        for (const id of ['ticks', 'circles', 'pets', 'farm'] as const) {
+            for (const saved of [undefined, true]) {
+                expect(one(id, { reads: reads({ [id]: { at, failed: true, saved } }) })).toEqual(['failed', `${FAILED}新的紀錄，先用 12/24 16:06 的`]);
+            }
+        }
+    });
+    it('tells what an earlier run has read', () => {
+        const saved = { at, saved: true };
+        for (const id of ['ticks', 'circles', 'pets', 'farm'] as const) {
+            expect(one(id, { reads: reads({ [id]: saved }) })).toEqual(['read', '上次的紀錄（12/24 16:06）']);
+        }
+        expect(one('ticks', { extraSets: sets(), reads: reads({ ticks: saved }) })).toEqual(['none', '上次的紀錄（12/24 16:06）：沒有設定']);
     });
     it('does not count the pets as missing from the code: they are only in it when asked for', () => {
         const pets = readItems({ ...base, pets: null, reads: reads({ pets: null }) }).find(i => i.id === 'pets')!;

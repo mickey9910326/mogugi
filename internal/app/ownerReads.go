@@ -66,22 +66,15 @@ func (t *eventPublisher) ownerReadsLocked(at int64) *event.EventOwnerReads {
 		e.Charts = &event.ReadState{At: s.at, Failed: t.astrology.charts == nil}
 		unread := tools > 0 && (t.extraSetPocketsLocked() == nil || t.ownerExtraSet == nil)
 		e.ExtraSets = &event.ReadState{At: s.at, Failed: unread}
-		if o, ok := t.clientOptions[t.ownerId]; ok {
-			e.Ticks = &event.ReadState{At: o.at, Failed: o.extraSets == nil}
-			e.Circles = &event.ReadState{At: o.at, Failed: o.circles == nil}
-		}
+		_, e.Ticks = t.extraTicksLocked()
+		e.Circles = t.clientOptions[t.ownerId].circlesRead.state()
 	}
 	if a := t.astrology; a.cardsAt != 0 {
 		e.Cards = &event.ReadState{At: a.cardsAt, Failed: len(a.failed) > 0}
 	}
 	e.Pets = t.petsReadLocked()
-	recorded := t.ownerFarm != nil && t.ownerFarm.Recorded
-	if recorded || t.farmFailed {
-		e.Farm = &event.ReadState{Failed: t.farmFailed}
-		if recorded {
-			e.Farm.At = t.ownerFarm.RecordedAt
-		}
-	}
+	farm := t.farms[t.ownerId]
+	e.Farm = recordRead{at: farm.At, failed: t.farmFailed, saved: farm.saved}.state()
 	return e
 }
 

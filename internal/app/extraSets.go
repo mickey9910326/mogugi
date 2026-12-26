@@ -57,10 +57,9 @@ func (t *eventPublisher) dropExtraSetsLocked() {
 	t.extraSetsMovedAt = time.Time{}
 }
 
-// extraSetPocketsLocked returns the first pocket of each set by its number in
-// the game: the order of the EIDs of the switch items. Nil when they make no
-// sense. Caller holds t.Lock.
-func (t *eventPublisher) extraSetPocketsLocked() []uint32 {
+// extraSetToolsLocked returns the switch items in the order of their EIDs,
+// which numbers the sets in the game. Caller holds t.Lock.
+func (t *eventPublisher) extraSetToolsLocked() []packet.InventoryItem {
 	var tools []packet.InventoryItem
 	for _, it := range t.ownerItems {
 		if it.ItemID == packet.ExtraSetItemID {
@@ -68,9 +67,15 @@ func (t *eventPublisher) extraSetPocketsLocked() []uint32 {
 		}
 	}
 	sort.Slice(tools, func(i, j int) bool { return tools[i].EID < tools[j].EID })
+	return tools
+}
+
+// extraSetPocketsLocked returns the first pocket of each set by its number.
+// Nil when the switch items make no sense. Caller holds t.Lock.
+func (t *eventPublisher) extraSetPocketsLocked() []uint32 {
 	seen := map[uint32]bool{}
 	var out []uint32
-	for _, it := range tools {
+	for _, it := range t.extraSetToolsLocked() {
 		first := it.ExtraSetPocket
 		if !isExtraSetPocket(first) || (first-extraSetFirstPocket)%extraSetSlots != 0 || seen[first] {
 			return nil
@@ -92,11 +97,11 @@ func (t *eventPublisher) extraSetsEventLocked(at int64) *event.EventOwnerExtraSe
 		},
 		Sets: []event.ExtraSet{},
 	}
-	settings := t.clientOptions[t.ownerId]
+	ticks, _ := t.extraTicksLocked()
 	byFirst := map[uint32]int{}
 	for i, first := range t.extraSetPocketsLocked() {
 		byFirst[first] = i
-		o := settings.extraSets[i]
+		o := ticks[i]
 		e.Sets = append(e.Sets, event.ExtraSet{
 			Index: i, Swap: o.Slots, Items: []event.ExtraSetItem{},
 			EchoSwap: o.EchoSlots, EchoStones: []event.ExtraSetItem{},

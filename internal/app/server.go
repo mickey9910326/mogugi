@@ -116,6 +116,7 @@ func StartServer(ctx context.Context, opt ServerOptions) (*Server, error) {
 		// File replay never writes items.db, battle records or the packet log.
 		pub.SetReadOnly(true)
 	} else {
+		pub.loadSavedRecords()
 		go runPacketWriter(ctx, pub)
 		go runChatLogWriter(ctx, pub)
 		currentDrops = newDropsUploader()

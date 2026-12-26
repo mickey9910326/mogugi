@@ -27,7 +27,7 @@ func loginReply(characters, pets []uint64) Message {
 func TestParseLoginReply(t *testing.T) {
 	characters, pets := []uint64{testCharacter, testCharacter + 1}, []uint64{1<<52 + 1<<40 + 1, 1<<52 + 1<<40 + 2, 1<<52 + 1<<40 + 3}
 	got, err := ParseLoginReply(loginReply(characters, pets))
-	if err != nil || !reflect.DeepEqual(got, LoginReply{Characters: characters, Pets: pets}) {
+	if err != nil || !reflect.DeepEqual(got, LoginReply{Account: "account", Characters: characters, Pets: pets}) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	got, err = ParseLoginReply(loginReply(characters, nil))
@@ -51,9 +51,12 @@ func TestParseLoginReply(t *testing.T) {
 	}
 
 	msg := loginReply(characters, pets)
+	if got, err := ParseLoginReply(msg[:8]); err == nil || got.Account != "account" {
+		t.Errorf("cut short: %+v, %v, want the account", got, err)
+	}
 	longer := append(append(Message{}, msg...), NewMessageElemInt(0))
 	for name, bad := range map[string]Message{
-		"empty": nil, "refused": msg[:1], "cut short": msg[:len(msg)-1], "longer": longer,
+		"no account": append(Message{b(1), i(0)}, msg[2:]...), "empty": nil, "refused": msg[:1], "cut short": msg[:len(msg)-1], "longer": longer,
 		"no characters": loginReply(nil, pets), "not characters": loginReply(pets, pets),
 	} {
 		if got, err := ParseLoginReply(bad); err == nil {

@@ -52,11 +52,11 @@ func TestOwnerReads(t *testing.T) {
 	check("only a channel change", `[{at:10},{at:10,failed:true},null,null,null]`)
 
 	p.handleClientOption(clientOptionPacket(giantOwnerId, 20, `<client_options/>`))
-	check("settings without circles", `[{at:10},{at:10,failed:true},{at:20},{at:20,failed:true},null]`)
+	check("settings without circles", `[{at:10},{at:10,failed:true},{at:20},{at:0,failed:true},null]`)
 	bad := clientOptionPacket(giantOwnerId, 25, ``)
 	bad.Msg = bad.Msg[:1]
 	p.handleClientOption(bad)
-	check("unreadable settings", `[{at:10},{at:10,failed:true},{at:25,failed:true},{at:25,failed:true},null]`)
+	check("unreadable settings", `[{at:10},{at:10,failed:true},{at:20,failed:true},{at:0,failed:true},null]`)
 	p.handleClientOption(magicSetsPacket(giantOwnerId, 30, "0|0|0"))
 
 	badFarm := func(owner uint64) *packet.GamePacket {
