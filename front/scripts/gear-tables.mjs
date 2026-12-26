@@ -62,10 +62,11 @@ export const GEAR_TABLES = [
     { name: 'farm_set_bonus', columns: ['set_bonus_id', 'local_name', 'set_effect'] },
 ];
 
-// Names of the star chart and its cards, only shown; data from before schema 18 has none.
+// Names of the star chart and its cards, and the kind of the combat traits; only shown, and data from before schema 18 has none.
 // Not in the module's TABLES, whose missing tables count as an error.
 export const OPTIONAL_TABLES = ['effect', 'effect_skill', 'skill_type', 'card', 'card_grade', 'card_type', 'card_synergy']
-    .map(name => ({ name: `astrologist_${name}`, dropped: /_key$|^(source_it|feature|locale)$|image|^icon/ }));
+    .map(name => ({ name: `astrologist_${name}`, dropped: /_key$|^(source_it|feature|locale)$|image|^icon/ }))
+    .concat({ name: 'specialization', columns: ['skill_id', 'category'] });
 
 const DROPPED = /_key$|^(source_it|feature|locale)$/;
 

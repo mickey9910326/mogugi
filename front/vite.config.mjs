@@ -65,7 +65,7 @@ export default defineConfig({
                 target: targetUrl,
                 changeOrigin: true,
             },
-            '^/icons/(skill|cc|item|title|astro_\\w+)/': {
+            '^/icons/(skill|cc|item|title|astro_\\w+|trait_card)/': {
                 target: targetUrl,
                 changeOrigin: true,
             },

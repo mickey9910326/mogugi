@@ -8,7 +8,7 @@ type Row = Record<string, unknown>;
 type Names = Record<number, string>;
 
 const TABLES = ['astrologist_effect', 'astrologist_effect_skill', 'astrologist_card', 'astrologist_card_grade',
-    'astrologist_card_type', 'astrologist_card_synergy'] as const;
+    'astrologist_card_type', 'astrologist_card_synergy', 'specialization'] as const;
 export type ExtraTables = Record<typeof TABLES[number], Row[]>;
 
 export const NO_EXTRA = Object.fromEntries(TABLES.map(name => [name, []])) as unknown as ExtraTables;
@@ -84,11 +84,17 @@ const COMBAT_TRAITS = [[58000, 58018], [58200, 58202]];
 /** These share a padlock in the skill table, which tells nothing. */
 const PADLOCKED = [58002, 58003, 58004, 58015, 58017];
 
-/** The skill whose icon a trait has; null for none. The one place that decides it. */
-export const traitIcon = (id: number): number | null => PADLOCKED.includes(id) ? null : id;
+export type TraitIcon = { kind: 'skill'; id: number } | { kind: 'trait_card'; id: number; category: number };
 
-export const traitRows = (skillRanks: Record<string, number>, skillNames: Names) => Object.entries(skillRanks)
-    .map(([key, rank]) => ({ id: Number(key), icon: traitIcon(Number(key)), name: skillNames[Number(key)] ?? `#${key}`, rank }))
+/** The one place that decides it; null for none. Those with the padlock have the picture of their card instead. */
+export function traitIcon(id: number, tables: ExtraTables): TraitIcon | null {
+    if (!PADLOCKED.includes(id)) return { kind: 'skill', id };
+    const row = tables.specialization.find(r => r.skill_id === id);
+    return row ? { kind: 'trait_card', id, category: Number(row.category) } : null;
+}
+
+export const traitRows = (skillRanks: Record<string, number>, skillNames: Names, tables: ExtraTables) => Object.entries(skillRanks)
+    .map(([key, rank]) => ({ id: Number(key), icon: traitIcon(Number(key), tables), name: skillNames[Number(key)] ?? `#${key}`, rank }))
     .filter(({ id }) => COMBAT_TRAITS.some(([from, to]) => id >= from && id <= to))
     .sort((a, b) => a.id - b.id);
 

@@ -53,7 +53,7 @@ func writeIconsDb(t *testing.T, dir string) {
 	if _, err := db.Exec(`INSERT INTO icon VALUES (5, ?)`, testPNG); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO map VALUES ('skill', 1, 5), ('cc', 7, 5), ('astro_effect', 8, 5), ('astro_card', 1, 5), ('astro_card_type', 2, 5)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO map VALUES ('skill', 1, 5), ('cc', 7, 5), ('astro_effect', 8, 5), ('astro_card', 1, 5), ('astro_card_type', 2, 5), ('trait_card', 58002, 5)`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -81,7 +81,7 @@ func TestGameDataIcons(t *testing.T) {
 	mux := testGameDataMux(t, dir)
 
 	for _, p := range []string{"/icons/skill/1.png", "/icons/cc/7.png",
-		"/icons/astro_effect/8.png", "/icons/astro_card/1.png", "/icons/astro_card_type/2.png"} {
+		"/icons/astro_effect/8.png", "/icons/astro_card/1.png", "/icons/astro_card_type/2.png", "/icons/trait_card/58002.png"} {
 		rec := get(mux, p)
 		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), testPNG) {
 			t.Fatalf("%s: %d %q", p, rec.Code, rec.Body.Bytes())

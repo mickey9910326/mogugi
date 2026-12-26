@@ -48,7 +48,7 @@ const LEGACY_PUBLIC = [path.join(PUBLIC, 'db'),
 const ARCANA_ICON_SRC = path.join(FRONT, '..', 'assets');
 
 // race has no icon_id column in mabitsequal schema — skipped.
-// `optional`: the table came with schema 18. The kinds are those of gamedata.go.
+// `optional`: the tables came with schema 18. The kinds are those of gamedata.go.
 const ICON_SOURCES = [
     { kind: 'skill', table: 'skill', id: 'skill_id' },
     { kind: 'cc',    table: 'character_condition', id: 'condition_id' },
@@ -57,6 +57,7 @@ const ICON_SOURCES = [
     { kind: 'astro_effect',    table: 'astrologist_effect',    id: 'effect_id', optional: true },
     { kind: 'astro_card',      table: 'astrologist_card',      id: 'card_id',   optional: true },
     { kind: 'astro_card_type', table: 'astrologist_card_type', id: 'card_type', optional: true },
+    { kind: 'trait_card',      table: 'specialization',        id: 'skill_id',  optional: true },
 ];
 
 // Synthetic CCs have no upstream icon; borrow another icon (kind 'cc' or 'skill').

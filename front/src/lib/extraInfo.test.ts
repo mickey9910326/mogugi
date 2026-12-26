@@ -68,15 +68,23 @@ describe('cardGroups', () => {
 });
 
 describe('traitIcon', () => {
-    it('is the skill icon, but not the padlock that several traits share', () => {
-        expect([58000, 58002, 58003, 58004, 58005, 58015, 58017, 58018].map(traitIcon)).toEqual([58000, null, null, null, 58005, null, null, 58018]);
+    const specialization = Array.from({ length: 19 }, (_, i) => ({ skill_id: 58000 + i, category: i % 3 + 1 }));
+    const icons = (rows: typeof specialization) => [58000, 58002, 58003, 58004, 58005, 58015, 58017, 58018, 58200]
+        .map(id => traitIcon(id, { ...NO_EXTRA, specialization: rows }));
+    const skill = (id: number) => ({ kind: 'skill', id });
+    it('is the skill icon, and the card where several traits share a padlock', () => {
+        const card = (id: number, category: number) => ({ kind: 'trait_card', id, category });
+        expect(icons(specialization)).toEqual([skill(58000), card(58002, 3), card(58003, 1), card(58004, 2), skill(58005), card(58015, 1), card(58017, 3), skill(58018), skill(58200)]);
+    });
+    it('is nothing instead of the padlock without the table', () => {
+        expect(icons([])).toEqual([skill(58000), null, null, null, skill(58005), null, null, skill(58018), skill(58200)]);
     });
 });
 
 describe('traitRows', () => {
     it('takes the combat traits among the skills, by id', () => {
-        expect(traitRows({ 58200: 1, 57999: 5, 58000: 10, 58019: 1, 58018: 2 }, { 58000: '堅定意志' }))
-            .toEqual([{ id: 58000, icon: 58000, name: '堅定意志', rank: 10 }, { id: 58018, icon: 58018, name: '#58018', rank: 2 }, { id: 58200, icon: 58200, name: '#58200', rank: 1 }]);
+        expect(traitRows({ 58200: 1, 57999: 5, 58000: 10, 58019: 1, 58018: 2 }, { 58000: '堅定意志' }, NO_EXTRA))
+            .toEqual([{ id: 58000, icon: { kind: 'skill', id: 58000 }, name: '堅定意志', rank: 10 }, { id: 58018, icon: { kind: 'skill', id: 58018 }, name: '#58018', rank: 2 }, { id: 58200, icon: { kind: 'skill', id: 58200 }, name: '#58200', rank: 1 }]);
     });
 });
 

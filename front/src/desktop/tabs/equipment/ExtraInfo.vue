@@ -35,7 +35,7 @@ const deck = computed(() => props.astrology?.deck && deckInfo(props.astrology.de
 const deckEmpty = computed(() => !props.astrology?.deck?.some(c => c));
 const rest = computed(() => props.astrology?.cardLevels && cardGroups(props.astrology.deck, props.astrology.cardLevels, props.tables));
 
-const traits = computed(() => props.skillRanks && traitRows(props.skillRanks, skillNameMap.value));
+const traits = computed(() => props.skillRanks && traitRows(props.skillRanks, skillNameMap.value, props.tables));
 const pets = computed(() => props.pets && petRows(props.pets, raceNameMap.value));
 
 const chartSummary = computed(() => {
@@ -117,7 +117,7 @@ function toggle(id: string) {
           </template>
         </template>
 
-        <div v-else-if="p.id === 'traits'" class="chips"><span v-for="t in traits" :key="t.id" class="trait"><GameIcon class="icon" kind="skill" :id="t.icon" />{{ t.name }} <b>Lv.{{ t.rank }}</b></span></div>
+        <div v-else-if="p.id === 'traits'" class="chips"><span v-for="t in traits" :key="t.id" class="trait"><GameIcon v-if="t.icon" class="icon" :class="t.icon.kind === 'trait_card' && ['trait-card', `cat-${t.icon.category}`]" :kind="t.icon.kind" :id="t.icon.id" />{{ t.name }} <b>Lv.{{ t.rank }}</b></span></div>
 
         <template v-else>
           <div class="grid">
@@ -153,6 +153,11 @@ function toggle(id: string) {
 .iconed { display: flex; align-items: flex-start; gap: var(--space-2); }
 .iconed > div { min-width: 0; }
 .icon { width: 20px; height: 20px; object-fit: contain; flex: none; }
+/* The middle 64x64 of the 80x150 card, framed in the colour of its kind like the skill icons. */
+.trait-card { object-view-box: inset(40px 8px 46px 8px); box-sizing: border-box; border: 1px solid; }
+.cat-1 { border-color: #d8433f; }
+.cat-2 { border-color: #3fc060; }
+.cat-3 { border-color: #3f9fe0; }
 .card-icon { width: 36px; height: 61px; object-fit: contain; flex: none; }
 .skill, .type, .trait { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .type { min-width: 52px; }

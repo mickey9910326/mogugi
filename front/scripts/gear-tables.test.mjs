@@ -66,10 +66,13 @@ describe('writeGearTables', () => {
 
     it('adds the star chart tables when the source has them, and goes on without', () => {
         const src = upstream();
+        src.exec('CREATE TABLE specialization (specialization_id, skill_id, local_name, category, icon_id)');
+        insert(src, 'specialization', { specialization_id: 10002, skill_id: 58002, local_name: '丙', category: 2, icon_id: 9 });
         src.exec('CREATE TABLE astrologist_effect (effect_id, local_name, local_name_key, description, icon_image, source_it)');
         insert(src, 'astrologist_effect', { effect_id: 8, local_name: '甲', description: '乙', icon_image: 'x.dds', source_it: 's' });
         const dst = write(src);
         expect(dst.prepare('SELECT * FROM gd_astrologist_effect').all()).toEqual([{ effect_id: 8, local_name: '甲', description: '乙' }]);
+        expect(dst.prepare('SELECT * FROM gd_specialization').all()).toEqual([{ skill_id: 58002, category: 2 }]);
         const tables = dst.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'gd_astrologist%'").pluck().all();
         expect(tables).toEqual(['gd_astrologist_effect']);
         expect(OPTIONAL_TABLES.map(t => t.name).filter(n => TABLES.includes(n))).toEqual([]);
