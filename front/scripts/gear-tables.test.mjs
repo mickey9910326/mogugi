@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { TABLES } from '../src/vendor/gear/data.js';
-import { GEAR_TABLES, PASSIVE_SKILLS, RATE_SKILLS, writeGearTables } from './gear-tables.mjs';
+import { GEAR_TABLES, OPTIONAL_TABLES, PASSIVE_SKILLS, RATE_SKILLS, writeGearTables } from './gear-tables.mjs';
 
 const BONUS = ['life', 'mana', 'stamina', 'str', 'int', 'dex', 'will', 'luck'].map(s => `bonus_${s}`);
 const VARS = [1, 2, 3, 4, 5, 8, 9].map(n => `var${n}`);
@@ -62,6 +62,17 @@ describe('writeGearTables', () => {
         const tables = dst.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
         expect(GEAR_TABLES.map(t => t.name).sort()).toEqual([...TABLES].sort());
         expect(tables.sort()).toEqual(GEAR_TABLES.map(t => `gd_${t.name}`).sort());
+    });
+
+    it('adds the star chart tables when the source has them, and goes on without', () => {
+        const src = upstream();
+        src.exec('CREATE TABLE astrologist_effect (effect_id, local_name, local_name_key, description, icon_image, source_it)');
+        insert(src, 'astrologist_effect', { effect_id: 8, local_name: '甲', description: '乙', icon_image: 'x.dds', source_it: 's' });
+        const dst = write(src);
+        expect(dst.prepare('SELECT * FROM gd_astrologist_effect').all()).toEqual([{ effect_id: 8, local_name: '甲', description: '乙' }]);
+        const tables = dst.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'gd_astrologist%'").pluck().all();
+        expect(tables).toEqual(['gd_astrologist_effect']);
+        expect(OPTIONAL_TABLES.map(t => t.name).filter(n => TABLES.includes(n))).toEqual([]);
     });
 
     it('drops the key, source, feature and locale columns by default', () => {

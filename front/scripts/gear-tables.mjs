@@ -62,18 +62,30 @@ export const GEAR_TABLES = [
     { name: 'farm_set_bonus', columns: ['set_bonus_id', 'local_name', 'set_effect'] },
 ];
 
+// Names of the star chart and its cards, only shown; data from before schema 18 has none.
+// Not in the module's TABLES, whose missing tables count as an error.
+export const OPTIONAL_TABLES = ['effect', 'effect_skill', 'skill_type', 'card', 'card_grade', 'card_type', 'card_synergy']
+    .map(name => ({ name: `astrologist_${name}`, dropped: /_key$|^(source_it|feature|locale)$|image|^icon/ }));
+
 const DROPPED = /_key$|^(source_it|feature|locale)$/;
 
-function selectAll(src, name) {
+const hasTable = (src, name) => src.prepare(`PRAGMA table_info(${name})`).all().length > 0;
+
+function selectAll(src, name, dropped = DROPPED) {
     const cols = src.prepare(`PRAGMA table_info(${name})`).all().map(c => c.name);
     if (cols.length === 0) throw new Error(`upstream table '${name}' is missing`);
-    return cols.filter(c => !DROPPED.test(c));
+    return cols.filter(c => !dropped.test(c));
 }
 
-/** src, dst: better-sqlite3 databases. Throws on a missing upstream table or column. */
+/** src, dst: better-sqlite3 databases. Throws on a missing upstream table or column, except the optional tables. */
 export function writeGearTables(src, dst) {
-    for (const { name, columns, sql } of GEAR_TABLES) {
-        const stmt = src.prepare(sql ?? `SELECT ${(columns ?? selectAll(src, name)).join(', ')} FROM ${name}`);
+    const optional = OPTIONAL_TABLES.filter(({ name }) => {
+        const found = hasTable(src, name);
+        if (!found) console.log(`[build-data] upstream has no ${name}, skipped.`);
+        return found;
+    });
+    for (const { name, columns, sql, dropped } of [...GEAR_TABLES, ...optional]) {
+        const stmt = src.prepare(sql ?? `SELECT ${(columns ?? selectAll(src, name, dropped)).join(', ')} FROM ${name}`);
         // Computed columns have no declared type, so they are created untyped.
         const cols = stmt.columns();
         dst.exec(`CREATE TABLE gd_${name} (${cols.map(c => `${c.name} ${c.type ?? ''}`).join(', ')})`);
