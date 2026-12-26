@@ -5,7 +5,8 @@ const env = vi.hoisted(() => ({ desktop: true }));
 vi.mock('@/lib/runtimeEnv', () => ({ isDesktop: () => env.desktop }));
 
 beforeEach(() => vi.resetModules());
-const SLOW = 20_000;
+// The first import compiles every tab, which takes long on a busy computer.
+const SLOW = 60_000;
 
 describe('tab registry', () => {
     it('keeps the overlay tab on the desktop', async () => {

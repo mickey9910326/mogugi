@@ -87,6 +87,7 @@ export interface Gear {
     /** The formats of the two are in keys.js. */
     astrology?: { active?: number; charts?: (number[][] | null)[]; deck?: number[]; cardLevels?: number[] };
     pets?: { race: number; level?: number; cumulatedLevel?: number }[];
+    dolls?: { owned: number[]; active?: number[] | null };
 }
 
 /** The extra equipment sets; the format is in keys.js. */

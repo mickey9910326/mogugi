@@ -177,6 +177,7 @@ describe('buildGear doll bags', () => {
         for (const active of [[5530145], [], null]) {
             const dolls = { owned: [5530137, 5530137, 5530145], active };
             expect(buildGear(input({ dolls })).dolls).toEqual(dolls);
+            expect(normalizeGear(buildGear(input({ dolls }))).dolls).toEqual(dolls);
         }
         expect(buildGear(input({ dolls: { owned: [], active: [] } })).dolls).toEqual({ owned: [], active: [] });
         for (const unread of [null, undefined]) expect(buildGear(input({ dolls: unread }))).not.toHaveProperty('dolls');
