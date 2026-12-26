@@ -1165,7 +1165,7 @@ describe('EquipmentTab', () => {
             expect(summary()).toBe('讀到 4／7 項');
             expect(q('[data-read-step="1"]').textContent).toContain('關掉遊戲再登入。');
             await hasCode();
-            expect(lacking()).toBe('還缺：替換勾選、魔法陣、農場物品。這些不會放進代碼，也不會算進素質。');
+            expect(lacking()).toBe('還缺：替換部位、魔法陣、農場物品。這些不會放進代碼，也不會算進素質。');
             expect(copyButton().disabled).toBe(false);
 
             ownerExtraSets.value = { active: -1, sets: [{ ...ownerExtraSets.value!.sets[0]!, swap: 32 }] };

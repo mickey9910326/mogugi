@@ -60,8 +60,8 @@ export function readItems(i: Input): ReadItem[] {
 
     const anyTicks = extraSets?.sets.some(s => s.swap !== undefined);
     const ticks = sets.state === 'none'
-        ? item('ticks', '替換勾選', { at: 0 }, '不需要')
-        : item('ticks', '替換勾選', orData(reads?.ticks, anyTicks), anyTicks ? '' : '沒有設定');
+        ? item('ticks', '替換部位', { at: 0 }, '不需要')
+        : item('ticks', '替換部位', orData(reads?.ticks, anyTicks), anyTicks ? '' : '沒有設定');
 
     const anyCircle = magicCircles?.sets.some(set => set.some(c => c));
     const circles = item('circles', '魔法陣', orData(reads?.circles, magicCircles, magicCircles?.at), anyCircle ? '' : '沒有設定');

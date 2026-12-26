@@ -57,7 +57,7 @@ watch(settled, v => { open.value = !v; });
       </ol>
       <p v-if="items.some(i => i.saved)" class="note" data-read-saved>「上次的紀錄」是之前開 mogugi 時讀到的，讀到新的就會換掉。</p>
       <p v-if="!replay" class="note" data-read-again>
-        在遊戲改過替換勾選或魔法陣，要重做第 1 步；改過農場擺設，要再進一次農場；寵物升級或增加，要重新登入。
+        在遊戲改過額外裝備的替換部位或魔法陣，要重做第 1 步；改過農場擺設，要再進一次農場；寵物升級或增加，要重新登入。
       </p>
     </div>
   </section>
