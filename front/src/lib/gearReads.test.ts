@@ -25,10 +25,11 @@ const one = (id: ReadItemId, over: Partial<Input> = {}) => {
 const FAILED = '這一版 mogugi 讀不到';
 const AT = '12/24 16:06';
 const FARM = '改過擺設要再進一次農場';
+const DOLLS = '娃娃包放好後換頻道，重新召喚再複製代碼';
 
 describe('readItems', () => {
     it('tells when each was read', () => {
-        for (const id of ['character', 'extraSets', 'ticks', 'circles', 'charts', 'cards', 'pets', 'dolls'] as const) {
+        for (const id of ['character', 'extraSets', 'ticks', 'circles', 'charts', 'cards', 'pets'] as const) {
             expect(one(id)).toEqual(['read', AT, '']);
         }
     });
@@ -88,9 +89,11 @@ describe('readItems', () => {
         expect(one('dolls', { dolls: null, reads: reads({ dolls: null }) })).toEqual(['missing', '', '還沒讀到', '娃娃包']);
         expect(one('dolls', { dolls: null, reads: reads({ dolls: { at, failed: true } }) })).toEqual(['failed', '', FAILED, '娃娃包']);
         expect(one('dolls', { dolls: { owned: [], active: [] } })).toEqual(['none', AT, '沒有娃娃包']);
+        expect(one('dolls')).toEqual(['read', AT, DOLLS]);
+        expect(one('dolls', { reads: reads({ replay: true }) })).toEqual(['read', AT, '']);
         const dolls = { owned: [5], active: null };
-        expect(one('dolls', { dolls })).toEqual(['read', AT, '召喚中的看不出是哪個，請收回再召喚']);
-        expect(one('dolls', { dolls, reads: reads({ replay: true }) })).toEqual(['read', AT, '召喚中的看不出是哪個']);
+        expect(one('dolls', { dolls })).toEqual(['read', AT, `看不出召喚中的是哪個，${DOLLS}`]);
+        expect(one('dolls', { dolls, reads: reads({ replay: true }) })).toEqual(['read', AT, '看不出召喚中的是哪個']);
     });
     it('tells to enter the farm again after a change, but not in a replay', () => {
         expect(one('farm')).toEqual(['read', AT, FARM]);

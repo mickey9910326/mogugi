@@ -122,6 +122,16 @@ func (t *eventPublisher) activeDollBagsLocked() []uint32 {
 	return active
 }
 
+// bagOutLocked tells whether dolls of this bag are out.
+func (t *eventPublisher) bagOutLocked(bag uint64) bool {
+	for _, eid := range t.dolls {
+		if eid == bag {
+			return true
+		}
+	}
+	return false
+}
+
 // publishOwnerDolls sends the bags unless they are the same as last time;
 // nothing before the first snapshot.
 func (t *eventPublisher) publishOwnerDolls(at int64) {

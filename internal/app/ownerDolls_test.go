@@ -149,31 +149,38 @@ func TestOwnerDolls_WaitsForTheCondition(t *testing.T) {
 	}
 }
 
-func TestOwnerDolls_BagsComeAndGo(t *testing.T) {
-	withDollBags(t, dollSetA, 2083)
-	p := dollPublisher(
-		packet.InventoryItem{EID: dollBagA, ItemID: dollSetA, Pocket: 2},
-		packet.InventoryItem{EID: dollBagB, ItemID: dollSetA, Pocket: 2},
-	)
-	p.publishOwnerDolls(1)
-	settle := func(want string) {
+// Bags that are moved are only read again with the next summon or snapshot, but
+// one that left with its dolls out must not stay summoned.
+func TestOwnerDolls_MovedBags(t *testing.T) {
+	withDollBags(t, dollSetA, dollB)
+	start := func() *eventPublisher {
+		p := dollPublisher(
+			packet.InventoryItem{EID: dollBagA, ItemID: dollSetA, Pocket: 2},
+			packet.InventoryItem{EID: dollBagB, ItemID: dollB, Pocket: 2},
+		)
+		p.publishOwnerDolls(1)
+		p.handlePacket(dollSummon(dollOwner, dollEid+1, 6, dollBagA))
+		p.settleOwnerDolls(time.Now().Add(time.Minute))
+		return p
+	}
+	check := func(when string, p *eventPublisher, want string) {
 		t.Helper()
-		later := time.Now().Add(time.Minute)
-		p.settleWornRemovals(later)
-		p.settleOwnerDolls(later.Add(time.Minute))
+		p.settleOwnerDolls(time.Now().Add(time.Minute))
 		if got := lastDolls(t, p); got != want {
-			t.Errorf("%s, want %s", got, want)
+			t.Errorf("%s: %s, want %s", when, got, want)
 		}
 	}
-	settle(`{owned:[5530175,5530175],active:[]}`)
-	other := removePacket(time.Now(), dollBagB, 2)
-	other.Id++
-	p.handlePacket(other)
-	settle(`{owned:[5530175,5530175],active:[]}`)
-	p.handlePacket(removePacket(time.Now(), dollBagB, 2)) // thrown away or put in the bank
-	settle(`{owned:[5530175],active:[]}`)
-	p.handlePacket(recordPacket(time.Now(), 77, 2083, 2))
-	settle(`{owned:[2083,5530175],active:[]}`)
+	const out = `{owned:[5530137,5530175],active:[5530175]}`
+	p := start()
+	p.handlePacket(removePacket(time.Now(), dollBagB, 2))
+	check("another bag left", p, out)
+	p = start()
+	p.handlePacket(removePacket(time.Now(), dollBagA, 2))
+	p.handlePacket(recordPacket(time.Now(), dollBagA, dollSetA, 114))
+	check("moved into another bag", p, out)
+	p = start()
+	p.handlePacket(removePacket(time.Now(), dollBagA, 2))
+	check("left while its dolls are out", p, `{owned:[5530137],active:null}`)
 }
 
 func TestOwnerDolls_SnapshotAndReset(t *testing.T) {

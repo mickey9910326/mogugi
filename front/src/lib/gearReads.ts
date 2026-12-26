@@ -82,8 +82,9 @@ export function readItems(i: Input): ReadItem[] {
     }
 
     let dollItem = item('dolls', '娃娃包', orData(reads?.dolls, dolls), dolls?.owned.length ? '' : '沒有娃娃包');
-    if (dolls && !dolls.active) {
-        dollItem = { ...dollItem, note: `召喚中的看不出是哪個${reads?.replay ? '' : '，請收回再召喚'}` };
+    if (dolls && dollItem.state === 'read') {
+        const note = [!dolls.active && '看不出召喚中的是哪個', !reads?.replay && '娃娃包放好後換頻道，重新召喚再複製代碼'];
+        dollItem = { ...dollItem, note: note.filter(Boolean).join('，') };
     }
 
     let farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
