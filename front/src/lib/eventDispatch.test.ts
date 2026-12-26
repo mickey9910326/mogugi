@@ -4,7 +4,7 @@ import * as protocols from '@/protocols';
 
 function sink() {
     return {
-        messageBox: vi.fn(), ownerName: vi.fn(), captureStatus: vi.fn(), ownerEquipment: vi.fn(), ownerExtraSets: vi.fn(), ownerReads: vi.fn(), ownerAstrology: vi.fn(), ownerPets: vi.fn(),
+        messageBox: vi.fn(), ownerName: vi.fn(), captureStatus: vi.fn(), ownerEquipment: vi.fn(), ownerExtraSets: vi.fn(), ownerReads: vi.fn(), ownerAstrology: vi.fn(), ownerPets: vi.fn(), ownerDolls: vi.fn(),
         ownerStats: vi.fn(), ownerProfile: vi.fn(), ownerFarm: vi.fn(), ownerConditions: vi.fn(), tuairim: vi.fn(), sessionReset: vi.fn(), configChanged: vi.fn(), sourceChanged: vi.fn(), clearData: vi.fn(), battle: vi.fn(),
         historyEvicted: vi.fn(), battleBoundary: vi.fn(), zone: vi.fn(), gameMessage: vi.fn(),
         chestOpened: vi.fn(), partyChest: vi.fn(), party: vi.fn(),
@@ -58,6 +58,16 @@ describe('dispatchEvents', () => {
         expect(s.battle).not.toHaveBeenCalled();
     });
 
+    it('routes the doll bags, with null for the ones out when not known', () => {
+        const s = sink();
+        dispatchEvents([
+            { EventId: -14, At: 1, Id: '7', Dolls: { owned: [5, 5], active: [5] } },
+            { EventId: -14, At: 1, Id: '7', Dolls: { owned: [5, 5], active: null } },
+        ] as unknown as protocols.eventBase[], s);
+        expect(s.ownerDolls.mock.calls).toEqual([[{ owned: [5, 5], active: [5] }], [{ owned: [5, 5], active: null }]]);
+        expect(s.battle).not.toHaveBeenCalled();
+    });
+
     it('passes worn items and totems to the equipment sink', () => {
         const s = sink();
         const items = [{ pocket: 14, eid: '1', item: {} }];
@@ -77,7 +87,7 @@ describe('dispatchEvents', () => {
         dispatchEvents([{ EventId: protocols.eventIdOwnerExtraSets, At: 1, Id: '7', Active: 3, OwnTitles: { titleId: 1, optionTitleId: 0 }, Sets: [] } as unknown as protocols.eventBase], s);
         expect(s.ownerExtraSets).toHaveBeenLastCalledWith({ active: 3, ownTitles: { titleId: 1, optionTitleId: 0 }, sets: [] });
         dispatchEvents([{ EventId: protocols.eventIdOwnerReads, At: 1, Id: '7', Replay: false, Character: { at: 5 }, ExtraSets: null, Ticks: null, Circles: { at: 6, failed: true }, Farm: null } as unknown as protocols.eventBase], s);
-        expect(s.ownerReads).toHaveBeenCalledWith({ replay: false, character: { at: 5 }, extraSets: null, ticks: null, circles: { at: 6, failed: true }, farm: null, charts: null, cards: null, pets: null });
+        expect(s.ownerReads).toHaveBeenCalledWith({ replay: false, character: { at: 5 }, extraSets: null, ticks: null, circles: { at: 6, failed: true }, farm: null, charts: null, cards: null, pets: null, dolls: null });
     });
 
     it('keeps a missing or null totem list unread', () => {

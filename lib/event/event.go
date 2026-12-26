@@ -66,6 +66,7 @@ const (
 	EventIdOwnerReads
 	EventIdOwnerAstrology
 	EventIdOwnerPets
+	EventIdOwnerDolls
 )
 
 type IEvent interface {
@@ -474,6 +475,7 @@ type EventOwnerReads struct {
 	Charts    *ReadState
 	Cards     *ReadState // deck, card levels and the chart in use
 	Pets      *ReadState
+	Dolls     *ReadState
 }
 
 // EventOwnerAstrology is the star charts and cards of the local character;
@@ -491,6 +493,19 @@ type EventOwnerAstrology struct {
 type EventOwnerPets struct {
 	EventBase
 	Pets []OwnerPet
+}
+
+// EventOwnerDolls is the doll bags (娃娃背包) of the local character; null when
+// not read. No entity ids.
+type EventOwnerDolls struct {
+	EventBase
+	Dolls *OwnerDolls
+}
+
+// OwnerDolls lists item ids; a bag that is there twice comes twice.
+type OwnerDolls struct {
+	Owned  []uint32 `json:"owned"`  // on the character, also inside other bags
+	Active []uint32 `json:"active"` // summoned; null when it is not known which
 }
 
 // OwnerPet is one pet; the levels are nil when unread. Cumulated leaves the

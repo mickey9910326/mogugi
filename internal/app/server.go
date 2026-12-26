@@ -99,6 +99,7 @@ func StartServer(ctx context.Context, opt ServerOptions) (*Server, error) {
 		return nil, err
 	}
 
+	dollBagIds = readDollBags(GameDataDir()) // before any packet
 	pub := newEventPublisher(ctx, reader)
 	currentPub = pub
 	pub.SetMemoryLimitMB(appCfg.MemoryLimitMB)

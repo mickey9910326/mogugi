@@ -2,7 +2,7 @@
 import { computed, onActivated, ref, shallowRef, watch } from 'vue';
 import {
     db, enchantInfoMap, enchantNameMap, itemNameMap, itemUpgradeMap, manualFormMap, metalwareMap, skillNameMap,
-    ownerAstrology, ownerCharacterName, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems,
+    ownerAstrology, ownerCharacterName, ownerConditions, ownerDolls, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems,
 } from '@/store';
 import { buildTip, displayName, isRelicPocket } from '@/lib/itemTooltip';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
@@ -44,6 +44,7 @@ const live = computed(() => ({
     extraSets: ownerExtraSets.value,
     astrology: ownerAstrology.value,
     pets: ownerPets.value,
+    dolls: ownerDolls.value,
     reads: ownerReads.value,
     panel: ownerStats.value,
     profile: ownerProfile.value,
@@ -53,7 +54,7 @@ const live = computed(() => ({
 // With auto-update off the page freezes on the last refresh.
 const autoFetch = ref(loadSetting('equipmentAutoFetch', true, (v): v is boolean => typeof v === 'boolean'));
 const frozen = shallowRef<typeof live.value>({
-    equipment: [], totems: null, magicCircles: null, extraSets: null, astrology: null, pets: null, reads: null, panel: null, profile: null, farm: null, name: '',
+    equipment: [], totems: null, magicCircles: null, extraSets: null, astrology: null, pets: null, dolls: null, reads: null, panel: null, profile: null, farm: null, name: '',
 });
 // Conditions change far more often, so they are kept apart from the rest: only the model and the code read them.
 const frozenConditions = shallowRef<typeof ownerConditions.value>(null);
@@ -288,11 +289,12 @@ function rowMenu(e: MouseEvent, row: GearRow) {
       @row-menu="rowMenu"
     />
 
-    <FoldBlock class="block extra" title="星盤、特性與寵物" v-bind="fold('星盤、特性與寵物')">
+    <FoldBlock class="block extra" title="星盤、特性、寵物與娃娃包" v-bind="fold('星盤、特性、寵物與娃娃包')">
       <ExtraInfo
         :astrology="data.astrology"
         :skill-ranks="data.profile?.skillRanks ?? null"
         :pets="data.pets"
+        :dolls="data.dolls"
         :reads="data.reads"
         :tables="extraTables"
       />

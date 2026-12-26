@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ownerAstrology, ownerPet, ownerReads } from '@/protocols';
-import { raceNameMap, skillNameMap } from '@/store';
-import { cardGroups, chartRows, deckInfo, petRows, traitRows, type ExtraTables } from '@/lib/extraInfo';
+import type { ownerAstrology, ownerDolls, ownerPet, ownerReads } from '@/protocols';
+import { itemNameMap, raceNameMap, skillNameMap } from '@/store';
+import { cardGroups, chartRows, deckInfo, dollRows, petRows, traitRows, type ExtraTables } from '@/lib/extraInfo';
 import { UNREADABLE } from '@/lib/gearReads';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
-import PetList from './PetList.vue';
+import ColumnList from './ColumnList.vue';
 import GameIcon from '../../ui/GameIcon.vue';
 import DSegmented from '../../ui/DSegmented.vue';
 
@@ -14,11 +14,12 @@ const props = defineProps<{
     astrology: ownerAstrology | null;
     skillRanks: Record<string, number> | null;
     pets: ownerPet[] | null;
+    dolls: ownerDolls | null;
     reads: ownerReads | null;
     tables: ExtraTables;
 }>();
 
-const unread = (part: 'charts' | 'cards' | 'pets') => props.reads?.[part]?.failed ? UNREADABLE : '還沒讀到';
+const unread = (part: 'charts' | 'cards' | 'pets' | 'dolls') => props.reads?.[part]?.failed ? UNREADABLE : '還沒讀到';
 
 const charts = computed(() => props.astrology?.charts ?? null);
 const active = computed(() => props.astrology?.active ?? null);
@@ -37,7 +38,10 @@ const deckEmpty = computed(() => !props.astrology?.deck?.some(c => c));
 const rest = computed(() => props.astrology?.cardLevels && cardGroups(props.astrology.deck, props.astrology.cardLevels, props.tables));
 
 const traits = computed(() => props.skillRanks && traitRows(props.skillRanks, skillNameMap.value, props.tables));
-const pets = computed(() => props.pets && petRows(props.pets, raceNameMap.value));
+const PET_HEADS = [{ label: '名稱' }, { label: '目前', width: '3em' }, { label: '累積', width: '4.5em' }];
+const pets = computed(() => petRows(props.pets ?? [], raceNameMap.value).map(p => [p.name, p.level ?? '—', p.total ?? '—']));
+const DOLL_HEADS = [{ label: '名稱' }, { label: '狀態', width: '4.5em' }];
+const dolls = computed(() => props.dolls && dollRows(props.dolls, itemNameMap.value).map(d => [d.name, d.out ? '召喚中' : '']));
 
 const chartSummary = computed(() => {
     if (!charts.value) return unread('charts');
@@ -48,6 +52,7 @@ const parts = computed(() => [
     { id: 'astrology', title: '星盤與卡牌', summary: chartSummary.value, has: !!props.astrology },
     { id: 'traits', title: '戰鬥特性', summary: !traits.value ? '還沒讀到' : traits.value.length ? `${traits.value.length} 項` : '沒有', has: !!traits.value?.length },
     { id: 'pets', title: '寵物', summary: !props.pets ? unread('pets') : props.pets.length ? `帳號共 ${props.pets.length} 隻` : '沒有寵物', has: !!props.pets?.length },
+    { id: 'dolls', title: '娃娃包', summary: !dolls.value ? unread('dolls') : dolls.value.length ? `${dolls.value.length} 個` : '沒有娃娃包', has: !!dolls.value?.length },
 ]);
 
 // Shared with the lists of the detail, by id.
@@ -120,8 +125,10 @@ function toggle(id: string) {
 
         <div v-else-if="p.id === 'traits'" class="traits"><div v-for="t in traits" :key="t.id" class="trait"><GameIcon v-if="t.icon" class="icon" :class="t.icon.kind === 'trait_card' && ['trait-card', `cat-${t.icon.category}`]" :kind="t.icon.kind" :id="t.icon.id" /><span :title="t.name">{{ t.name }}</span><b>Lv.{{ t.rank }}</b></div></div>
 
+        <ColumnList v-else-if="p.id === 'dolls'" :heads="DOLL_HEADS" :rows="dolls!" />
+
         <template v-else>
-          <PetList v-if="pets" :pets="pets" />
+          <ColumnList :heads="PET_HEADS" :rows="pets" />
           <small>這是登入時的資料，寵物升級或增加後，要重新登入才會更新。</small>
         </template>
       </div>

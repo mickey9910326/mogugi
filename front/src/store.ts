@@ -4,7 +4,7 @@ import { ActorManager } from '@/eventActor';
 import { DamageCollectorManager } from '@/actionCollector';
 import type { TuairimReading } from '@/lib/tuairim';
 import type { FarmRecord } from '@/lib/characterInfo';
-import type { ownerAstrology as OwnerAstrology, ownerCondition, ownerEquipmentItem, ownerExtraSets as OwnerExtraSets, ownerMagicCircles as OwnerMagicCircles, ownerPanel, ownerPet, ownerProfile as OwnerProfile, ownerReads as OwnerReads } from '@/protocols';
+import type { ownerAstrology as OwnerAstrology, ownerCondition, ownerDolls as OwnerDolls, ownerEquipmentItem, ownerExtraSets as OwnerExtraSets, ownerMagicCircles as OwnerMagicCircles, ownerPanel, ownerPet, ownerProfile as OwnerProfile, ownerReads as OwnerReads } from '@/protocols';
 import { effectiveBossRaces, addBossRace, removeBossRace, hasBossRaceOverrides, type BossRaceOverrides } from '@/lib/bossRaces';
 import { settingsStorage } from '@/lib/settingsStorage';
 import { isTargetSort, type TargetSort } from '@/lib/targets';
@@ -79,6 +79,8 @@ export const ownerReads = ref<OwnerReads | null>(null);
 export const ownerAstrology = ref<OwnerAstrology | null>(null);
 /** The pets of the whole account; null until read, empty means read and none. */
 export const ownerPets = ref<ownerPet[] | null>(null);
+/** Null until read. */
+export const ownerDolls = ref<OwnerDolls | null>(null);
 export const ownerStats = ref<ownerPanel | null>(null);
 export const ownerProfile = ref<OwnerProfile | null>(null);
 /** Null until received; empty means read and none. */

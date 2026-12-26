@@ -172,6 +172,21 @@ describe('buildGear star charts, cards and pets', () => {
     });
 });
 
+describe('buildGear doll bags', () => {
+    it('has the bags and the ones out, and nothing before they are read', () => {
+        for (const active of [[5530145], [], null]) {
+            const dolls = { owned: [5530137, 5530137, 5530145], active };
+            expect(buildGear(input({ dolls })).dolls).toEqual(dolls);
+        }
+        expect(buildGear(input({ dolls: { owned: [], active: [] } })).dolls).toEqual({ owned: [], active: [] });
+        for (const unread of [null, undefined]) expect(buildGear(input({ dolls: unread }))).not.toHaveProperty('dolls');
+    });
+    it('takes only the item ids', () => {
+        const dolls = { owned: [5], active: [5], eid: '4504699138998273' } as never;
+        expect(JSON.stringify(buildGear(input({ dolls })))).not.toContain('4504699138998273');
+    });
+});
+
 describe('buildGear', () => {
     it('carries the raw parts and the limits of the panel', () => {
         const full = { ...panel, parts: { balance: [1, 2, 3], armorPierce: [40], critRate: [0, 50.5, 16] }, limits: { str: 950 } } as unknown as ownerPanel;

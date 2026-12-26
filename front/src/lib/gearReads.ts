@@ -4,7 +4,7 @@ import { codeSets, petsFit, type GearInput } from './gearCode';
 import { unreadSources } from './gearModel';
 import { PETS_MAX } from '@/vendor/gear/keys.js';
 
-export type ReadItemId = 'character' | 'extraSets' | 'ticks' | 'circles' | 'charts' | 'cards' | 'pets' | 'farm';
+export type ReadItemId = 'character' | 'extraSets' | 'ticks' | 'circles' | 'charts' | 'cards' | 'pets' | 'dolls' | 'farm';
 
 export interface ReadItem {
     id: ReadItemId;
@@ -22,7 +22,7 @@ export interface ReadItem {
     saved?: boolean;
 }
 
-type Input = Pick<GearInput, 'profile' | 'totems' | 'magicCircles' | 'farm' | 'conditions' | 'extraSets' | 'astrology' | 'pets'> & { reads: ownerReads | null };
+type Input = Pick<GearInput, 'profile' | 'totems' | 'magicCircles' | 'farm' | 'conditions' | 'extraSets' | 'astrology' | 'pets' | 'dolls'> & { reads: ownerReads | null };
 
 export const UNREADABLE = '這一版 mogugi 讀不到';
 
@@ -34,7 +34,7 @@ function timeText(at: number): string {
 
 const METHOD: Record<ReadItemId, string> = {
     character: '登入或換頻', extraSets: '登入或換頻', ticks: '重開遊戲登入', circles: '重開遊戲登入',
-    charts: '登入或換頻', cards: '登入或換頻', pets: '登入遊戲', farm: '進自己的農場',
+    charts: '登入或換頻', cards: '登入或換頻', pets: '登入遊戲', dolls: '登入或換頻', farm: '進自己的農場',
 };
 
 /** Records of older versions have the data without the states. */
@@ -44,7 +44,7 @@ const orData = (state: readState | null | undefined, data: unknown, at = 0): rea
 const KEPT = new Set<ReadItemId>(['ticks', 'circles', 'pets', 'farm']);
 
 export function readItems(i: Input): ReadItem[] {
-    const { reads, extraSets, magicCircles, farm, astrology, pets } = i;
+    const { reads, extraSets, magicCircles, farm, astrology, pets, dolls } = i;
     const item = (id: ReadItemId, label: string, state: readState | null, none = ''): ReadItem => {
         const base = { id, label, method: METHOD[id], time: '', lacking: [] };
         if (!state) return { ...base, state: 'missing', note: '還沒讀到', lacking: [label] };
@@ -81,9 +81,14 @@ export function readItems(i: Input): ReadItem[] {
         petItem = { ...petItem, note, lacking: [`寵物列表（超過 ${PETS_MAX} 隻）`] };
     }
 
+    let dollItem = item('dolls', '娃娃包', orData(reads?.dolls, dolls), dolls?.owned.length ? '' : '沒有娃娃包');
+    if (dolls && !dolls.active) {
+        dollItem = { ...dollItem, note: `召喚中的看不出是哪個${reads?.replay ? '' : '，請收回再召喚'}` };
+    }
+
     let farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
     if (!reads?.replay && (farmItem.state === 'read' || farmItem.state === 'none')) {
         farmItem = { ...farmItem, note: [farmItem.note, '改過擺設要再進一次農場'].filter(Boolean).join('，') };
     }
-    return [character, sets, ticks, circles, charts, cards, petItem, farmItem];
+    return [character, sets, ticks, circles, charts, cards, petItem, dollItem, farmItem];
 }

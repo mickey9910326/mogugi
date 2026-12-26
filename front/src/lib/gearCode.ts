@@ -1,5 +1,5 @@
 // gearCode.ts — the character's raw gear as a copyable `mogugi-gear:2:` code (pure; no Vue).
-import type { extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
+import type { extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerDolls, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
 import type { FarmRecord } from './characterInfo';
 import { CONDITION_KEYS, EXTRA_ITEM_UNUSED, FARM_KEYS, META_RULE, PETS_MAX, trimItemMeta, trimMeta } from '@/vendor/gear/keys.js';
 import { packRanks } from '@/vendor/gear/ranks.js';
@@ -28,6 +28,7 @@ export interface GearInput {
     astrology?: ownerAstrology | null;
     /** Of the whole account. */
     pets?: ownerPet[] | null;
+    dolls?: ownerDolls | null;
     version: string;
     now: Date;
 }
@@ -179,6 +180,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     const astrology = gearAstrology(i.astrology);
     if (astrology) gear.astrology = astrology;
     if (i.pets && petsFit(i.pets)) gear.pets = i.pets.map(gearPet);
+    if (i.dolls) gear.dolls = { owned: i.dolls.owned, active: i.dolls.active };
     return gear;
 }
 

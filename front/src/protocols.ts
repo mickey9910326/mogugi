@@ -51,6 +51,7 @@ export const eventIdOwnerExtraSets = -10;
 export const eventIdOwnerReads = -11;
 export const eventIdOwnerAstrology = -12;
 export const eventIdOwnerPets = -13;
+export const eventIdOwnerDolls = -14;
 
 export type eventBase = {
     EventId: eventId;
@@ -314,6 +315,7 @@ export type ownerReads = {
     /** The deck, the card levels and the chart in use. */
     cards?: readState | null;
     pets?: readState | null;
+    dolls?: readState | null;
 };
 
 export type eventOwnerReads = eventBase & {
@@ -327,6 +329,7 @@ export type eventOwnerReads = eventBase & {
     Charts?: readState | null;
     Cards?: readState | null;
     Pets?: readState | null;
+    Dolls?: readState | null;
 }
 
 /** The star charts and cards; each is null when not read. The game sends no card levels for some characters. */
@@ -354,6 +357,11 @@ export type ownerPet = { race: number; level?: number; cumulatedLevel?: number }
 
 /** As of the login: the game does not send the list again. Null = not read. */
 export type eventOwnerPets = eventBase & { EventId: -13; Pets: ownerPet[] | null }
+
+/** Item ids of the doll bags on the character, and of those whose dolls are out; null = some are, but not known which. */
+export type ownerDolls = { owned: number[]; active: number[] | null };
+
+export type eventOwnerDolls = eventBase & { EventId: -14; Dolls: ownerDolls | null }
 
 export type magicCircle = { ability: number; level: number }
 

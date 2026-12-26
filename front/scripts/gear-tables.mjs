@@ -62,15 +62,18 @@ export const GEAR_TABLES = [
     { name: 'farm_set_bonus', columns: ['set_bonus_id', 'local_name', 'set_effect'] },
 ];
 
-// Names of the star chart and its cards, and the kind of the combat traits; only shown, and data from before schema 18 has none.
+// Names of the star chart and its cards, the kind of the combat traits and the doll bags; only shown, and data from before schema 18 has none.
 // Not in the module's TABLES, whose missing tables count as an error.
 export const OPTIONAL_TABLES = ['effect', 'effect_skill', 'skill_type', 'card', 'card_grade', 'card_type', 'card_synergy']
     .map(name => ({ name: `astrologist_${name}`, dropped: /_key$|^(source_it|feature|locale)$|image|^icon/ }))
-    .concat({ name: 'specialization', columns: ['skill_id', 'category'] });
+    .concat({ name: 'specialization', columns: ['skill_id', 'category'] },
+        // Read by the backend: the xml names the dolls that a bag summons.
+        { name: 'doll_bag', from: ['item', 'xml'], sql: `SELECT item_id FROM item WHERE xml LIKE '%autobot="%' ORDER BY item_id` });
 
 const DROPPED = /_key$|^(source_it|feature|locale)$/;
 
-const hasTable = (src, name) => src.prepare(`PRAGMA table_info(${name})`).all().length > 0;
+const hasSource = (src, { name, from: [table, column] = [name] }) =>
+    src.prepare(`PRAGMA table_info(${table})`).all().some(c => !column || c.name === column);
 
 function selectAll(src, name, dropped = DROPPED) {
     const cols = src.prepare(`PRAGMA table_info(${name})`).all().map(c => c.name);
@@ -80,9 +83,9 @@ function selectAll(src, name, dropped = DROPPED) {
 
 /** src, dst: better-sqlite3 databases. Throws on a missing upstream table or column, except the optional tables. */
 export function writeGearTables(src, dst) {
-    const optional = OPTIONAL_TABLES.filter(({ name }) => {
-        const found = hasTable(src, name);
-        if (!found) console.log(`[build-data] upstream has no ${name}, skipped.`);
+    const optional = OPTIONAL_TABLES.filter(t => {
+        const found = hasSource(src, t);
+        if (!found) console.log(`[build-data] upstream has no ${t.name}, skipped.`);
         return found;
     });
     for (const { name, columns, sql, dropped } of [...GEAR_TABLES, ...optional]) {

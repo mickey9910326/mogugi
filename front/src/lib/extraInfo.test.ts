@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NO_EXTRA, cardGroups, chartRows, deckInfo, loadExtraTables, petRows, shownCumulatedLevel, traitIcon, traitRows, type ExtraTables } from './extraInfo';
+import { NO_EXTRA, cardGroups, chartRows, deckInfo, dollRows, loadExtraTables, petRows, shownCumulatedLevel, traitIcon, traitRows, type ExtraTables } from './extraInfo';
 
 const tables: ExtraTables = {
     ...NO_EXTRA,
@@ -85,6 +85,18 @@ describe('traitRows', () => {
     it('takes the combat traits among the skills, by id', () => {
         expect(traitRows({ 58200: 1, 57999: 5, 58000: 10, 58019: 1, 58018: 2 }, { 58000: '堅定意志' }, NO_EXTRA))
             .toEqual([{ id: 58000, icon: { kind: 'skill', id: 58000 }, name: '堅定意志', rank: 10 }, { id: 58018, icon: { kind: 'skill', id: 58018 }, name: '#58018', rank: 2 }, { id: 58200, icon: { kind: 'skill', id: 58200 }, name: '#58200', rank: 1 }]);
+    });
+});
+
+describe('dollRows', () => {
+    const names = { 5: '丙&&丁娃娃背包 5', 6: '乙娃娃背包 6', 7: '甲娃娃背包 7' };
+    it('has a row for each bag, those out first, then by name', () => {
+        const row = (name: string, out: boolean) => ({ name, out });
+        expect(dollRows({ owned: [5, 6, 6, 9], active: [6] }, names))
+            .toEqual([row('乙娃娃背包', true), row('#9', false), row('乙娃娃背包', false), row('丙&丁娃娃背包', false)]);
+    });
+    it('marks none when it is not known which are out', () => {
+        expect(dollRows({ owned: [6, 7], active: null }, names).map(r => r.out)).toEqual([false, false]);
     });
 });
 

@@ -1,7 +1,8 @@
-// extraInfo.ts — star chart, cards, combat traits and pets as the equipment tab lists them (pure; no Vue).
+// extraInfo.ts — star chart, cards, combat traits, pets and doll bags as the equipment tab lists them (pure; no Vue).
 // Nothing is calculated from them, and every name may be missing: the game data can be older than the tables.
-import type { ownerPet } from '@/protocols';
+import type { ownerDolls, ownerPet } from '@/protocols';
 import { ASTROLOGY_SLOTS } from '@/vendor/gear/keys.js';
+import { stripId } from './entityView';
 import { stripRaceSuffix } from './util';
 
 type Row = Record<string, unknown>;
@@ -110,4 +111,16 @@ export function petRows(pets: ownerPet[], raceNames: Names): PetRow[] {
         const full = raceNames[pet.race];
         return { name: full ? stripRaceSuffix(pet.race, full) : `#${pet.race}`, level: pet.level ?? null, total: shownCumulatedLevel(pet) };
     }).sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || (b.level ?? -1) - (a.level ?? -1) || a.name.localeCompare(b.name, 'zh-Hant'));
+}
+
+export interface DollRow { name: string; out: boolean }
+
+/** One row for each bag, those with their dolls out first. Names write an & twice. */
+export function dollRows({ owned, active }: ownerDolls, itemNames: Names): DollRow[] {
+    const left = [...active ?? []];
+    return owned.map(id => {
+        const at = left.indexOf(id);
+        if (at >= 0) left.splice(at, 1);
+        return { name: stripId(itemNames[id], `#${id}`).replaceAll('&&', '&'), out: at >= 0 };
+    }).sort((a, b) => Number(b.out) - Number(a.out) || a.name.localeCompare(b.name, 'zh-Hant'));
 }

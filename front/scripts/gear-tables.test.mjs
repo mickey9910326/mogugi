@@ -78,6 +78,16 @@ describe('writeGearTables', () => {
         expect(OPTIONAL_TABLES.map(t => t.name).filter(n => TABLES.includes(n))).toEqual([]);
     });
 
+    it('lists the bags that summon dolls, and goes on without the item xml', () => {
+        const src = upstream();
+        src.exec('ALTER TABLE item ADD COLUMN xml');
+        insert(src, 'item', { item_id: 7, local_name: '甲', xml: '<Mabi_Item autobot="12" />' });
+        insert(src, 'item', { item_id: 8, local_name: '乙', xml: '<Mabi_Item autobot_buffer="1" />' });
+        insert(src, 'item', { item_id: 9, local_name: '丙', xml: null });
+        expect(write(src).prepare('SELECT * FROM gd_doll_bag').all()).toEqual([{ item_id: 7 }]);
+        expect(columnsOf(write(upstream()), 'gd_doll_bag')).toEqual([]);
+    });
+
     it('drops the key, source, feature and locale columns by default', () => {
         const src = upstream();
         insert(src, 'talent', { id: 1, local_name: 'a', local_name_key: 'k', source_it: 's' });

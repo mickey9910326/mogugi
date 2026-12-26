@@ -58,6 +58,8 @@ var OpCodeStringMap = map[uint32]string{
 	0x8E9F: "OpcodePartyRemoved",
 	0x8EA8: "OpcodePartyChat",
 	0x8FC7: "OpcodeEquipTitleReply",
+	0x9024: "OpcodeSummonAppear",
+	0x9025: "OpcodeSummonDisappear",
 	0x9091: "OpcodeEffect",
 	0x9093: "OpcodeEffect2",
 	0x9095: "OpcodeEffectDelayed",

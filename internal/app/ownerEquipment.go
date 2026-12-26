@@ -261,6 +261,9 @@ func (t *eventPublisher) handleOwnerItemRecord(p *packet.GamePacket) {
 	t.Lock()
 	old, existed := t.ownerItems[it.EID]
 	changed := t.applyOwnerItemLocked(it)
+	if dollBagIds[it.ItemID] {
+		t.dollsChangedAt = p.At
+	}
 	if inExtraSets(it) || (existed && inExtraSets(old)) {
 		t.extraSetsMovedAt = p.At
 	}

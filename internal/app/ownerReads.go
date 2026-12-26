@@ -73,6 +73,9 @@ func (t *eventPublisher) ownerReadsLocked(at int64) *event.EventOwnerReads {
 		e.Cards = &event.ReadState{At: a.cardsAt, Failed: len(a.failed) > 0}
 	}
 	e.Pets = t.petsReadLocked()
+	if t.ownerItems != nil {
+		e.Dolls = &event.ReadState{At: s.at, Failed: dollBagIds == nil}
+	}
 	farm := t.farms[t.ownerId]
 	e.Farm = recordRead{at: farm.At, failed: t.farmFailed, saved: farm.saved}.state()
 	return e

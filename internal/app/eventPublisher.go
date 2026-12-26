@@ -97,6 +97,9 @@ type eventPublisher struct {
 	extraSetsMovedAt time.Time                  // unpublished change of an extra set; zero = none
 	astrology        ownerAstrology             // star charts and cards of the owner
 	petsSent         bool                       // the clients have a list
+	dolls            map[uint64]uint64          // item EID of the bag by summoned doll of the owner
+	dollsChangedAt   time.Time                  // unpublished change of the bags or the dolls; zero = none
+	lastDolls        *event.OwnerDolls          // last one published, for dedupe
 	ownerFarm        *event.EventOwnerFarm      // last EventOwnerFarm; nil until a snapshot
 	snapshot         snapshotRead
 	farmFailed       bool                   // the last farm of the owner could not be read
@@ -447,6 +450,7 @@ drainLoop:
 	t.ownerProfile = nil
 	t.ownerFarm = nil
 	t.astrology = ownerAstrology{}
+	t.dropOwnerDollsLocked()
 	t.dropOwnerReadsLocked()
 	t.dropOwnerConditionsLocked()
 	t.lastTuairim = nil
@@ -851,6 +855,7 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	t.settlePartySeeds(p.At)
 	t.settleExtraSets(p.At)
 	t.settleWornRemovals(p.At)
+	t.settleOwnerDolls(p.At)
 
 	switch p.Op {
 	case 0:
@@ -883,6 +888,12 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 
 	case packet.OpcodeItemAdd, packet.OpcodeItemRecordSingle:
 		t.handleOwnerItemRecord(p)
+
+	case packet.OpcodeSummonAppear:
+		t.handleSummonAppear(p)
+
+	case packet.OpcodeSummonDisappear:
+		t.handleSummonDisappear(p)
 
 	case packet.OpcodeItemRemove:
 		t.handleOwnerItemRemove(p)
@@ -1065,11 +1076,13 @@ func (t *eventPublisher) handleChannelCharacterInfo(p *packet.GamePacket) {
 		if len(snap.Items) > 0 {
 			t.Lock()
 			t.setOwnerItemsLocked(snap.Items)
+			t.dolls = nil // a channel change recalls them
 			t.noteTickToolsLocked()
 			t.Unlock()
 			t.publishOwnerEquipment(p.At.Unix())
 		}
 		t.publishExtraSets(p.At.Unix())
+		t.publishOwnerDolls(p.At.Unix())
 		if !petsSent {
 			t.publishOwnerPets(p.At.Unix())
 		}
@@ -1261,6 +1274,7 @@ func (t *eventPublisher) setOwnerCharacter(id uint64, name string) {
 		t.ownerProfile = nil
 		t.ownerFarm = nil
 		t.astrology = ownerAstrology{}
+		t.dropOwnerDollsLocked()
 		t.dropOwnerReadsLocked()
 		t.dropOwnerConditionsLocked()
 		t.lastTuairim = nil
@@ -2913,6 +2927,9 @@ func (t *eventPublisher) ownerStateLocked(now int64) []event.IEvent {
 		initial = append(initial, e)
 	}
 	if e := t.ownerPetsLocked(now); e.Pets != nil {
+		initial = append(initial, e)
+	}
+	if e := t.ownerDollsLocked(now); e.Dolls != nil {
 		initial = append(initial, e)
 	}
 	if t.snapshot.at != 0 {

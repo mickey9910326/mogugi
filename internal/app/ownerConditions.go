@@ -64,6 +64,9 @@ func (t *eventPublisher) updateOwnerCondition(p *packet.GamePacket, cond *packet
 	default:
 		return
 	}
+	if next.Id == dollCondition {
+		t.dollsChangedAt = p.At
+	}
 	t.condAt = p.At.Unix()
 	if t.condStop != nil {
 		return

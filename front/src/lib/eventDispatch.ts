@@ -11,6 +11,7 @@ export interface EventSink {
     ownerReads(reads: p.ownerReads): void;
     ownerAstrology(astrology: p.ownerAstrology): void;
     ownerPets(pets: p.ownerPet[] | null): void;
+    ownerDolls(dolls: p.ownerDolls | null): void;
     ownerStats(panel: p.eventOwnerStats['Panel']): void;
     ownerProfile(profile: p.ownerProfile): void;
     ownerConditions(conditions: p.ownerCondition[] | null): void;
@@ -84,10 +85,10 @@ export function dispatchEvents(events: p.eventBase[], sink: EventSink): void {
                 continue;
             }
             case p.eventIdOwnerReads: {
-                const { Replay, Character, ExtraSets, Ticks, Circles, Farm, Charts, Cards, Pets } = event as p.eventOwnerReads;
+                const { Replay, Character, ExtraSets, Ticks, Circles, Farm, Charts, Cards, Pets, Dolls } = event as p.eventOwnerReads;
                 sink.ownerReads({
                     replay: Replay, character: Character, extraSets: ExtraSets, ticks: Ticks, circles: Circles, farm: Farm,
-                    charts: Charts ?? null, cards: Cards ?? null, pets: Pets ?? null,
+                    charts: Charts ?? null, cards: Cards ?? null, pets: Pets ?? null, dolls: Dolls ?? null,
                 });
                 continue;
             }
@@ -98,6 +99,9 @@ export function dispatchEvents(events: p.eventBase[], sink: EventSink): void {
             }
             case p.eventIdOwnerPets:
                 sink.ownerPets((event as p.eventOwnerPets).Pets);
+                continue;
+            case p.eventIdOwnerDolls:
+                sink.ownerDolls((event as p.eventOwnerDolls).Dolls);
                 continue;
             case p.eventIdOwnerStats:
                 sink.ownerStats((event as p.eventOwnerStats).Panel);

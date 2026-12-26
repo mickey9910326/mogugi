@@ -75,6 +75,8 @@ const (
 	OpcodeCombatAction             OpCode = 31030 // 0x7936 (0x7926 before client v174)
 	OpcodeCombatAttackRes          OpCode = 32001 // 0x7d01
 	OpcodeEquipTitleReply          OpCode = 36807 // 0x8fc7 server confirms an equipped-title change: (int first title, int second title)
+	OpcodeSummonAppear             OpCode = 36900 // 0x9024 a pet or doll of a character comes out: (Long eid, Byte kind[, Long bag item eid]); see ParseDollSummon
+	OpcodeSummonDisappear          OpCode = 36901 // 0x9025 it is gone: (Long eid)
 	OpcodeEffect                   OpCode = 37009 // 0x9091
 	OpcodeEffect2                  OpCode = 37011 // 0x9093 generic effect; first int is a kind discriminator, and each kind has its own element shape. Kind 806 is (int 806, short skillId, short) — a skill cast, including non-damaging ones (capture 1786105610)
 	OpcodeEffectDelayed            OpCode = 37013 // 0x9095

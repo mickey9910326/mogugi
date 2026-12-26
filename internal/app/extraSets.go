@@ -241,13 +241,16 @@ func (t *eventPublisher) settleExtraSets(now time.Time) {
 	}
 }
 
-// settleWornRemovals drops the worn items that did not come back: a moved one
-// does so within the same burst.
+// settleWornRemovals drops the worn items and doll bags that did not come back:
+// a moved one does so within the same burst.
 func (t *eventPublisher) settleWornRemovals(now time.Time) {
 	t.Lock()
 	gone := false
 	for eid, at := range t.wornRemovedAt {
 		if now.Sub(at) >= extraSetsSettle {
+			if dollBagIds[t.ownerItems[eid].ItemID] {
+				t.dollsChangedAt = now
+			}
 			delete(t.wornRemovedAt, eid)
 			delete(t.ownerItems, eid)
 			gone = true
@@ -259,8 +262,8 @@ func (t *eventPublisher) settleWornRemovals(now time.Time) {
 	}
 }
 
-// handleOwnerItemRemove applies a 0x59E1 to the extra sets. A worn item waits
-// for its 0x59E0, so that a switch does not show it as gone.
+// handleOwnerItemRemove applies a 0x59E1 to the extra sets. A worn item or a
+// doll bag waits for its 0x59E0, so that a switch does not show it as gone.
 func (t *eventPublisher) handleOwnerItemRemove(p *packet.GamePacket) {
 	if len(p.Msg) < 2 || p.Msg[0].Type() != packet.MessageElemTypeLong || p.Msg[1].Type() != packet.MessageElemTypeInt {
 		return
@@ -274,7 +277,7 @@ func (t *eventPublisher) handleOwnerItemRemove(p *packet.GamePacket) {
 	if !ok || p.Id != t.ownerId || it.Pocket != from {
 		return
 	}
-	if equipPockets[from] {
+	if equipPockets[from] || dollBagIds[it.ItemID] {
 		if t.wornRemovedAt == nil {
 			t.wornRemovedAt = map[uint64]time.Time{}
 		}
