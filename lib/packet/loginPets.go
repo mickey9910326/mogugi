@@ -1,9 +1,12 @@
 package packet
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // LoginReply is what is used of 0x23: the entity ids of the account's
-// characters and pets.
+// characters and pets, without the Fynni pets.
 type LoginReply struct {
 	Characters []uint64
 	Pets       []uint64
@@ -13,7 +16,10 @@ const (
 	loginCharacterShape = "SqSbqibbbq"
 	loginPetShape       = "SqSbqiqqib"
 	loginTailShape      = "hhhi"
-	ownCharacterBlock   = 1 << 12 // entity id >> 40
+	// Blocks of entity ids, id >> 40. The list has Fynni pets (0x1004) too,
+	// which are another system of the game.
+	ownCharacterBlock = 0x1000
+	petBlock          = 0x1001
 )
 
 // ParseLoginReply finds the two lists by their shape, up to the very end of
@@ -31,6 +37,7 @@ func ParseLoginReply(msg Message) (LoginReply, error) {
 		pets := w.loginList(loginPetShape)
 		w.skip(loginTailShape)
 		if w.end() {
+			pets = slices.DeleteFunc(pets, func(eid uint64) bool { return eid>>40 != petBlock })
 			return LoginReply{Characters: characters, Pets: pets}, nil
 		}
 	}

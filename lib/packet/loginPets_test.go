@@ -35,6 +35,12 @@ func TestParseLoginReply(t *testing.T) {
 		t.Errorf("no pets: %+v, %v", got, err)
 	}
 
+	fynni := uint64(1)<<52 + 4<<40 + 1
+	got, err = ParseLoginReply(loginReply(characters, []uint64{fynni, pets[0]}))
+	if err != nil || !reflect.DeepEqual(got.Pets, pets[:1]) {
+		t.Errorf("a Fynni pet is not a pet: %+v, %v", got, err)
+	}
+
 	msg := loginReply(characters, pets)
 	longer := append(append(Message{}, msg...), NewMessageElemInt(0))
 	for name, bad := range map[string]Message{
