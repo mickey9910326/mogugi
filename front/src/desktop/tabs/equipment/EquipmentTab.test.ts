@@ -158,6 +158,25 @@ describe('EquipmentTab', () => {
             tabs[2].click(); await nextTick();
             expect(text()).toContain('這一組是空的');
         });
+        it('have the icons of the game, and only text where one does not load', async () => {
+            openLists('astrology', 'traits');
+            useDb({
+                astrologist_effect: [{ effect_id: 8, local_name: '暴擊傷害增加', description: '一般' }],
+                astrologist_card: [{ card_id: 1, local_name: '力量', card_type: 1 }, { card_id: 2, local_name: '皇帝', card_type: 1 }],
+                astrologist_card_type: [{ card_type: 1, local_name: '攻擊' }],
+            });
+            ownerProfile.value = profile({ skillRanks: { 58000: 10, 58002: 3 } });
+            ownerAstrology.value = { active: 0, charts: [chart(8), null, null, null], deck: [1, 0, 0, 0, 0], cardLevels: [5, 6] };
+            await mountTab();
+            const icons = (sel: string) => [...document.querySelectorAll(`${sel} img`)].map(i => i.getAttribute('src'));
+            expect(icons('[data-chart]')).toEqual(['/icons/skill/27200.png', '/icons/astro_effect/8.png']);
+            expect(icons('[data-deck]')).toEqual(['/icons/astro_card/1.png']);
+            expect(icons('[data-cards]')).toEqual(['/icons/astro_card_type/1.png']);
+            expect(icons('[data-extra-part="traits"]')).toEqual(['/icons/skill/58000.png']);
+            q('[data-deck] img').dispatchEvent(new Event('error')); await nextTick();
+            expect(icons('[data-deck]')).toEqual([]);
+            expect(q('[data-deck]').textContent).toContain('力量');
+        });
         it('go by numbers when the game data is older than the tables', async () => {
             openLists('astrology', 'traits', 'pets');
             const names = ['effect', 'effect_skill', 'card', 'card_grade', 'card_type', 'card_synergy'].map(n => `astrologist_${n}`);
@@ -168,6 +187,7 @@ describe('EquipmentTab', () => {
             await mountTab();
             expect(q('[data-chart]').textContent).toContain('#8');
             expect(q('[data-deck]').textContent).toContain('#21');
+            expect(document.querySelectorAll('[data-extra-part] img[src*="astro"]')).toHaveLength(0);
             expect(part('traits').textContent).toContain('#58200');
             expect(part('pets').textContent).toContain('#490508');
             expect(part('pets').textContent).toContain('Lv.44（累積 20044）');

@@ -2,9 +2,10 @@
 import { computed, ref } from 'vue';
 import type { ownerAstrology, ownerPet, ownerReads } from '@/protocols';
 import { raceNameMap, skillNameMap } from '@/store';
-import { chartRows, deckInfo, otherCards, petRows, traitRows, type ExtraTables } from '@/lib/extraInfo';
+import { cardGroups, chartRows, deckInfo, petRows, traitRows, type ExtraTables } from '@/lib/extraInfo';
 import { UNREADABLE } from '@/lib/gearReads';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
+import GameIcon from '../../ui/GameIcon.vue';
 import DSegmented from '../../ui/DSegmented.vue';
 
 // What is only looked at, so every part starts folded. None of it is in the totals.
@@ -32,7 +33,7 @@ const chart = computed(() => {
 });
 const deck = computed(() => props.astrology?.deck && deckInfo(props.astrology.deck, props.astrology.cardLevels, props.tables));
 const deckEmpty = computed(() => !props.astrology?.deck?.some(c => c));
-const rest = computed(() => props.astrology?.cardLevels && otherCards(props.astrology.deck, props.astrology.cardLevels, props.tables));
+const rest = computed(() => props.astrology?.cardLevels && cardGroups(props.astrology.deck, props.astrology.cardLevels, props.tables));
 
 const traits = computed(() => props.skillRanks && traitRows(props.skillRanks, skillNameMap.value));
 const pets = computed(() => props.pets && petRows(props.pets, raceNameMap.value));
@@ -71,11 +72,14 @@ function toggle(id: string) {
         <template v-if="p.id === 'astrology'">
           <template v-if="charts?.some(c => c)">
             <DSegmented v-model="shown" :options="chartTabs" data-chart-tabs />
-            <div class="grid" data-chart>
+            <div class="columns" data-chart>
               <div v-if="!chart.length" class="dim">這一組是空的</div>
               <section v-for="s in chart" :key="s.skill">
-                <h4>{{ s.name }}</h4>
-                <div v-for="(e, i) in s.effects" :key="i" class="row"><span>{{ e.name }}</span><small>{{ e.text }}</small></div>
+                <h4 class="skill"><GameIcon class="icon" kind="skill" :id="s.skill" />{{ s.name }}</h4>
+                <div v-for="(e, i) in s.effects" :key="i" class="row iconed">
+                  <GameIcon class="icon" kind="astro_effect" :id="e.icon" />
+                  <div><span>{{ e.name }}</span><small>{{ e.text }}</small></div>
+                </div>
               </section>
             </div>
           </template>
@@ -85,11 +89,14 @@ function toggle(id: string) {
           <div v-if="!deck" class="dim">{{ unread('cards') }}</div>
           <div v-else-if="deckEmpty" class="dim">沒有放卡片</div>
           <template v-else>
-            <div class="grid" data-deck>
-              <div v-for="(c, i) in deck.cards" :key="i" class="row">
+            <div class="deck" data-deck>
+              <div v-for="(c, i) in deck.cards" :key="i" class="card iconed">
                 <template v-if="c">
-                  <span>{{ c.name }}<b v-if="c.level !== null"> Lv.{{ c.level }}</b><span v-if="c.type" class="dim">・{{ c.type }}</span></span>
-                  <small>{{ c.text }}</small>
+                  <GameIcon class="card-icon" kind="astro_card" :id="c.icon" />
+                  <div>
+                    <span>{{ c.name }}<b v-if="c.level !== null"> Lv.{{ c.level }}</b><span v-if="c.type" class="dim">・{{ c.type }}</span></span>
+                    <small>{{ c.text }}</small>
+                  </div>
                 </template>
                 <span v-else class="dim">空</span>
               </div>
@@ -100,12 +107,17 @@ function toggle(id: string) {
 
           <template v-if="deck">
             <h4>{{ deckEmpty ? '卡片等級' : '其他卡片' }}</h4>
-            <div v-if="rest" class="chips" data-cards><span v-for="c in rest" :key="c.id">{{ c.name }} <b>Lv.{{ c.level }}</b></span></div>
+            <div v-if="rest" data-cards>
+              <div v-for="g in rest" :key="g.type ?? 0" class="row iconed">
+                <span v-if="g.name" class="type dim"><GameIcon class="icon" kind="astro_card_type" :id="g.type" />{{ g.name }}</span>
+                <div class="chips"><span v-for="c in g.cards" :key="c.id">{{ c.name }} <b>Lv.{{ c.level }}</b></span></div>
+              </div>
+            </div>
             <div v-else class="dim">遊戲沒有送出這個角色的卡片等級</div>
           </template>
         </template>
 
-        <div v-else-if="p.id === 'traits'" class="chips"><span v-for="t in traits" :key="t.id">{{ t.name }} <b>Lv.{{ t.rank }}</b></span></div>
+        <div v-else-if="p.id === 'traits'" class="chips"><span v-for="t in traits" :key="t.id" class="trait"><GameIcon class="icon" kind="skill" :id="t.icon" />{{ t.name }} <b>Lv.{{ t.rank }}</b></span></div>
 
         <template v-else>
           <div class="grid">
@@ -133,11 +145,22 @@ function toggle(id: string) {
 .head:focus-visible { outline: 1px solid var(--c-accent); outline-offset: 1px; }
 .body { padding: 0 0 var(--space-3) var(--space-5); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0; }
-.chips { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.row { padding: var(--space-1) 0; overflow-wrap: anywhere; }
-.row small { display: block; }
+.columns { columns: 4 240px; column-gap: var(--space-4); margin: var(--space-2) 0; }
+.columns section { break-inside: avoid; padding-bottom: var(--space-3); }
+.deck { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
+.card { padding: var(--space-2); border: 1px solid var(--c-line); border-radius: var(--radius); overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.iconed { display: flex; align-items: flex-start; gap: var(--space-2); }
+.iconed > div { min-width: 0; }
+.icon { width: 20px; height: 20px; object-fit: contain; flex: none; }
+.card-icon { width: 36px; height: 61px; object-fit: contain; flex: none; }
+.skill, .type, .trait { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.type { min-width: 52px; }
+.row { padding: 2px 0; overflow-wrap: anywhere; }
+.row small, .card small { display: block; }
 h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); font-weight: normal; color: var(--c-text-dim); }
 b { font-family: var(--font-num); font-weight: normal; }
+.skill { display: flex; margin: 0 0 var(--space-1); color: var(--c-text); }
 small, .dim { color: var(--c-text-dim); }
 small { font-size: var(--fs-sm); }
 </style>

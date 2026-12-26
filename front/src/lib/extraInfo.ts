@@ -24,7 +24,7 @@ const text = (v: unknown) => typeof v === 'string' ? v : '';
 const fill = (template: unknown, vars: Row | undefined) =>
     text(template).replace(/\{(\d)\}/g, (_, n) => `${vars?.[`var${Number(n) + 1}`] ?? '?'}`);
 
-export interface ChartSkill { skill: number; name: string; effects: { name: string; text: string }[] }
+export interface ChartSkill { skill: number; name: string; effects: { icon: number | null; name: string; text: string }[] }
 
 /** The filled slots of a chart, by skill. */
 export function chartRows(chart: number[][], tables: ExtraTables, skillNames: Names): ChartSkill[] {
@@ -34,12 +34,13 @@ export function chartRows(chart: number[][], tables: ExtraTables, skillNames: Na
         effects: (chart[i] ?? []).filter(Boolean).map(id => {
             const row = tables.astrologist_effect.find(r => r.effect_id === id);
             const own = tables.astrologist_effect_skill.find(r => r.effect_id === id && r.skill_id === skill);
-            return { name: text(row?.local_name) || `#${id}`, text: text(own?.description) || text(row?.description) };
+            return { icon: row ? id : null, name: text(row?.local_name) || `#${id}`, text: text(own?.description) || text(row?.description) };
         }),
     })).filter(s => s.effects.length);
 }
 
-export interface DeckCard { id: number; name: string; type: string; level: number | null; text: string }
+/** `icon` is null when the game data does not know the card. */
+export interface DeckCard { icon: number | null; name: string; type: string; level: number | null; text: string }
 
 /**
  * Whether a card that is there twice counts twice for its type is not known: a bonus is only listed when
@@ -57,23 +58,37 @@ export function deckInfo(deck: number[], levels: number[] | null, tables: ExtraT
             if (!id) return null;
             const row = card(id), level = levels?.[id - 1] ?? null;
             const grade = tables.astrologist_card_grade.find(r => r.card_id === id && r.grade === level);
-            return { id, name: text(row?.local_name) || `#${id}`, type: typeName(row?.card_type), level, text: fill(row?.description, grade) };
+            return { icon: row ? id : null, name: text(row?.local_name) || `#${id}`, type: typeName(row?.card_type), level, text: fill(row?.description, grade) };
         }),
         bonuses: sure.map(s => `${typeName(s.card_type)} ${s.card_type_count} 張：${fill(s.description, s)}`),
         open: met(ids).length > sure.length,
     };
 }
 
-/** The cards that are not in the deck. */
-export const otherCards = (deck: number[] | null, levels: number[], tables: ExtraTables) => levels
-    .map((level, i) => ({ id: i + 1, level, name: text(tables.astrologist_card.find(r => r.card_id === i + 1)?.local_name) || `#${i + 1}` }))
-    .filter(c => !deck?.includes(c.id));
+/** The cards that are not in the deck, by type; those whose type is not known come last. */
+export function cardGroups(deck: number[] | null, levels: number[], tables: ExtraTables) {
+    const cards = levels.map((level, i) => {
+        const row = tables.astrologist_card.find(r => r.card_id === i + 1);
+        return { id: i + 1, level, name: text(row?.local_name) || `#${i + 1}`, type: row?.card_type };
+    }).filter(c => !deck?.includes(c.id));
+    const types = tables.astrologist_card_type.map(r => ({ type: Number(r.card_type) as number | null, name: text(r.local_name) }));
+    const typeOf = (c: { type: unknown }) => types.find(t => t.type === c.type)?.type ?? null;
+    return [...types, { type: null, name: '' }]
+        .map(t => ({ ...t, cards: cards.filter(c => typeOf(c) === t.type).map(({ id, name, level }) => ({ id, name, level })) }))
+        .filter(t => t.cards.length);
+}
 
 /** The combat traits (戰鬥特性) among the skills, both ends included. */
 const COMBAT_TRAITS = [[58000, 58018], [58200, 58202]];
 
+/** These share a padlock in the skill table, which tells nothing. */
+const PADLOCKED = [58002, 58003, 58004, 58015, 58017];
+
+/** The skill whose icon a trait has; null for none. The one place that decides it. */
+export const traitIcon = (id: number): number | null => PADLOCKED.includes(id) ? null : id;
+
 export const traitRows = (skillRanks: Record<string, number>, skillNames: Names) => Object.entries(skillRanks)
-    .map(([key, rank]) => ({ id: Number(key), name: skillNames[Number(key)] ?? `#${key}`, rank }))
+    .map(([key, rank]) => ({ id: Number(key), icon: traitIcon(Number(key)), name: skillNames[Number(key)] ?? `#${key}`, rank }))
     .filter(({ id }) => COMBAT_TRAITS.some(([from, to]) => id >= from && id <= to))
     .sort((a, b) => a.id - b.id);
 

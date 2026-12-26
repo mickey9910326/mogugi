@@ -48,11 +48,15 @@ const LEGACY_PUBLIC = [path.join(PUBLIC, 'db'),
 const ARCANA_ICON_SRC = path.join(FRONT, '..', 'assets');
 
 // race has no icon_id column in mabitsequal schema — skipped.
+// `optional`: the table came with schema 18. The kinds are those of gamedata.go.
 const ICON_SOURCES = [
     { kind: 'skill', table: 'skill', id: 'skill_id' },
     { kind: 'cc',    table: 'character_condition', id: 'condition_id' },
     { kind: 'item',  table: 'item', id: 'item_id' },
     { kind: 'title', table: 'title', id: 'title_id' },
+    { kind: 'astro_effect',    table: 'astrologist_effect',    id: 'effect_id', optional: true },
+    { kind: 'astro_card',      table: 'astrologist_card',      id: 'card_id',   optional: true },
+    { kind: 'astro_card_type', table: 'astrologist_card_type', id: 'card_type', optional: true },
 ];
 
 // Synthetic CCs have no upstream icon; borrow another icon (kind 'cc' or 'skill').
@@ -223,7 +227,9 @@ function buildIconsDb(src, sha) {
         };
 
         dst.transaction(() => {
-            for (const { kind, table, id } of ICON_SOURCES) {
+            const hasTable = src.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
+            for (const { kind, table, id, optional } of ICON_SOURCES) {
+                if (optional && !hasTable.get(table)) continue;
                 const rows = src.prepare(
                     `SELECT t.${id} AS id, t.icon_id AS icon_id
                      FROM ${table} t

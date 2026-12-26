@@ -25,7 +25,7 @@ const (
 
 // iconKinds are the icon folders served from icons.sqlite; any other
 // /icons/ path (arcana) falls through to the embedded files.
-var iconKinds = []string{"skill", "cc", "item", "title"}
+var iconKinds = []string{"skill", "cc", "item", "title", "astro_effect", "astro_card", "astro_card_type"}
 
 // GameDataDir is the game data shipped next to the exe: MOGUGI_GAMEDATA_DIR
 // if set, else <exe dir>/gamedata. Program data, so MOGUGI_DATA_DIR is ignored.
