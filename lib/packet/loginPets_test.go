@@ -35,10 +35,19 @@ func TestParseLoginReply(t *testing.T) {
 		t.Errorf("no pets: %+v, %v", got, err)
 	}
 
+	// Two more lists follow, mostly empty.
+	b, h, i, q := NewMessageElemByte, NewMessageElemShort, NewMessageElemInt, NewMessageElemLong
+	body := loginReply(characters, pets)
+	body = body[:len(body)-4]
+	tail := append(append(Message{}, body...), h(1), b(0), q(1), i(0), q(0), q(0), i(0), h(1), b(0), q(1), i(0), i(0), q(0), q(0), i(0), h(0), i(0))
+	if got, err := ParseLoginReply(tail); err != nil || !reflect.DeepEqual(got.Pets, pets) {
+		t.Errorf("filled lists at the end: %+v, %v", got, err)
+	}
+
 	fynni := uint64(1)<<52 + 4<<40 + 1
 	got, err = ParseLoginReply(loginReply(characters, []uint64{fynni, pets[0]}))
 	if err != nil || !reflect.DeepEqual(got.Pets, pets[:1]) {
-		t.Errorf("a Fynni pet is not a pet: %+v, %v", got, err)
+		t.Errorf("a Fynni pet is no pet: %+v, %v", got, err)
 	}
 
 	msg := loginReply(characters, pets)
