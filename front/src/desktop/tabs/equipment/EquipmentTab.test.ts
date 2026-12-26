@@ -1161,11 +1161,15 @@ describe('EquipmentTab', () => {
 
             changeChannel(); await nextTick();
             expect(state()).toEqual(['character read', 'extraSets read', 'ticks missing', 'circles missing', 'charts none', 'cards read', 'pets missing', 'farm missing']);
-            expect(q('[data-read-item="character"]').textContent).toContain('已讀到（12/24 16:06）');
+            expect(qa('[data-read-guide] thead th').map(e => e.textContent)).toEqual(['', '項目', '偵測方式', '偵測時間', '備註']);
+            const cells = (id: string) => qa(`[data-read-item="${id}"] td`).slice(1).map(e => e.textContent!.trim());
+            expect(cells('character')).toEqual(['角色與裝備', '登入或換頻', '12/24 16:06', '']);
+            expect(cells('farm')).toEqual(['農場物品', '進自己的農場', '—', '還沒讀到']);
+            expect(cells('pets')).toEqual(['寵物列表', '登入遊戲', '—', '還沒讀到（選用）']);
             expect(summary()).toBe('讀到 4／7 項');
-            expect(q('[data-read-step="1"]').textContent).toContain('關掉遊戲再登入。');
+            expect(q('[data-read-how]').textContent).toContain('就關掉再登入');
             await hasCode();
-            expect(lacking()).toBe('還缺：替換部位、魔法陣、農場物品。這些不會放進代碼，也不會算進素質。');
+            expect(lacking()).toBe('還缺：額外裝備欄設定、魔法陣、農場物品。這些不會放進代碼，也不會算進素質。');
             expect(copyButton().disabled).toBe(false);
 
             ownerExtraSets.value = { active: -1, sets: [{ ...ownerExtraSets.value!.sets[0]!, swap: 32 }] };
@@ -1191,7 +1195,7 @@ describe('EquipmentTab', () => {
             ownerFarm.value = { recorded: true, count: 1, at: farm.at, items: [{ facilityId: 1, metadata: '' }] };
             await mountTab();
             ownerReads.value = reads({ farm }); await nextTick();
-            expect(q('[data-read-item="farm"]').textContent).toContain('上次的紀錄（12/23 16:06）');
+            expect(q('[data-read-item="farm"]').textContent).toMatch(/12\/23 16:06\s*上次的紀錄/);
             expect(q('[data-read-saved]')).not.toBeNull();
             expect(summary()).toBe('讀到 5／7 項');
             ownerReads.value = reads({ farm: { at } }); await nextTick();

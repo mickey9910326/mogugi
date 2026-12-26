@@ -10,7 +10,11 @@ export interface ReadItem {
     label: string;
     /** none = read, and the character has nothing; failed = this version cannot read it, so trying again is no use. */
     state: 'read' | 'none' | 'missing' | 'failed';
-    text: string;
+    /** What the player does to have it read. */
+    method: string;
+    /** When the record in use came; empty when there is none, or when it is not known. */
+    time: string;
+    note: string;
     /** What the code and the stats go without, by name. */
     lacking: string[];
     /** Read by an earlier run of mogugi. */
@@ -29,6 +33,11 @@ function timeText(at: number): string {
     return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const METHOD: Record<ReadItemId, string> = {
+    character: '登入或換頻', extraSets: '登入或換頻', ticks: '重開遊戲登入', circles: '重開遊戲登入',
+    charts: '登入或換頻', cards: '登入或換頻', pets: '登入遊戲', farm: '進自己的農場',
+};
+
 /** Records of older versions have the data without the states. */
 const orData = (state: readState | null | undefined, data: unknown, at = 0): readState | null => state ?? (data ? { at } : null);
 
@@ -38,30 +47,29 @@ const KEPT = new Set<ReadItemId>(['ticks', 'circles', 'pets', 'farm']);
 export function readItems(i: Input): ReadItem[] {
     const { reads, extraSets, magicCircles, farm, astrology, pets } = i;
     const item = (id: ReadItemId, label: string, state: readState | null, none = ''): ReadItem => {
-        if (!state) return { id, label, state: 'missing', text: '還沒讀到', lacking: [label] };
-        if (state.failed && KEPT.has(id) && state.at) {
-            return { id, label, state: 'failed', text: `${UNREADABLE}新的紀錄，先用 ${timeText(state.at)} 的`, lacking: [] };
-        }
-        if (state.failed) return { id, label, state: 'failed', text: UNREADABLE, lacking: [label] };
-        const when = state.at ? `（${timeText(state.at)}）` : '';
-        if (state.saved) return { id, label, state: none ? 'none' : 'read', text: `上次的紀錄${when}${none && `：${none}`}`, lacking: [], saved: true };
-        return { id, label, state: none ? 'none' : 'read', text: `${none || '已讀到'}${when}`, lacking: [] };
+        const base = { id, label, method: METHOD[id], time: '', lacking: [] };
+        if (!state) return { ...base, state: 'missing', note: '還沒讀到', lacking: [label] };
+        const time = state.at ? timeText(state.at) : '';
+        if (state.failed && KEPT.has(id) && time) return { ...base, state: 'failed', time, note: `${UNREADABLE}新的紀錄，先用這份` };
+        if (state.failed) return { ...base, state: 'failed', note: UNREADABLE, lacking: [label] };
+        const note = [state.saved && '上次的紀錄', none].filter(Boolean).join('，');
+        return { ...base, state: none ? 'none' : 'read', time, note, ...(state.saved && { saved: true }) };
     };
 
     let character = item('character', '角色與裝備', orData(reads?.character, i.profile));
     const unread = unreadSources(i);
     if (character.state === 'read' && unread.length) {
-        character = { ...character, state: 'failed', text: `${UNREADABLE}：${unread.join('、')}`, lacking: unread };
+        character = { ...character, state: 'failed', note: `${UNREADABLE}：${unread.join('、')}`, lacking: unread };
     }
 
     const noSets = codeSets(extraSets).length ? '' : '沒有內容';
     let sets = item('extraSets', '額外裝備欄', orData(reads?.extraSets, extraSets), noSets);
-    if (sets.state === 'failed' && !noSets) sets = { ...sets, text: `${UNREADABLE}使用中的組別`, lacking: ['額外裝備欄使用中的組別'] };
+    if (sets.state === 'failed' && !noSets) sets = { ...sets, note: `${UNREADABLE}使用中的組別`, lacking: ['額外裝備欄使用中的組別'] };
 
     const anyTicks = extraSets?.sets.some(s => s.swap !== undefined);
     const ticks = sets.state === 'none'
-        ? item('ticks', '替換部位', { at: 0 }, '不需要')
-        : item('ticks', '替換部位', orData(reads?.ticks, anyTicks), anyTicks ? '' : '沒有設定');
+        ? item('ticks', '額外裝備欄設定', { at: 0 }, '不需要')
+        : item('ticks', '額外裝備欄設定', orData(reads?.ticks, anyTicks), anyTicks ? '' : '沒有設定');
 
     const anyCircle = magicCircles?.sets.some(set => set.some(c => c));
     const circles = item('circles', '魔法陣', orData(reads?.circles, magicCircles, magicCircles?.at), anyCircle ? '' : '沒有設定');

@@ -2,21 +2,15 @@
 import { computed, ref, watch } from 'vue';
 import type { ReadItem } from '@/lib/gearReads';
 
-// The steps that get every record into the code, and which of them are done.
+// The records that go into the code: how each is read, and when it was.
 const props = defineProps<{ items: ReadItem[]; replay: boolean }>();
 
 const ICON = { read: 'mdi-check', none: 'mdi-check', missing: 'mdi-circle-outline', failed: 'mdi-alert-outline' };
+const STATE = { read: '已讀到', none: '已讀到', missing: '還沒讀到', failed: '讀不到' };
 
 const isRead = (i: ReadItem) => i.state === 'read' || i.state === 'none';
 
-const steps = computed(() => {
-    const step = (text: string, items: ReadItem[]) => ({ text, items, done: items.every(i => i.state !== 'missing' || i.optional) });
-    return [
-        step('先開 mogugi，再開遊戲登入。遊戲已經開著的話，關掉遊戲再登入。', props.items.filter(i => i.id !== 'farm')),
-        step('進一次自己的農場。', props.items.filter(i => i.id === 'farm')),
-    ];
-});
-const done = computed(() => steps.value.every(s => s.done));
+const done = computed(() => props.items.every(i => i.state !== 'missing' || i.optional));
 const summary = computed(() => {
     const items = props.items.filter(i => !i.optional);
     const read = items.filter(isRead).length;
@@ -40,24 +34,26 @@ watch(settled, v => { open.value = !v; });
     </button>
     <div v-if="open" class="body">
       <p v-if="replay" class="note" data-read-replay>正在重播錄製，沒讀到的項目無法補上。</p>
-      <ol>
-        <li v-for="(s, i) in steps" :key="i" :data-read-step="i + 1">
-          <div v-if="!replay" :class="{ dim: s.done }">{{ s.text }}</div>
-          <ul>
-            <li v-for="it in s.items" :key="it.id" :data-read-item="it.id" :data-state="it.state">
-              <i class="mdi" :class="[ICON[it.state], it.state]" />
-              <span class="lab">{{ it.label }}</span>
-              <span :class="it.optional && it.state === 'missing' ? 'none' : it.state">{{ it.text }}{{ it.optional && it.state === 'missing' ? '（選用）' : '' }}</span>
-            </li>
-          </ul>
-        </li>
-        <li v-if="!replay" data-read-step="3">
-          <div>按「複製」貼到魔古工坊，或按「在網頁開啟」。</div>
-        </li>
-      </ol>
+      <p v-else class="note" data-read-how>先開 mogugi，再開遊戲登入（遊戲已經開著就關掉再登入），然後進一次自己的農場，就會全部讀到。</p>
+      <div class="wide">
+        <table>
+          <thead>
+            <tr><th /><th>項目</th><th v-if="!replay">偵測方式</th><th>偵測時間</th><th>備註</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="it in items" :key="it.id" :data-read-item="it.id" :data-state="it.state">
+              <td><i class="mdi" :class="[ICON[it.state], it.optional && it.state === 'missing' ? 'none' : it.state]" role="img" :aria-label="STATE[it.state]" /></td>
+              <td>{{ it.label }}</td>
+              <td v-if="!replay" class="dim">{{ it.method }}</td>
+              <td class="time">{{ it.time || '—' }}</td>
+              <td class="remark" :class="it.optional && it.state === 'missing' ? 'none' : it.state">{{ it.note }}{{ it.optional && it.state === 'missing' ? '（選用）' : '' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p v-if="items.some(i => i.saved)" class="note" data-read-saved>「上次的紀錄」是之前開 mogugi 時讀到的，讀到新的就會換掉。</p>
       <p v-if="!replay" class="note" data-read-again>
-        在遊戲改過額外裝備的替換部位或魔法陣，要重做第 1 步；改過農場擺設，要再進一次農場；寵物升級或增加，要重新登入。
+        在遊戲改過額外裝備欄設定或魔法陣，要重開遊戲登入；改過農場擺設，要再進一次農場；寵物升級或增加，要重新登入。
       </p>
     </div>
   </section>
@@ -73,13 +69,18 @@ watch(settled, v => { open.value = !v; });
 .head:focus-visible { outline: 1px solid var(--c-accent); outline-offset: -1px; }
 .title { font-weight: bold; }
 .body { padding: 0 var(--space-4) var(--space-4); }
-ol { margin: 0; padding-left: 1.5em; }
-ol > li + li { margin-top: var(--space-3); }
-ul { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-ul > li { display: grid; grid-template-columns: 1.2em 6em minmax(0, 1fr); gap: var(--space-2); padding: var(--space-1) 0; }
-.lab, .dim, .note { color: var(--c-text-dim); }
+.wide { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--c-line); text-align: left; white-space: nowrap; }
+th { color: var(--c-text-dim); font-weight: normal; }
+th:first-child, td:first-child { width: 1.2em; padding-left: 0; }
+th:last-child, td:last-child { width: 100%; white-space: normal; min-width: 10em; }
+.time { font-variant-numeric: tabular-nums; }
+.dim, .note { color: var(--c-text-dim); }
 .read { color: var(--c-ok); }
-.none { color: var(--c-text-dim); }
+.none, .remark.read, .remark.none { color: var(--c-text-dim); }
+i.none { color: var(--c-ok); }
+[data-state="missing"] i.none { color: var(--c-text-dim); }
 .missing, .failed { color: var(--c-warn); }
 .note { margin: var(--space-3) 0 0; font-size: var(--fs-sm); }
 .note:first-child { margin: 0 0 var(--space-3); }
