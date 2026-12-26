@@ -142,14 +142,13 @@ async function ensureSourceSqlite() {
         return { sha, path: LOCAL_SQLITE, fetched: false };
     }
 
-    const meta = await loadMeta();
-
     await fs.mkdir(CACHE_DIR, { recursive: true });
     await ghDownload(SHA_ASSET, CACHE_DIR);
     const shaPath = path.join(CACHE_DIR, SHA_ASSET);
     const upstreamSha = (await fs.readFile(shaPath, 'utf8')).trim().split(/\s+/)[0];
 
-    if (meta.upstreamSha === upstreamSha && await exists(FULL_SQLITE)) {
+    // The file itself: the sha in the meta may be of a local build.
+    if (await exists(FULL_SQLITE) && await sha256File(FULL_SQLITE) === upstreamSha) {
         return { sha: upstreamSha, path: FULL_SQLITE, fetched: false };
     }
 
@@ -389,7 +388,7 @@ async function main() {
     await writeManifest();
     await verifyManifest();
 
-    await saveMeta({ upstreamSha: sha, outputKey });
+    await saveMeta({ outputKey });
     console.log(`[build-data] done.`);
 }
 
