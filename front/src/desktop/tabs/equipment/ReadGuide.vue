@@ -10,9 +10,9 @@ const STATE = { read: '已讀到', none: '已讀到', missing: '還沒讀到', f
 
 const isRead = (i: ReadItem) => i.state === 'read' || i.state === 'none';
 
-const done = computed(() => props.items.every(i => i.state !== 'missing' || i.optional));
+const done = computed(() => props.items.every(i => i.state !== 'missing'));
 const summary = computed(() => {
-    const items = props.items.filter(i => !i.optional);
+    const { items } = props;
     const read = items.filter(isRead).length;
     const failed = items.filter(i => i.state === 'failed').length;
     if (read === items.length) return '全部讀到了';
@@ -30,7 +30,7 @@ watch(settled, v => { open.value = !v; });
     <button type="button" class="head" :aria-expanded="open" @click="open = !open">
       <i class="mdi" :class="open ? 'mdi-chevron-down' : 'mdi-chevron-right'" />
       <span class="title">裝備讀取流程</span>
-      <span :class="items.every(i => i.optional || isRead(i)) ? 'read' : 'missing'" data-read-summary>{{ summary }}</span>
+      <span :class="items.every(isRead) ? 'read' : 'missing'" data-read-summary>{{ summary }}</span>
     </button>
     <div v-if="open" class="body">
       <p v-if="replay" class="note" data-read-replay>正在重播錄製，沒讀到的項目無法補上。</p>
@@ -42,19 +42,15 @@ watch(settled, v => { open.value = !v; });
           </thead>
           <tbody>
             <tr v-for="it in items" :key="it.id" :data-read-item="it.id" :data-state="it.state">
-              <td><i class="mdi" :class="[ICON[it.state], it.optional && it.state === 'missing' ? 'none' : it.state]" role="img" :aria-label="STATE[it.state]" /></td>
+              <td><i class="mdi" :class="[ICON[it.state], it.state]" role="img" :aria-label="STATE[it.state]" /></td>
               <td>{{ it.label }}</td>
               <td v-if="!replay" class="dim">{{ it.method }}</td>
               <td class="time">{{ it.time || '—' }}</td>
-              <td class="remark" :class="it.optional && it.state === 'missing' ? 'none' : it.state">{{ it.note }}{{ it.optional && it.state === 'missing' ? '（選用）' : '' }}</td>
+              <td class="remark" :class="it.state">{{ it.note }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p v-if="items.some(i => i.saved)" class="note" data-read-saved>「上次的紀錄」是之前開 mogugi 時讀到的，讀到新的就會換掉。</p>
-      <p v-if="!replay" class="note" data-read-again>
-        在遊戲改過額外裝備欄設定或魔法陣，要重開遊戲登入；改過農場擺設，要再進一次農場；寵物升級或增加，要重新登入。
-      </p>
     </div>
   </section>
 </template>
@@ -77,11 +73,9 @@ th:first-child, td:first-child { width: 1.2em; padding-left: 0; }
 th:last-child, td:last-child { width: 100%; white-space: normal; min-width: 10em; }
 .time { font-variant-numeric: tabular-nums; }
 .dim, .note { color: var(--c-text-dim); }
-.read { color: var(--c-ok); }
-.none, .remark.read, .remark.none { color: var(--c-text-dim); }
-i.none { color: var(--c-ok); }
-[data-state="missing"] i.none { color: var(--c-text-dim); }
+.read, .none { color: var(--c-ok); }
+.remark.read, .remark.none { color: var(--c-text-dim); }
 .missing, .failed { color: var(--c-warn); }
-.note { margin: var(--space-3) 0 0; font-size: var(--fs-sm); }
-.note:first-child { margin: 0 0 var(--space-3); }
+.note { margin: 0 0 var(--space-3); font-size: var(--fs-sm); }
+
 </style>

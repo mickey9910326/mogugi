@@ -23,10 +23,11 @@ const one = (id: ReadItemId, over: Partial<Input> = {}) => {
 };
 const FAILED = '這一版 mogugi 讀不到';
 const AT = '12/24 16:06';
+const FARM = '改過擺設要再進一次農場';
 
 describe('readItems', () => {
     it('tells when each was read', () => {
-        for (const id of ['character', 'extraSets', 'ticks', 'circles', 'charts', 'cards', 'pets', 'farm'] as const) {
+        for (const id of ['character', 'extraSets', 'ticks', 'circles', 'charts', 'cards', 'pets'] as const) {
             expect(one(id)).toEqual(['read', AT, '']);
         }
     });
@@ -36,7 +37,7 @@ describe('readItems', () => {
         expect(one('ticks', { extraSets: empty, reads: reads({ ticks: null }) })).toEqual(['none', '', '不需要']);
         expect(one('ticks', { extraSets: sets() })).toEqual(['none', AT, '沒有設定']);
         expect(one('circles', { magicCircles: { at, sets: [[null, null, null]] } })).toEqual(['none', AT, '沒有設定']);
-        expect(one('farm', { farm: { recorded: true, count: 0, at, items: [] } })).toEqual(['none', AT, '沒有物品']);
+        expect(one('farm', { farm: { recorded: true, count: 0, at, items: [] } })).toEqual(['none', AT, `沒有物品，${FARM}`]);
         const empty2 = { active: 0, charts: [null, null, null, null], deck: [0, 0, 0, 0, 0], cardLevels: null };
         expect(one('charts', { astrology: empty2 })).toEqual(['none', AT, '沒有星盤']);
         expect(one('cards', { astrology: empty2 })).toEqual(['none', AT, '沒有放卡片']);
@@ -70,14 +71,22 @@ describe('readItems', () => {
     });
     it('tells what an earlier run has read', () => {
         const saved = { at, saved: true };
-        for (const id of ['ticks', 'circles', 'pets', 'farm'] as const) {
+        for (const id of ['ticks', 'circles', 'pets'] as const) {
             expect(one(id, { reads: reads({ [id]: saved }) })).toEqual(['read', AT, '上次的紀錄']);
         }
         expect(one('ticks', { extraSets: sets(), reads: reads({ ticks: saved }) })).toEqual(['none', AT, '上次的紀錄，沒有設定']);
     });
-    it('does not count the pets as missing from the code: they are only in it when asked for', () => {
-        const pets = readItems({ ...base, pets: null, reads: reads({ pets: null }) }).find(i => i.id === 'pets')!;
-        expect(pets).toMatchObject({ state: 'missing', lacking: [], optional: true });
+    it('wants the pets like the rest, and tells when they are too many for the code', () => {
+        expect(one('pets', { pets: null, reads: reads({ pets: null }) })).toEqual(['missing', '', '還沒讀到', '寵物列表']);
+        expect(one('pets', { pets: Array(500).fill({ race: 1 }) })).toEqual(['read', AT, '']);
+        const many = Array(501).fill({ race: 1 });
+        expect(one('pets', { pets: many })).toEqual(['read', AT, '超過 500 隻，不會放進代碼', '寵物列表（超過 500 隻）']);
+        expect(one('pets', { pets: many, reads: reads({ pets: { at, saved: true } }) })[2]).toBe('上次的紀錄，超過 500 隻，不會放進代碼');
+    });
+    it('tells to enter the farm again after a change, but not in a replay', () => {
+        expect(one('farm')).toEqual(['read', AT, FARM]);
+        expect(one('farm', { reads: reads({ farm: { at, saved: true } }) })).toEqual(['read', AT, `上次的紀錄，${FARM}`]);
+        expect(one('farm', { reads: reads({ replay: true }) })).toEqual(['read', AT, '']);
     });
     it('is all missing before a snapshot, and goes by the data without the states', () => {
         const nothing = { profile: null, totems: null, magicCircles: null, farm: null, conditions: null, extraSets: null, astrology: null, pets: null, reads: null };

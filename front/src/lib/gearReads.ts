@@ -1,7 +1,8 @@
 // gearReads.ts — which records of the character were read, for the steps of the equipment tab (pure; no Vue).
 import type { ownerReads, readState } from '@/protocols';
-import { codeSets, type GearInput } from './gearCode';
+import { codeSets, petsFit, type GearInput } from './gearCode';
 import { unreadSources } from './gearModel';
+import { PETS_MAX } from '@/vendor/gear/keys.js';
 
 export type ReadItemId = 'character' | 'extraSets' | 'ticks' | 'circles' | 'charts' | 'cards' | 'pets' | 'farm';
 
@@ -19,8 +20,6 @@ export interface ReadItem {
     lacking: string[];
     /** Read by an earlier run of mogugi. */
     saved?: boolean;
-    /** The code is complete without it. */
-    optional?: boolean;
 }
 
 type Input = Pick<GearInput, 'profile' | 'totems' | 'magicCircles' | 'farm' | 'conditions' | 'extraSets' | 'astrology' | 'pets'> & { reads: ownerReads | null };
@@ -76,9 +75,15 @@ export function readItems(i: Input): ReadItem[] {
 
     const charts = item('charts', '星盤', orData(reads?.charts, astrology?.charts), astrology?.charts?.some(c => c) ? '' : '沒有星盤');
     const cards = item('cards', '星盤卡牌', orData(reads?.cards, astrology?.deck), astrology?.deck && !astrology.deck.some(c => c) ? '沒有放卡片' : '');
-    // Only in the code when asked for; the code bar tells about them then.
-    const petItem = { ...item('pets', '寵物列表', orData(reads?.pets, pets), pets?.length ? '' : '沒有寵物'), lacking: [], optional: true };
+    let petItem = item('pets', '寵物列表', orData(reads?.pets, pets), pets?.length ? '' : '沒有寵物');
+    if (pets && !petsFit(pets)) {
+        const note = [petItem.note, `超過 ${PETS_MAX} 隻，不會放進代碼`].filter(Boolean).join('，');
+        petItem = { ...petItem, note, lacking: [`寵物列表（超過 ${PETS_MAX} 隻）`] };
+    }
 
-    const farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
+    let farmItem = item('farm', '農場物品', orData(reads?.farm, farm?.recorded, farm?.at), farm?.items.length ? '' : '沒有物品');
+    if (!reads?.replay && (farmItem.state === 'read' || farmItem.state === 'none')) {
+        farmItem = { ...farmItem, note: [farmItem.note, '改過擺設要再進一次農場'].filter(Boolean).join('，') };
+    }
     return [character, sets, ticks, circles, charts, cards, petItem, farmItem];
 }

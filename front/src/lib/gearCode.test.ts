@@ -158,18 +158,17 @@ describe('buildGear star charts, cards and pets', () => {
             expect(buildGear(input({ astrology: unread }))).not.toHaveProperty('astrology');
         }
     });
-    it('has the pets only when asked for, and no pets apart from unread ones', () => {
-        expect(buildGear(input({ pets }))).not.toHaveProperty('pets');
-        expect(buildGear(input({ pets, withPets: true })).pets).toEqual(pets);
-        expect(normalizeGear(buildGear(input({ pets, withPets: true }))).pets).toEqual(pets);
-        expect(buildGear(input({ pets: [], withPets: true })).pets).toEqual([]);
-        expect(buildGear(input({ pets: null, withPets: true }))).not.toHaveProperty('pets');
+    it('always has the pets, and no pets apart from unread ones', () => {
+        expect(buildGear(input({ pets })).pets).toEqual(pets);
+        expect(normalizeGear(buildGear(input({ pets }))).pets).toEqual(pets);
+        expect(buildGear(input({ pets: [] })).pets).toEqual([]);
+        expect(buildGear(input({ pets: null }))).not.toHaveProperty('pets');
         // A longer list counts as unread for every reader.
-        expect(buildGear(input({ pets: Array(501).fill({ race: 1 }), withPets: true }))).not.toHaveProperty('pets');
+        expect(buildGear(input({ pets: Array(501).fill({ race: 1 }) }))).not.toHaveProperty('pets');
     });
     it('takes nothing of a pet but its race and levels', () => {
         const named = [{ race: 9, level: 1, cumulatedLevel: 2, name: 'SecretName', eid: '4504699138998273' }] as never;
-        expect(JSON.stringify(buildGear(input({ pets: named, withPets: true })))).not.toMatch(/SecretName|4504699138998273/);
+        expect(JSON.stringify(buildGear(input({ pets: named })))).not.toMatch(/SecretName|4504699138998273/);
     });
 });
 

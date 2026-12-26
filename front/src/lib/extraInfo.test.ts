@@ -89,13 +89,15 @@ describe('traitRows', () => {
 });
 
 describe('petRows', () => {
-    it('groups the kinds by name, the highest level first', () => {
+    it('has a row for each pet, by cumulated level, current level and name', () => {
         const names = { 5: '小羊 5', 6: '小羊 6', 7: '掃把 7' };
-        const pets = [{ race: 7, level: 1, cumulatedLevel: 0 }, { race: 5, level: 44, cumulatedLevel: 20000 }, { race: 9 }, { race: 6, level: 200, cumulatedLevel: 0 }];
+        const pets = [
+            { race: 9 }, { race: 7, level: 1, cumulatedLevel: 0 }, { race: 5, level: 44, cumulatedLevel: 20000 }, { race: 8, level: 3 },
+            { race: 6, level: 200, cumulatedLevel: 0 }, { race: 7, level: 150, cumulatedLevel: 50 }, { race: 5, level: 1, cumulatedLevel: 0 },
+        ];
+        const row = (name: string, level: number | null, total: number | null) => ({ name, level, total });
         expect(petRows(pets, names)).toEqual([
-            { name: '掃把', count: 1, levels: ['Lv.1（累積 1）'] },
-            { name: '小羊', count: 2, levels: ['Lv.200（累積 200）', 'Lv.44（累積 20044）'] },
-            { name: '#9', count: 1, levels: [] },
+            row('小羊', 44, 20044), row('小羊', 200, 200), row('掃把', 150, 200), row('小羊', 1, 1), row('掃把', 1, 1), row('#8', 3, null), row('#9', null, null),
         ]);
     });
     it('shows the cumulated level as the character window does', () => {

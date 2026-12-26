@@ -9,6 +9,7 @@ import { isDimmed, type GearGroup, type GearModel, type GearRow } from '@/lib/ge
 import { fmtStat, GEAR_COLUMNS, type GearStatKey } from '@/lib/gearStats';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
 import DButton from '../../ui/DButton.vue';
+import FoldBlock from './FoldBlock.vue';
 
 const props = defineProps<{
     /** With the parts of the cap of the critical rate and of the piercing level. */
@@ -38,26 +39,26 @@ const totalCell = (key: ColumnKey) =>
         ? cell(key, { stats: {}, critCap: props.cap.value ?? undefined, sharpness: props.sharpness.value ?? undefined })
         : fmtStat(key, props.totals[key].value);
 
-const open = ref(new Set<string>());
-const allOpen = computed(() => props.groups.every(g => open.value.has(g.id)));
+const open = defineModel<boolean>('open', { default: true });
+const openRows = ref(new Set<string>());
+const allOpen = computed(() => props.groups.every(g => openRows.value.has(g.id)));
 function toggle(id: string) {
-    if (!open.value.delete(id)) open.value.add(id);
+    if (!openRows.value.delete(id)) openRows.value.add(id);
 }
 function toggleAll() {
     // The rows of the base open one by one only.
-    open.value = new Set(allOpen.value ? [] : [...open.value, ...props.groups.map(g => g.id)]);
+    openRows.value = new Set(allOpen.value ? [] : [...openRows.value, ...props.groups.map(g => g.id)]);
 }
 </script>
 
 <template>
-  <div>
-    <div class="head">
-      <h3 data-block-title>素質來源總表</h3>
+  <FoldBlock v-model:open="open" title="素質來源總表">
+    <template #actions>
       <DButton v-if="arcana.others.length" size="sm" data-other-columns :aria-expanded="allColumns" @click="allColumns = !allColumns">
         {{ allColumns ? '只顯示主要欄位' : `顯示全部欄位（還有 ${arcana.others.length} 欄）` }}
       </DButton>
       <DButton size="sm" data-expand-all @click="toggleAll">{{ allOpen ? '全部收合' : '全部展開' }}</DButton>
-    </div>
+    </template>
     <div v-if="warning" class="warn" data-gear-warning>{{ warning }}</div>
     <div class="scroll">
       <table data-table>
@@ -72,20 +73,20 @@ function toggleAll() {
             <tr class="group" data-group-row>
               <th>
                 <div class="source">
-                <button type="button" class="toggle" :aria-expanded="open.has(g.id)" @click="toggle(g.id)">
-                  <i class="mdi" :class="open.has(g.id) ? 'mdi-chevron-down' : 'mdi-chevron-right'" />{{ g.label }}
+                <button type="button" class="toggle" :aria-expanded="openRows.has(g.id)" @click="toggle(g.id)">
+                  <i class="mdi" :class="openRows.has(g.id) ? 'mdi-chevron-down' : 'mdi-chevron-right'" />{{ g.label }}
                 </button>
                 </div>
               </th>
               <td v-for="c in columns" :key="c.key">{{ cell(c.key, { stats: g.sum, critCap: g.critCap, sharpness: g.sharpness }) }}</td>
             </tr>
-            <template v-if="open.has(g.id)">
+            <template v-if="openRows.has(g.id)">
               <template v-for="r in g.rows" :key="r.key">
               <tr :class="{ dim: isDimmed(g.id, r) }" data-item-row @contextmenu="$emit('rowMenu', $event, r)">
                 <th>
                   <div class="source child">
-                    <button v-if="r.children" type="button" class="toggle" data-children-toggle :aria-expanded="open.has(r.key)" @click="toggle(r.key)">
-                      <i class="mdi" :class="open.has(r.key) ? 'mdi-chevron-down' : 'mdi-chevron-right'" />
+                    <button v-if="r.children" type="button" class="toggle" data-children-toggle :aria-expanded="openRows.has(r.key)" @click="toggle(r.key)">
+                      <i class="mdi" :class="openRows.has(r.key) ? 'mdi-chevron-down' : 'mdi-chevron-right'" />
                       <span v-if="r.label" class="slot">{{ r.label }}</span><span>{{ r.name }}</span>
                     </button>
                     <template v-else>
@@ -102,7 +103,7 @@ function toggleAll() {
                 </th>
                 <td v-for="c in columns" :key="c.key">{{ cell(c.key, r) }}</td>
               </tr>
-              <template v-if="r.children && open.has(r.key)">
+              <template v-if="r.children && openRows.has(r.key)">
                 <tr v-for="(child, i) in r.children" :key="`${r.key}:${i}`" data-child-row>
                   <th>
                     <div class="source grandchild">
@@ -130,12 +131,10 @@ function toggleAll() {
         </tfoot>
       </table>
     </div>
-  </div>
+  </FoldBlock>
 </template>
 
 <style scoped>
-.head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
-h3 { flex: 1; margin: 0; font-size: var(--fs-md); }
 .scroll { max-height: 440px; overflow: auto; border: 1px solid var(--c-line); border-radius: var(--radius); }
 table { border-collapse: separate; border-spacing: 0; width: 100%; }
 th, td {

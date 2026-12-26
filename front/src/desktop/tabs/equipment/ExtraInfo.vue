@@ -5,6 +5,7 @@ import { raceNameMap, skillNameMap } from '@/store';
 import { cardGroups, chartRows, deckInfo, petRows, traitRows, type ExtraTables } from '@/lib/extraInfo';
 import { UNREADABLE } from '@/lib/gearReads';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
+import PetList from './PetList.vue';
 import GameIcon from '../../ui/GameIcon.vue';
 import DSegmented from '../../ui/DSegmented.vue';
 
@@ -117,15 +118,10 @@ function toggle(id: string) {
           </template>
         </template>
 
-        <div v-else-if="p.id === 'traits'" class="chips"><span v-for="t in traits" :key="t.id" class="trait"><GameIcon v-if="t.icon" class="icon" :class="t.icon.kind === 'trait_card' && ['trait-card', `cat-${t.icon.category}`]" :kind="t.icon.kind" :id="t.icon.id" />{{ t.name }} <b>Lv.{{ t.rank }}</b></span></div>
+        <div v-else-if="p.id === 'traits'" class="traits"><div v-for="t in traits" :key="t.id" class="trait"><GameIcon v-if="t.icon" class="icon" :class="t.icon.kind === 'trait_card' && ['trait-card', `cat-${t.icon.category}`]" :kind="t.icon.kind" :id="t.icon.id" /><span :title="t.name">{{ t.name }}</span><b>Lv.{{ t.rank }}</b></div></div>
 
         <template v-else>
-          <div class="grid">
-            <div v-for="k in pets" :key="k.name" class="row">
-              <span>{{ k.name }}<span v-if="k.count > 1" class="dim"> ×{{ k.count }}</span></span>
-              <small>{{ k.levels.join('、') }}</small>
-            </div>
-          </div>
+          <PetList v-if="pets" :pets="pets" />
           <small>這是登入時的資料，寵物升級或增加後，要重新登入才會更新。</small>
         </template>
       </div>
@@ -144,7 +140,9 @@ function toggle(id: string) {
 .head:disabled .mdi { visibility: hidden; }
 .head:focus-visible { outline: 1px solid var(--c-accent); outline-offset: 1px; }
 .body { padding: 0 0 var(--space-3) var(--space-5); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0; }
+.traits { display: grid; grid-template-columns: repeat(auto-fill, 220px); gap: var(--space-1) var(--space-5); }
+.trait { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.trait span { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .columns { columns: 4 240px; column-gap: var(--space-4); margin: var(--space-2) 0; }
 .columns section { break-inside: avoid; padding-bottom: var(--space-3); }
 .deck { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
@@ -159,7 +157,7 @@ function toggle(id: string) {
 .cat-2 { border-color: #3fc060; }
 .cat-3 { border-color: #3f9fe0; }
 .card-icon { width: 36px; height: 61px; object-fit: contain; flex: none; }
-.skill, .type, .trait { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.skill, .type { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .type { min-width: 52px; }
 .row { padding: 2px 0; overflow-wrap: anywhere; }
 .row small, .card small { display: block; }

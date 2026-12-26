@@ -26,9 +26,8 @@ export interface GearInput {
     conditions: ownerCondition[] | null;
     extraSets?: ownerExtraSets | null;
     astrology?: ownerAstrology | null;
+    /** Of the whole account. */
     pets?: ownerPet[] | null;
-    /** The pets are of the whole account, so they are only in the code when the player asks for them. */
-    withPets?: boolean;
     version: string;
     now: Date;
 }
@@ -179,7 +178,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     if (i.conditions) gear.conditions = i.conditions.map(gearCondition);
     const astrology = gearAstrology(i.astrology);
     if (astrology) gear.astrology = astrology;
-    if (i.withPets && i.pets && petsFit(i.pets)) gear.pets = i.pets.map(gearPet);
+    if (i.pets && petsFit(i.pets)) gear.pets = i.pets.map(gearPet);
     return gear;
 }
 

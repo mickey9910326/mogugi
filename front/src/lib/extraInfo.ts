@@ -102,20 +102,12 @@ export const traitRows = (skillRanks: Record<string, number>, skillNames: Names,
 export const shownCumulatedLevel = ({ level, cumulatedLevel }: ownerPet) =>
     level === undefined || cumulatedLevel === undefined ? null : cumulatedLevel + level;
 
-/** Kinds by name, as two races may be one kind to the player; in the order of the list. */
-export function petRows(pets: ownerPet[], raceNames: Names) {
-    const kinds = new Map<string, ownerPet[]>();
-    for (const pet of pets) {
+export interface PetRow { name: string; level: number | null; total: number | null }
+
+/** One row for each pet: the highest cumulated level first, then the current one, then by name. Unread levels come last. */
+export function petRows(pets: ownerPet[], raceNames: Names): PetRow[] {
+    return pets.map(pet => {
         const full = raceNames[pet.race];
-        const name = full ? stripRaceSuffix(pet.race, full) : `#${pet.race}`;
-        kinds.set(name, [...(kinds.get(name) ?? []), pet]);
-    }
-    const levelText = (pet: ownerPet) => {
-        const total = shownCumulatedLevel(pet);
-        return `Lv.${pet.level}${total === null ? '' : `（累積 ${total}）`}`;
-    };
-    return [...kinds].map(([name, list]) => ({
-        name, count: list.length,
-        levels: list.filter(p => p.level !== undefined).sort((a, b) => b.level! - a.level!).map(levelText),
-    }));
+        return { name: full ? stripRaceSuffix(pet.race, full) : `#${pet.race}`, level: pet.level ?? null, total: shownCumulatedLevel(pet) };
+    }).sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || (b.level ?? -1) - (a.level ?? -1) || a.name.localeCompare(b.name, 'zh-Hant'));
 }
