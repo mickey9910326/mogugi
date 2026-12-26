@@ -48,13 +48,31 @@ func (w *profileWalker) loginList(shape string) []uint64 {
 	return eids
 }
 
-// ParsePetInfo reads a 0x3D, sent once for each pet of the login reply: its
-// entity id and race id.
-func ParsePetInfo(msg Message) (eid uint64, race uint32, ok bool) {
+// PetInfo is one pet of the account.
+type PetInfo struct {
+	Eid  uint64
+	Race uint32
+	// Level is the current level and Cumulated the CCumulatedLevel of the
+	// earlier lives, without the current one. Both nil when unread.
+	Level     *uint16
+	Cumulated *uint32
+}
+
+// ParsePetInfo reads a 0x3D, sent once for each pet of the login reply.
+func ParsePetInfo(msg Message) (PetInfo, bool) {
 	w := &profileWalker{msg: msg}
+	pet := PetInfo{}
 	w.skip("bS")
-	eid = w.u64()
+	pet.Eid = w.u64()
 	w.skip("bSSS")
-	race = w.u32()
-	return eid, race, w.err == nil && race != 0
+	pet.Race = w.u32()
+	if w.err != nil || pet.Race == 0 {
+		return PetInfo{}, false
+	}
+	w.skip("bhbhiffffiiibibiiifSbb")
+	level, cumulated := w.u16(), w.u32()
+	if w.err == nil && level != 0 {
+		pet.Level, pet.Cumulated = &level, &cumulated
+	}
+	return pet, true
 }

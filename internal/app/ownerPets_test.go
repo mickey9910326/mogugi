@@ -33,6 +33,14 @@ func petPacket(eid uint64, race uint32) *packet.GamePacket {
 		packet.NewMessageElemByte(2), s("SecretName"), s(""), s(""), packet.NewMessageElemInt(race))
 }
 
+// petLevels is the rest of a petPacket up to the two levels.
+func petLevels(level uint16, cumulated uint32) []packet.IMessageElem {
+	b, h, i := packet.NewMessageElemByte, packet.NewMessageElemShort, packet.NewMessageElemInt
+	f := packet.NewMessageElemFloat
+	return []packet.IMessageElem{b(0), h(0), b(0), h(0), i(17), f(1), f(1), f(1), f(1), i(1), i(2), i(3), b(0), i(0), b(0), i(4), i(5), i(6), f(0),
+		packet.NewMessageElemString(""), b(0), b(0), h(level), i(cumulated)}
+}
+
 func lastPets(t *testing.T, p *eventPublisher) string {
 	t.Helper()
 	out := "none"
@@ -45,7 +53,11 @@ func lastPets(t *testing.T, p *eventPublisher) string {
 			if text := string(b); strings.Contains(text, "SecretName") || strings.Contains(text, fmt.Sprint(petEid)) {
 				t.Errorf("a name or an EID left the backend: %s", text)
 			}
-			out = fmt.Sprint(a.Races, a.Races != nil)
+			races := []uint32{}
+			for _, pet := range a.Pets {
+				races = append(races, pet.Race)
+			}
+			out = fmt.Sprint(races, a.Pets != nil)
 		}
 	}
 	return out
@@ -96,6 +108,23 @@ func TestOwnerPets(t *testing.T) {
 	p.handlePacket(loginPacket([]uint64{stranger}, petEid))
 	p.handlePacket(petPacket(petEid, 0))
 	check("unreadable pet", "[] false", `{"at":100,"failed":true}`)
+}
+
+func TestOwnerPetLevels(t *testing.T) {
+	p := newTestPublisher()
+	own := ownCharacterIdBase + 5
+	p.handlePacket(loginPacket([]uint64{own}, petEid, petEid+1))
+	leveled := petPacket(petEid, 10)
+	leveled.Msg = append(leveled.Msg, petLevels(44, 20000)...)
+	p.handlePacket(leveled)
+	p.handlePacket(petPacket(petEid+1, 20))
+	p.setOwnerCharacter(own, "A")
+	p.Lock()
+	b, _ := json.Marshal(p.ownerPetsLocked(1).Pets)
+	p.Unlock()
+	if got, want := string(b), `[{"race":10,"level":44,"cumulatedLevel":20000},{"race":20}]`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
 }
 
 func TestOwnerPetsAreNotMixedWithAReplay(t *testing.T) {

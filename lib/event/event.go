@@ -488,7 +488,15 @@ type EventOwnerAstrology struct {
 // login; null when not read. No names and no entity ids.
 type EventOwnerPets struct {
 	EventBase
-	Races []uint32
+	Pets []OwnerPet
+}
+
+// OwnerPet is one pet; the levels are nil when unread. Cumulated leaves the
+// current level out.
+type OwnerPet struct {
+	Race      uint32  `json:"race"`
+	Level     *uint16 `json:"level,omitempty"`
+	Cumulated *uint32 `json:"cumulatedLevel,omitempty"`
 }
 
 // MagicCircle is one drawn magic circle: its ability id and level.

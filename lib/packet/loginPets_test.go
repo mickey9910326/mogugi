@@ -47,18 +47,30 @@ func TestParseLoginReply(t *testing.T) {
 	}
 }
 
-func petInfo(eid uint64, race uint32) Message {
-	s := NewMessageElemString
-	return Message{NewMessageElemByte(1), s("server"), NewMessageElemLong(eid), NewMessageElemByte(2),
-		s("a pet"), s(""), s(""), NewMessageElemInt(race), NewMessageElemByte(0)}
+func petInfo(eid uint64, race uint32, level uint16, cumulated uint32) Message {
+	b, h, i := NewMessageElemByte, NewMessageElemShort, NewMessageElemInt
+	f, s := NewMessageElemFloat, NewMessageElemString
+	return Message{b(1), s("server"), NewMessageElemLong(eid), b(2), s("a pet"), s(""), s(""), i(race),
+		b(0), h(0), b(0), h(0), i(17), f(1), f(1), f(1), f(1), i(1), i(2), i(3), b(0), i(0), b(0), i(4), i(5), i(6), f(0), s(""), b(0), b(0),
+		h(level), i(cumulated), h(12)}
 }
 
 func TestParsePetInfo(t *testing.T) {
-	if eid, race, ok := ParsePetInfo(petInfo(77, 524)); !ok || eid != 77 || race != 524 {
-		t.Errorf("got %d %d %v", eid, race, ok)
+	got, ok := ParsePetInfo(petInfo(77, 524, 44, 20000))
+	if !ok || got.Eid != 77 || got.Race != 524 || got.Level == nil || *got.Level != 44 || *got.Cumulated != 20000 {
+		t.Errorf("got %+v %v", got, ok)
 	}
-	for _, bad := range []Message{nil, petInfo(77, 524)[:7], petInfo(77, 0), petInfo(77, 524)[1:]} {
-		if _, _, ok := ParsePetInfo(bad); ok {
+	// Another layout behind the race leaves the levels unread, not the pet.
+	for name, msg := range map[string]Message{
+		"cut short": petInfo(77, 524, 44, 20000)[:31],
+		"level 0":   petInfo(77, 524, 0, 20000),
+	} {
+		if got, ok := ParsePetInfo(msg); !ok || got.Race != 524 || got.Level != nil || got.Cumulated != nil {
+			t.Errorf("%s: got %+v %v", name, got, ok)
+		}
+	}
+	for _, bad := range []Message{nil, petInfo(77, 524, 1, 0)[:7], petInfo(77, 0, 1, 0), petInfo(77, 524, 1, 0)[1:]} {
+		if _, ok := ParsePetInfo(bad); ok {
 			t.Errorf("accepted %d elements", len(bad))
 		}
 	}

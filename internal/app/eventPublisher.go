@@ -2910,7 +2910,7 @@ func (t *eventPublisher) ownerStateLocked(now int64) []event.IEvent {
 	if e := t.ownerAstrologyLocked(now); e != nil {
 		initial = append(initial, e)
 	}
-	if e := t.ownerPetsLocked(now); e.Races != nil {
+	if e := t.ownerPetsLocked(now); e.Pets != nil {
 		initial = append(initial, e)
 	}
 	if t.snapshot.at != 0 {

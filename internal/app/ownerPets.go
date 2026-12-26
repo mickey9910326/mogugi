@@ -14,13 +14,13 @@ type accountPets struct {
 	at         int64
 	failed     bool // this version cannot read them
 	characters []uint64
-	order      []uint64          // entity ids; they stay in here
-	races      map[uint64]uint32 // by entity id
+	order      []uint64                  // entity ids; they stay in here
+	pets       map[uint64]event.OwnerPet // by entity id
 }
 
 // handleLoginReply starts a new list: the pets follow one by one.
 func (t *eventPublisher) handleLoginReply(p *packet.GamePacket) {
-	a := &accountPets{at: p.At.Unix(), races: map[uint64]uint32{}}
+	a := &accountPets{at: p.At.Unix(), pets: map[uint64]event.OwnerPet{}}
 	reply, err := packet.ParseLoginReply(p.Msg)
 	if err != nil {
 		itemLogger.Printf("pets: %v", err)
@@ -37,20 +37,20 @@ func (t *eventPublisher) handleLoginReply(p *packet.GamePacket) {
 }
 
 func (t *eventPublisher) handlePetInfo(p *packet.GamePacket) {
-	eid, race, ok := packet.ParsePetInfo(p.Msg)
+	pet, ok := packet.ParsePetInfo(p.Msg)
 	t.Lock()
 	a := t.pets
-	if a == nil || a.failed || (ok && !slices.Contains(a.order, eid)) {
+	if a == nil || a.failed || (ok && !slices.Contains(a.order, pet.Eid)) {
 		t.Unlock()
 		return
 	}
 	if ok {
-		a.races[eid] = race
+		a.pets[pet.Eid] = event.OwnerPet{Race: pet.Race, Level: pet.Level, Cumulated: pet.Cumulated}
 	} else {
 		a.failed = true
 		itemLogger.Printf("pets: unexpected 0x3D of %d elements", len(p.Msg))
 	}
-	done := a.failed || len(a.races) == len(a.order)
+	done := a.failed || len(a.pets) == len(a.order)
 	t.Unlock()
 	if done {
 		t.publishOwnerPets(p.At.Unix())
@@ -58,17 +58,17 @@ func (t *eventPublisher) handlePetInfo(p *packet.GamePacket) {
 	}
 }
 
-// ownerPetsLocked has null races unless the whole list of the owner's account
+// ownerPetsLocked has null pets unless the whole list of the owner's account
 // was read. Caller holds t.Lock.
 func (t *eventPublisher) ownerPetsLocked(at int64) *event.EventOwnerPets {
 	e := &event.EventOwnerPets{EventBase: event.EventBase{EventId: event.EventIdOwnerPets, At: at, Id: strconv.FormatUint(t.ownerId, 10)}}
 	a := t.pets
-	if a == nil || a.failed || len(a.races) != len(a.order) || !slices.Contains(a.characters, t.ownerId) {
+	if a == nil || a.failed || len(a.pets) != len(a.order) || !slices.Contains(a.characters, t.ownerId) {
 		return e
 	}
-	e.Races = make([]uint32, len(a.order))
+	e.Pets = make([]event.OwnerPet, len(a.order))
 	for i, eid := range a.order {
-		e.Races[i] = a.races[eid]
+		e.Pets[i] = a.pets[eid]
 	}
 	return e
 }
@@ -79,7 +79,7 @@ func (t *eventPublisher) petsReadLocked() *event.ReadState {
 	if a := t.pets; a != nil && a.failed {
 		return &event.ReadState{At: a.at, Failed: true}
 	}
-	if t.ownerPetsLocked(0).Races == nil {
+	if t.ownerPetsLocked(0).Pets == nil {
 		return nil
 	}
 	return &event.ReadState{At: t.pets.at}
@@ -94,11 +94,11 @@ func (t *eventPublisher) publishOwnerPets(at int64) {
 		return
 	}
 	e := t.ownerPetsLocked(at)
-	if e.Races == nil && !t.petsSent {
+	if e.Pets == nil && !t.petsSent {
 		t.Unlock()
 		return
 	}
-	t.petsSent = e.Races != nil
+	t.petsSent = e.Pets != nil
 	t.Unlock()
 	t.publish(e)
 }
