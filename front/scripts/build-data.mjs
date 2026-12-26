@@ -17,7 +17,7 @@ const BUILD_VERSION = 19;
 
 const REGION = 'tw';
 const VER = 'v176';
-const TAG = `${REGION}-${VER}`;
+const TAG = `${REGION}-${VER}.2`;
 const REPO = 'mickey9910326/mabitsequal-builds';
 const ASSET = `mabi_${REGION}_${VER}.sqlite`;
 const SHA_ASSET = `${ASSET}.sha256`;
