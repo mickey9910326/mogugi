@@ -228,12 +228,12 @@ function urlMenu(e: MouseEvent) {
 
       <template v-if="file">
         <div class="opt" data-memory>
-          <div class="label">戰鬥資料記憶體上限</div>
+          <div class="label">保留的戰鬥資料量</div>
           <div class="mem-row">
             <DTextField v-model="memText" type="number" class="mem-field" min="50" max="1000" step="10" :error="memError || undefined" />
             <span class="unit">MB</span>
           </div>
-          <div class="hint">超過時從最舊的一場戰鬥開始回收。白名單副本另有紀錄可查。</div>
+          <div class="hint">約略值，不是 mogugi 的總記憶體用量。超過時從最舊的一場戰鬥開始移除，調小可以省記憶體。白名單副本另有紀錄可查。</div>
         </div>
 
         <div class="opt">
