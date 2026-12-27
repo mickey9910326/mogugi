@@ -3,6 +3,8 @@
 package packet
 
 var OpCodeStringMap = map[uint32]string{
+	0x0023: "OpcodeLoginR",
+	0x003D: "OpcodePetInfoR",
 	0x5209: "OpcodeChannelCharacterInfoR",
 	0x520C: "OpcodeEntityAppear",
 	0x520D: "OpcodeEntityDisappear",
@@ -56,6 +58,8 @@ var OpCodeStringMap = map[uint32]string{
 	0x8E9F: "OpcodePartyRemoved",
 	0x8EA8: "OpcodePartyChat",
 	0x8FC7: "OpcodeEquipTitleReply",
+	0x9024: "OpcodeSummonAppear",
+	0x9025: "OpcodeSummonDisappear",
 	0x9091: "OpcodeEffect",
 	0x9093: "OpcodeEffect2",
 	0x9095: "OpcodeEffectDelayed",
@@ -69,6 +73,9 @@ var OpCodeStringMap = map[uint32]string{
 	0xAA99: "OpcodePrivateFarm",
 	0xAC8F: "OpcodeExtraSetSwitchR",
 	0xAF5A: "OpcodeMultiClassTotalBonus",
+	0xAF98: "OpcodeCardLevels",
+	0xAF9A: "OpcodeActiveChart",
+	0xAF9B: "OpcodeCardDeck",
 	0xAFCC: "OpcodeMissionStart",
 	0xAFF5: "OpcodePartyLootStart",
 	0xAFF6: "OpcodePartyLootOwn",

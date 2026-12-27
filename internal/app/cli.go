@@ -124,3 +124,11 @@ func InitRuntime() {
 	}
 	logger.Printf("* mogugi v%s (fork from dilmatulgi)", Version)
 }
+
+// FlushRecords waits until the records on their way are in items.db; call it
+// before the process ends.
+func FlushRecords() {
+	if itemDB != nil {
+		itemDB.flush()
+	}
+}

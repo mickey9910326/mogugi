@@ -349,6 +349,29 @@ func TestDungeonAppearSeedsUnknownRoster(t *testing.T) {
 	}
 }
 
+// A queen's soul is a monster with a player race, named by its own id; each
+// run spawned two more "teammates".
+func TestMonstersOfPlayerRaceNeverJoin(t *testing.T) {
+	const me, mate, soul = 4503599630022047, 4503599632926878, 4767482424200001
+	p := newEventPublisherForTest(t)
+	p.ownerId = me
+	p.lastRegion = 35040
+	p.applyEntityAppear(&packet.EntityInfo{Id: soul, Name: "4767482424200001", RaceId: 10001}, time.Unix(100, 0))
+	p.applyEntityAppear(&packet.EntityInfo{Id: soul + 1, Name: "4767482424200002", RaceId: 10002}, time.Unix(100, 0))
+	p.applyEntityAppear(&packet.EntityInfo{Id: mate, Name: "teammate", RaceId: 8002}, time.Unix(100, 0))
+	p.settlePartySeeds(time.Unix(103, 0))
+	got := takeParties(p)
+	if len(got) != 1 || memberNames(got[0].Members) != "teammate" {
+		t.Fatalf("seeded = %+v", got)
+	}
+
+	update := "4:18014458639025227 3:2 4:4767482424200003 6:4767482424200003 1:1 3:35012"
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberUpdate, me, 110, update))
+	if got = takeParties(p); len(got) != 0 {
+		t.Fatalf("a monster joined by update: %+v", got)
+	}
+}
+
 // Real run: mogugi restarted while already in a party, then 布里萊赫 練習
 // twice. The first entry has no party packet at all (a leave and rejoin come
 // at 1797439758); town players appear around both exits.

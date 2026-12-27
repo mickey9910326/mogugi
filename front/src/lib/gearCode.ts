@@ -1,12 +1,12 @@
-// gearCode.ts — the character's raw gear as a copyable `mogugi-gear:1:` code (pure; no Vue).
-import type { extraSetItem, magicCircle, ownerCondition, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerProfile } from '@/protocols';
+// gearCode.ts — the character's raw gear as a copyable `mogugi-gear:2:` code (pure; no Vue).
+import type { extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerDolls, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
 import type { FarmRecord } from './characterInfo';
-import { CONDITION_KEYS, EXTRA_ITEM_UNUSED, FARM_KEYS, META_RULE, trimItemMeta, trimMeta } from '@/vendor/gear/keys.js';
+import { CONDITION_KEYS, EXTRA_ITEM_UNUSED, FARM_KEYS, META_RULE, PETS_MAX, trimItemMeta, trimMeta } from '@/vendor/gear/keys.js';
 import { packRanks } from '@/vendor/gear/ranks.js';
 import { SWITCHED } from '@/vendor/gear/stardust.js';
 import { deflateToBase64Url } from './deflateText';
 
-export const GEAR_PREFIX = 'mogugi-gear:1:';
+export const GEAR_PREFIX = 'mogugi-gear:2:';
 
 const GEAR_PAGE = 'https://mabinogi.moguforge.com/gear/';
 /** Windows opens a link through a command line of at most 32,767 characters; 32,000 arrived whole in Chrome. */
@@ -25,6 +25,10 @@ export interface GearInput {
     farm: FarmRecord | null;
     conditions: ownerCondition[] | null;
     extraSets?: ownerExtraSets | null;
+    astrology?: ownerAstrology | null;
+    /** Of the whole account. */
+    pets?: ownerPet[] | null;
+    dolls?: ownerDolls | null;
     version: string;
     now: Date;
 }
@@ -130,13 +134,27 @@ function gearExtraSets(extra: ownerExtraSets, egoWeapons: ownerProfile['egoWeapo
     return { ...(extra.active !== null && { active: extra.active }), ...(extra.ownTitles && { ownTitles: extra.ownTitles }), sets };
 }
 
+/** Each part that was read; undefined when none was. */
+function gearAstrology(a: ownerAstrology | null | undefined) {
+    const { active, charts, deck, cardLevels } = a ?? {};
+    const read = Object.entries({ active, charts, deck, cardLevels }).filter(([, v]) => v != null);
+    return read.length ? Object.fromEntries(read) : undefined;
+}
+
+/** A longer list counts as not read for every reader of the code. */
+export const petsFit = (pets: ownerPet[]) => pets.length <= PETS_MAX;
+
+const gearPet = ({ race, level, cumulatedLevel }: ownerPet) => ({
+    race, ...(level !== undefined && { level }), ...(cumulatedLevel !== undefined && { cumulatedLevel }),
+});
+
 /** A field is left out when it was never read; empty means read and none. */
 export function buildGear(i: GearInput): Record<string, unknown> {
     const { ogham, skillRanks, egoWeapons, blessing, stardust, ...profile } = i.profile ?? {};
     const gear: Record<string, unknown> = {
-        v: 1,
+        v: 2,
         capturedAt: localIso(i.now),
-        mogugi: i.version,
+        source: { app: 'mogugi', version: i.version },
         metaRule: META_RULE,
     };
     if (i.name) gear.name = i.name;
@@ -159,6 +177,10 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     if (blessing != null) gear.blessing = blessing;
     if (stardust) gear.stardust = gearStardust(stardust, i.equipment);
     if (i.conditions) gear.conditions = i.conditions.map(gearCondition);
+    const astrology = gearAstrology(i.astrology);
+    if (astrology) gear.astrology = astrology;
+    if (i.pets && petsFit(i.pets)) gear.pets = i.pets.map(gearPet);
+    if (i.dolls) gear.dolls = { owned: i.dolls.owned, active: i.dolls.active };
     return gear;
 }
 

@@ -13,11 +13,11 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { ENCHANT_NAME_SQL, writeGearTables } from './gear-tables.mjs';
 
-const BUILD_VERSION = 18;
+const BUILD_VERSION = 19;
 
 const REGION = 'tw';
 const VER = 'v176';
-const TAG = `${REGION}-${VER}`;
+const TAG = `${REGION}-${VER}.2`;
 const REPO = 'mickey9910326/mabitsequal-builds';
 const ASSET = `mabi_${REGION}_${VER}.sqlite`;
 const SHA_ASSET = `${ASSET}.sha256`;
@@ -48,11 +48,16 @@ const LEGACY_PUBLIC = [path.join(PUBLIC, 'db'),
 const ARCANA_ICON_SRC = path.join(FRONT, '..', 'assets');
 
 // race has no icon_id column in mabitsequal schema — skipped.
+// `optional`: the tables came with schema 18. The kinds are those of gamedata.go.
 const ICON_SOURCES = [
     { kind: 'skill', table: 'skill', id: 'skill_id' },
     { kind: 'cc',    table: 'character_condition', id: 'condition_id' },
     { kind: 'item',  table: 'item', id: 'item_id' },
     { kind: 'title', table: 'title', id: 'title_id' },
+    { kind: 'astro_effect',    table: 'astrologist_effect',    id: 'effect_id', optional: true },
+    { kind: 'astro_card',      table: 'astrologist_card',      id: 'card_id',   optional: true },
+    { kind: 'astro_card_type', table: 'astrologist_card_type', id: 'card_type', optional: true },
+    { kind: 'trait_card',      table: 'specialization',        id: 'skill_id',  optional: true },
 ];
 
 // Synthetic CCs have no upstream icon; borrow another icon (kind 'cc' or 'skill').
@@ -137,14 +142,13 @@ async function ensureSourceSqlite() {
         return { sha, path: LOCAL_SQLITE, fetched: false };
     }
 
-    const meta = await loadMeta();
-
     await fs.mkdir(CACHE_DIR, { recursive: true });
     await ghDownload(SHA_ASSET, CACHE_DIR);
     const shaPath = path.join(CACHE_DIR, SHA_ASSET);
     const upstreamSha = (await fs.readFile(shaPath, 'utf8')).trim().split(/\s+/)[0];
 
-    if (meta.upstreamSha === upstreamSha && await exists(FULL_SQLITE)) {
+    // The file itself: the sha in the meta may be of a local build.
+    if (await exists(FULL_SQLITE) && await sha256File(FULL_SQLITE) === upstreamSha) {
         return { sha: upstreamSha, path: FULL_SQLITE, fetched: false };
     }
 
@@ -223,7 +227,9 @@ function buildIconsDb(src, sha) {
         };
 
         dst.transaction(() => {
-            for (const { kind, table, id } of ICON_SOURCES) {
+            const hasTable = src.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
+            for (const { kind, table, id, optional } of ICON_SOURCES) {
+                if (optional && !hasTable.get(table)) continue;
                 const rows = src.prepare(
                     `SELECT t.${id} AS id, t.icon_id AS icon_id
                      FROM ${table} t
@@ -382,7 +388,7 @@ async function main() {
     await writeManifest();
     await verifyManifest();
 
-    await saveMeta({ upstreamSha: sha, outputKey });
+    await saveMeta({ outputKey });
     console.log(`[build-data] done.`);
 }
 

@@ -55,4 +55,5 @@ func main() {
 		desktop.FatalDialog("mogugi", fmt.Sprintf("視窗啟動失敗：%v", err))
 		os.Exit(1)
 	}
+	app.FlushRecords()
 }

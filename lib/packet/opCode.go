@@ -9,6 +9,8 @@ type OpCode uint32
 // OpCode constants use decimal literals to match the game server's
 // documentation (which uses decimal op numbers).
 const (
+	OpcodeLoginR                   OpCode = 35    // 0x23 login server: servers, own characters and pets; see ParseLoginReply
+	OpcodePetInfoR                 OpCode = 61    // 0x3D login server: one pet of that list; see ParsePetInfo
 	OpcodeChannelCharacterInfoR    OpCode = 21001 // 0x5209 owner-only full snapshot
 	OpcodeEntityAppear             OpCode = 21004 // 0x520c
 	OpcodeEntityDisappear          OpCode = 21005 // 0x520d
@@ -54,6 +56,9 @@ const (
 	OpcodeDynamicRegionList        OpCode = 43424 // 0xA9A0 warp into a dungeon instance + the whole instance's region table: (long eid, int fromRegion, int toRegion, int x, int y, int 16, int count) then count × (int dynamicId, string name, int flags, int baseId, string baseName, int lighting, byte, string variationPath, byte). TW multi-region form of Aura's 0x9571 EnterDynamicRegion
 	OpcodeExtraSetSwitchR          OpCode = 44175 // 0xAC8F extra equipment set switched, after the item moves; see ParseExtraSetSwitch
 	OpcodeMultiClassTotalBonus     OpCode = 44890 // 0xAF5A (0xAF56 in client v169) owner's arcana total-level bonus caps, sent after the snapshot; see ParseStatLimits
+	OpcodeCardLevels               OpCode = 44952 // 0xAF98 (0xAF92 before client v174) levels of the star chart cards, after the snapshot; not every character gets it; see ParseCardLevels
+	OpcodeActiveChart              OpCode = 44954 // 0xAF9A (0xAF94 before client v174) star chart in use; see ParseActiveChart
+	OpcodeCardDeck                 OpCode = 44955 // 0xAF9B (0xAF95 before client v174) star chart deck; see ParseCardDeck
 	OpcodePrivateFarm              OpCode = 43673 // 0xAA99 facility list, sent once on entering a farm (own or not); see ParsePrivateFarm
 	OpcodeForceWalk                OpCode = 26011 // 0x659b
 	OpcodeFlying                   OpCode = 26031 // 0x65af
@@ -70,6 +75,8 @@ const (
 	OpcodeCombatAction             OpCode = 31030 // 0x7936 (0x7926 before client v174)
 	OpcodeCombatAttackRes          OpCode = 32001 // 0x7d01
 	OpcodeEquipTitleReply          OpCode = 36807 // 0x8fc7 server confirms an equipped-title change: (int first title, int second title)
+	OpcodeSummonAppear             OpCode = 36900 // 0x9024 a pet or doll of a character comes out: (Long eid, Byte kind[, Long bag item eid]); see ParseDollSummon
+	OpcodeSummonDisappear          OpCode = 36901 // 0x9025 it is gone: (Long eid)
 	OpcodeEffect                   OpCode = 37009 // 0x9091
 	OpcodeEffect2                  OpCode = 37011 // 0x9093 generic effect; first int is a kind discriminator, and each kind has its own element shape. Kind 806 is (int 806, short skillId, short) — a skill cast, including non-damaging ones (capture 1786105610)
 	OpcodeEffectDelayed            OpCode = 37013 // 0x9095

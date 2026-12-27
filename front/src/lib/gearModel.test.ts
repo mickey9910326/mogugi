@@ -431,7 +431,7 @@ describe('gearModel', () => {
     });
 
     it('gives the agreed totals for the fixture character', async () => {
-        const gear = JSON.parse(await inflateToText(code.trim().replace('mogugi-gear:1:', '')));
+        const gear = JSON.parse(await inflateToText(code.trim().replace(/^mogugi-gear:\d+:/, '')));
         const entry = (e: any) => ({ ...e, eid: `e${e.pocket}` });
         const full = input({
             name: gear.name,

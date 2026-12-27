@@ -64,6 +64,9 @@ const (
 	EventIdOwnerConditions
 	EventIdOwnerExtraSets
 	EventIdOwnerReads
+	EventIdOwnerAstrology
+	EventIdOwnerPets
+	EventIdOwnerDolls
 )
 
 type IEvent interface {
@@ -452,10 +455,12 @@ type EventOwnerExtraSets struct {
 }
 
 // ReadState is one record of the character that the game has sent. At is unix
-// seconds, 0 when only a failed one came; Failed = this version cannot read it.
+// seconds, 0 when only a failed one came; Failed = this version cannot read the
+// last one, and a record with a time is the one before it.
 type ReadState struct {
 	At     int64 `json:"at"`
 	Failed bool  `json:"failed,omitempty"`
+	Saved  bool  `json:"saved,omitempty"` // from an earlier run
 }
 
 // EventOwnerReads tells what was read of the local character; null = not yet.
@@ -467,6 +472,48 @@ type EventOwnerReads struct {
 	Ticks     *ReadState // which slots each extra set replaces
 	Circles   *ReadState
 	Farm      *ReadState
+	Charts    *ReadState
+	Cards     *ReadState // deck, card levels and the chart in use
+	Pets      *ReadState
+	Dolls     *ReadState
+}
+
+// EventOwnerAstrology is the star charts and cards of the local character;
+// each field is null when it was not read.
+type EventOwnerAstrology struct {
+	EventBase
+	Charts     [][][]uint16 // effect ids by chart, skill and slot; a null chart is empty
+	Active     *uint8       // chart in use, 0 is the first
+	Deck       []uint16     // five card ids, 0 = empty
+	CardLevels []uint16     // of the cards 1 to 22
+}
+
+// EventOwnerPets is the pets of the local character's whole account as of the
+// login; null when not read. No names and no entity ids.
+type EventOwnerPets struct {
+	EventBase
+	Pets []OwnerPet
+}
+
+// EventOwnerDolls is the doll bags (娃娃背包) of the local character; null when
+// not read. No entity ids.
+type EventOwnerDolls struct {
+	EventBase
+	Dolls *OwnerDolls
+}
+
+// OwnerDolls lists item ids; a bag that is there twice comes twice.
+type OwnerDolls struct {
+	Owned  []uint32 `json:"owned"`  // on the character, also inside other bags
+	Active []uint32 `json:"active"` // summoned; null when it is not known which
+}
+
+// OwnerPet is one pet; the levels are nil when unread. Cumulated leaves the
+// current level out.
+type OwnerPet struct {
+	Race      uint32  `json:"race"`
+	Level     *uint16 `json:"level,omitempty"`
+	Cumulated *uint32 `json:"cumulatedLevel,omitempty"`
 }
 
 // MagicCircle is one drawn magic circle: its ability id and level.

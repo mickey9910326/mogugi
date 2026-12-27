@@ -72,7 +72,8 @@ export interface GearProfile {
 export interface Gear {
     v?: number;
     capturedAt?: string;
-    mogugi?: string;
+    /** The program that made the code; mogugi for one of version 1. */
+    source?: { app: string; version: string };
     name?: string;
     panel?: GearPanel;
     profile?: GearProfile;
@@ -83,6 +84,10 @@ export interface Gear {
     skillRanks?: Record<string, number>;
     egoWeapons?: { pocket: number; type: number; options: string }[];
     extraSets?: GearExtraSets;
+    /** The formats of the two are in keys.js. */
+    astrology?: { active?: number; charts?: (number[][] | null)[]; deck?: number[]; cardLevels?: number[] };
+    pets?: { race: number; level?: number; cumulatedLevel?: number }[];
+    dolls?: { owned: number[]; active?: number[] | null };
 }
 
 /** The extra equipment sets; the format is in keys.js. */

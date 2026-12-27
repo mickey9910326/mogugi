@@ -99,6 +99,7 @@ func StartServer(ctx context.Context, opt ServerOptions) (*Server, error) {
 		return nil, err
 	}
 
+	dollBagIds = readDollBags(GameDataDir()) // before any packet
 	pub := newEventPublisher(ctx, reader)
 	currentPub = pub
 	pub.SetMemoryLimitMB(appCfg.MemoryLimitMB)
@@ -116,6 +117,7 @@ func StartServer(ctx context.Context, opt ServerOptions) (*Server, error) {
 		// File replay never writes items.db, battle records or the packet log.
 		pub.SetReadOnly(true)
 	} else {
+		pub.loadSavedRecords()
 		go runPacketWriter(ctx, pub)
 		go runChatLogWriter(ctx, pub)
 		currentDrops = newDropsUploader()

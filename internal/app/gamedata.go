@@ -25,7 +25,7 @@ const (
 
 // iconKinds are the icon folders served from icons.sqlite; any other
 // /icons/ path (arcana) falls through to the embedded files.
-var iconKinds = []string{"skill", "cc", "item", "title"}
+var iconKinds = []string{"skill", "cc", "item", "title", "astro_effect", "astro_card", "astro_card_type", "trait_card"}
 
 // GameDataDir is the game data shipped next to the exe: MOGUGI_GAMEDATA_DIR
 // if set, else <exe dir>/gamedata. Program data, so MOGUGI_DATA_DIR is ignored.
@@ -132,23 +132,32 @@ func (g *gameData) openIcons() (*sql.DB, time.Time, error) {
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	abs, err := filepath.Abs(p)
+	// The handle stays open until CloseGameDataIcons, which an update calls
+	// before replacing the file.
+	db, err := openReadOnly(p)
 	if err != nil {
-		return nil, time.Time{}, err
-	}
-	// immutable: never written in place. The handle stays open until
-	// CloseGameDataIcons, which an update calls before replacing the file.
-	u := url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(abs), "/"), RawQuery: "mode=ro&immutable=1"}
-	db, err := sql.Open("sqlite", u.String())
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	if err := db.Ping(); err != nil {
-		db.Close()
 		return nil, time.Time{}, err
 	}
 	g.icons, g.iconsAt = db, st.ModTime()
 	return db, g.iconsAt, nil
+}
+
+// openReadOnly opens a game data file; immutable, as none is written in place.
+func openReadOnly(path string) (*sql.DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	u := url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(abs), "/"), RawQuery: "mode=ro&immutable=1"}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 
 // close releases icons.sqlite (tests remove the temp dir afterwards).

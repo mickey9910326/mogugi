@@ -10,3 +10,7 @@ export const META_RULE: number;
 export function trimItemMeta(text: string): string;
 /** Only the listed keys, with values of the right form. */
 export function trimMeta(text: string, keys: RegExp): string;
+/** [skill, slots] of a star chart, in the order of the game. */
+export const ASTROLOGY_SLOTS: [skill: number, slots: number][];
+/** The most pets a code can have. */
+export const PETS_MAX: number;

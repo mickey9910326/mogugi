@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mickey9910326/mogugi/lib/packet"
@@ -19,6 +20,10 @@ import (
 // Single-writer: MaxOpenConns(1) avoids SQLITE_BUSY between handlers.
 type itemStore struct {
 	db *sql.DB
+
+	jobsMu sync.Mutex
+	jobs   []func()
+	idle   chan struct{} // closed when the jobs are done; nil = none running
 }
 
 type entityMeta struct {
@@ -84,7 +89,7 @@ func openItemStore(path string) (*itemStore, error) {
 			return nil, err
 		}
 	}
-	if _, err := db.Exec(itemStoreSchema); err != nil {
+	if _, err := db.Exec(itemStoreSchema + ownerRecordsSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -99,7 +104,10 @@ func openItemStore(path string) (*itemStore, error) {
 	return &itemStore{db: db}, nil
 }
 
-func (s *itemStore) Close() { _ = s.db.Close() }
+func (s *itemStore) Close() {
+	s.flush()
+	_ = s.db.Close()
+}
 
 // upsertEntityTx keeps a previously learned account when the new row's is empty.
 func upsertEntityTx(tx *sql.Tx, m entityMeta) error {

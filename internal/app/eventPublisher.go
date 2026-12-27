@@ -84,18 +84,23 @@ type eventPublisher struct {
 	lastOwnerEquip   []event.EquipmentItem           // last EventOwnerEquipment.Items published, for dedupe
 	lastOwnerTotems  []event.EquipmentItem           // same, for .Totems
 	lastOwnerCircles *event.OwnerMagicCircles        // same, for .MagicCircles
-	clientOptions    map[uint64]clientOption         // last 0x5BEB of each character seen
-	liveOptions      map[uint64]clientOption         // the live ones, while a replay has its own
-	replayOptions    bool                            // clientOptions are those of a replay
-	ownerProfile     *packet.OwnerProfile            // last EventOwnerProfile payload (also its dedupe); nil until a snapshot
-	ownerExtraSet    *int32                          // extra equipment set in use, -1 = off; nil = not read
-	extraTitles      map[int]packet.OwnerTitles      // stored titles by set number; nil = not read
-	extraTitlesAt    map[int]time.Time               // their last change since the snapshot
-	extraTitled      *extraSetTitled                 // of the set in use; nil = not known
-	lastExtraSets    *event.EventOwnerExtraSets      // last one published, for dedupe
-	wornRemovedAt    map[uint64]time.Time            // worn items that left their pocket and did not come back yet
-	extraSetsMovedAt time.Time                       // unpublished change of an extra set; zero = none
-	ownerFarm        *event.EventOwnerFarm           // last EventOwnerFarm; nil until a snapshot
+	savedRecords
+	liveRecords      savedRecords               // the live ones, while a replay has its own
+	replayRecords    bool                       // savedRecords are those of a replay
+	ownerProfile     *packet.OwnerProfile       // last EventOwnerProfile payload (also its dedupe); nil until a snapshot
+	ownerExtraSet    *int32                     // extra equipment set in use, -1 = off; nil = not read
+	extraTitles      map[int]packet.OwnerTitles // stored titles by set number; nil = not read
+	extraTitlesAt    map[int]time.Time          // their last change since the snapshot
+	extraTitled      *extraSetTitled            // of the set in use; nil = not known
+	lastExtraSets    *event.EventOwnerExtraSets // last one published, for dedupe
+	wornRemovedAt    map[uint64]time.Time       // worn items that left their pocket and did not come back yet
+	extraSetsMovedAt time.Time                  // unpublished change of an extra set; zero = none
+	astrology        ownerAstrology             // star charts and cards of the owner
+	petsSent         bool                       // the clients have a list
+	dolls            map[uint64]uint64          // item EID of the bag by summoned doll of the owner
+	dollsChangedAt   time.Time                  // unpublished change of the bags or the dolls; zero = none
+	lastDolls        *event.OwnerDolls          // last one published, for dedupe
+	ownerFarm        *event.EventOwnerFarm      // last EventOwnerFarm; nil until a snapshot
 	snapshot         snapshotRead
 	farmFailed       bool                   // the last farm of the owner could not be read
 	lastReads        *event.EventOwnerReads // last one published, for dedupe
@@ -430,6 +435,7 @@ drainLoop:
 	t.Lock()
 	if resetHist {
 		t.extraTitled = nil
+		t.petsSent = false // the clients drop them
 		t.purgeClientQueuesLocked()
 	}
 	t.ownerItems = nil
@@ -443,6 +449,8 @@ drainLoop:
 	t.dropExtraSetsLocked()
 	t.ownerProfile = nil
 	t.ownerFarm = nil
+	t.astrology = ownerAstrology{}
+	t.dropOwnerDollsLocked()
 	t.dropOwnerReadsLocked()
 	t.dropOwnerConditionsLocked()
 	t.lastTuairim = nil
@@ -457,14 +465,14 @@ drainLoop:
 			t.liveParties = t.parties
 		}
 		t.parties = nil
-		if !t.replayOptions {
-			t.liveOptions, t.replayOptions = t.clientOptions, true
+		if !t.replayRecords {
+			t.liveRecords, t.replayRecords = t.savedRecords, true
 		}
-		t.clientOptions = nil
+		t.savedRecords = savedRecords{}
 	case "live":
 		t.parties, t.liveParties = t.liveParties, nil
-		if t.replayOptions {
-			t.clientOptions, t.liveOptions, t.replayOptions = t.liveOptions, nil, false
+		if t.replayRecords {
+			t.savedRecords, t.liveRecords, t.replayRecords = t.liveRecords, savedRecords{}, false
 		}
 	}
 	if resetHist {
@@ -847,6 +855,7 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	t.settlePartySeeds(p.At)
 	t.settleExtraSets(p.At)
 	t.settleWornRemovals(p.At)
+	t.settleOwnerDolls(p.At)
 
 	switch p.Op {
 	case 0:
@@ -879,6 +888,12 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 
 	case packet.OpcodeItemAdd, packet.OpcodeItemRecordSingle:
 		t.handleOwnerItemRecord(p)
+
+	case packet.OpcodeSummonAppear:
+		t.handleSummonAppear(p)
+
+	case packet.OpcodeSummonDisappear:
+		t.handleSummonDisappear(p)
 
 	case packet.OpcodeItemRemove:
 		t.handleOwnerItemRemove(p)
@@ -1004,6 +1019,15 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	case packet.OpcodeClientOption:
 		t.handleClientOption(p)
 
+	case packet.OpcodeCardLevels, packet.OpcodeActiveChart, packet.OpcodeCardDeck:
+		t.handleCards(p)
+
+	case packet.OpcodeLoginR:
+		t.handleLoginReply(p)
+
+	case packet.OpcodePetInfoR:
+		t.handlePetInfo(p)
+
 	case packet.OpcodePrivateFarm:
 		t.handlePrivateFarm(p)
 
@@ -1041,7 +1065,7 @@ func (t *eventPublisher) handleChannelCharacterInfo(p *packet.GamePacket) {
 			t.enterRegion(p, snap.Id, snap.Region)
 		}
 		t.Lock()
-		stats := t.ownerStatsIfChangedLocked(p.At.Unix())
+		stats, petsSent := t.ownerStatsIfChangedLocked(p.At.Unix()), t.petsSent
 		t.Unlock()
 		if stats != nil {
 			t.publish(stats)
@@ -1052,10 +1076,16 @@ func (t *eventPublisher) handleChannelCharacterInfo(p *packet.GamePacket) {
 		if len(snap.Items) > 0 {
 			t.Lock()
 			t.setOwnerItemsLocked(snap.Items)
+			t.dolls = nil // a channel change recalls them
+			t.noteTickToolsLocked()
 			t.Unlock()
 			t.publishOwnerEquipment(p.At.Unix())
 		}
 		t.publishExtraSets(p.At.Unix())
+		t.publishOwnerDolls(p.At.Unix())
+		if !petsSent {
+			t.publishOwnerPets(p.At.Unix())
+		}
 	}
 	if !shouldStoreSnapshot(snap) {
 		return
@@ -1243,6 +1273,8 @@ func (t *eventPublisher) setOwnerCharacter(id uint64, name string) {
 		t.extraTitled = nil
 		t.ownerProfile = nil
 		t.ownerFarm = nil
+		t.astrology = ownerAstrology{}
+		t.dropOwnerDollsLocked()
 		t.dropOwnerReadsLocked()
 		t.dropOwnerConditionsLocked()
 		t.lastTuairim = nil
@@ -1269,6 +1301,7 @@ func (t *eventPublisher) setOwnerCharacter(id uint64, name string) {
 	if idChanged {
 		t.publishOwnerEquipment(time.Now().Unix())
 		t.publish(party)
+		t.publishOwnerPets(time.Now().Unix())
 	}
 }
 
@@ -2889,6 +2922,15 @@ func (t *eventPublisher) ownerStateLocked(now int64) []event.IEvent {
 	}
 	if t.ownerFarm != nil {
 		initial = append(initial, t.ownerFarm)
+	}
+	if e := t.ownerAstrologyLocked(now); e != nil {
+		initial = append(initial, e)
+	}
+	if e := t.ownerPetsLocked(now); e.Pets != nil {
+		initial = append(initial, e)
+	}
+	if e := t.ownerDollsLocked(now); e.Dolls != nil {
+		initial = append(initial, e)
 	}
 	if t.snapshot.at != 0 {
 		initial = append(initial, t.ownerReadsLocked(now))

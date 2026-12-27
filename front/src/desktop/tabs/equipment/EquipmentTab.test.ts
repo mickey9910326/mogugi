@@ -7,9 +7,10 @@ import DContextMenu from '../../ui/DContextMenu.vue';
 import { useContextMenu } from '../../ui/useContextMenu';
 import { useToast } from '../../ui/useToast';
 import {
-    db, itemNameMap, ownerCharacterName, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerProfile, ownerReads, ownerStats, ownerTotems, skillNameMap,
+    db, itemNameMap, ownerAstrology, ownerCharacterName, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerDolls, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems, raceNameMap, skillNameMap,
 } from '@/store';
 import { encodeGear } from '@/lib/gearCode';
+import { NO_EXTRA } from '@/lib/extraInfo';
 import { gearModel } from '@/lib/gearModel';
 import { resetSettingsForTest, saveSetting, settingsStorage } from '@/lib/settingsStorage';
 import { TABLES } from '@/vendor/gear/data.js';
@@ -21,6 +22,10 @@ const gear = vi.hoisted(() => ({ source: null as unknown }));
 vi.mock('@/lib/gearModel', async importOriginal => {
     const real = await importOriginal<typeof import('@/lib/gearModel')>();
     return { ...real, gearModel: vi.fn(real.gearModel), loadGearTables: () => real.loadGearTables(gear.source as never) };
+});
+vi.mock('@/lib/extraInfo', async importOriginal => {
+    const real = await importOriginal<typeof import('@/lib/extraInfo')>();
+    return { ...real, loadExtraTables: () => real.loadExtraTables(gear.source as never) };
 });
 vi.mock('@/lib/gearCode', async importOriginal => {
     const real = await importOriginal<typeof import('@/lib/gearCode')>();
@@ -68,7 +73,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     useContextMenu().close(); w?.unmount(); w = null; document.body.innerHTML = '';
-    ownerReads.value = null; ownerExtraSets.value = null; ownerMagicCircles.value = null; ownerEquipment.value = []; ownerTotems.value = []; ownerStats.value = null; ownerProfile.value = null;
+    ownerAstrology.value = null; ownerPets.value = null; ownerDolls.value = null; raceNameMap.value = {}; ownerReads.value = null; ownerExtraSets.value = null; ownerMagicCircles.value = null; ownerEquipment.value = []; ownerTotems.value = []; ownerStats.value = null; ownerProfile.value = null;
     ownerFarm.value = null; ownerCharacterName.value = ''; skillNameMap.value = {}; ownerConditions.value = null;
     vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
@@ -84,18 +89,38 @@ const menu = () => qa('[role="menuitem"]').map(e => e.textContent!.trim());
 const toasts = () => useToast().items.map(t => t.text);
 const code = () => q('[data-gear-code] input') as HTMLInputElement;
 const copyButton = () => q('[data-gear-copy]') as HTMLButtonElement;
-const hasCode = () => vi.waitFor(() => expect(code().value).toMatch(/^mogugi-gear:1:./));
+const hasCode = () => vi.waitFor(() => expect(code().value).toMatch(/^mogugi-gear:2:./));
 const weaponSet = async (i: 0 | 1) => { qa('[data-set-switch] [role="radio"]')[i].click(); await nextTick(); };
 const ev = () => new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
 const stubClipboard = (writeText: unknown) => vi.stubGlobal('navigator', { clipboard: { writeText } });
 
 describe('EquipmentTab', () => {
-    it('has the five blocks and none of the analysis views', async () => {
+    it('has the six blocks and none of the analysis views', async () => {
         await mountTab();
         expect(qa('[data-block-title]').map(e => e.textContent!.trim())).toEqual(
-            ['基本資訊', '素質資訊', '素質來源', '明細', '素質來源總表']);
+            ['基本資訊', '素質資訊', '素質來源', '明細', '素質來源總表', '星盤、特性、寵物與娃娃包']);
         for (const gone of ['分析', '音樂分析', '逐件貢獻']) expect(document.body.textContent).not.toContain(gone);
         expect(q('.toolbar [data-wip]').textContent).toBe('開發中');
+    });
+
+    it('folds each block on its own, for this run only', async () => {
+        await mountTab();
+        const title = (name: string) => qa('[data-block-title] button').find(b => b.textContent!.trim() === name)!;
+        const expanded = () => qa('[data-block-title] button').map(b => b.getAttribute('aria-expanded'));
+        const body = (name: string) => title(name).closest('section')!.querySelector<HTMLElement>('[data-block-body]')!;
+        expect(expanded()).toEqual(Array(6).fill('true'));
+        title('素質資訊').click(); title('明細').click(); await nextTick();
+        expect(expanded()).toEqual(['true', 'false', 'true', 'false', 'true', 'true']);
+        expect(body('素質資訊').style.display).toBe('none');
+        slot(8).click(); await nextTick();
+        expect(title('明細').getAttribute('aria-expanded')).toBe('false'); // another source is another block
+        // The buttons of a block do not fold it, and go with it.
+        q('[data-expand-all]').click(); qa('[data-set-switch] [role="radio"]')[1].click(); await nextTick();
+        expect(expanded()).toEqual(['true', 'false', 'true', 'false', 'true', 'true']);
+        title('素質來源總表').click(); await nextTick();
+        expect(q('[data-expand-all]')).toBeNull();
+        title('素質資訊').click(); await nextTick();
+        expect(body('素質資訊').style.display).toBe('');
     });
 
     it('lists the stardust in its detail, with the switches', async () => {
@@ -116,6 +141,93 @@ describe('EquipmentTab', () => {
         expect(q('[data-stardust]').textContent).not.toContain('・');
         ownerProfile.value = profile({ stardust: null }); await nextTick();
         expect(q('[data-stardust]')).toBeNull();
+    });
+
+    describe('star charts, traits and pets', () => {
+        const part = (id: string) => q(`[data-extra-part="${id}"]`);
+        const slots = [4, 7, 6, 7, 7, 7, 7, 3, 5];
+        const chart = (first: number) => slots.map((n, i) => Array.from({ length: n }, (_, k) => (i || k ? 0 : first)));
+
+        it('are folded with a summary, and remember which are open', async () => {
+            ownerAstrology.value = { active: 1, charts: [chart(1), chart(8), null, null], deck: [1, 1, 0, 0, 0], cardLevels: null };
+            await mountTab();
+            expect(qa('[data-extra-part]')).toHaveLength(4);
+            expect(q('[data-extra-body]')).toBeNull();
+            expect(part('astrology').textContent).toContain('使用中：第 2 組');
+            expect(part('pets').textContent).toContain('還沒讀到');
+            expect(part('dolls').textContent).toContain('還沒讀到');
+            part('astrology').querySelector('button')!.click(); await nextTick();
+            expect(part('astrology').querySelector('[data-extra-body]')).not.toBeNull();
+            expect(settingsStorage.getItem('equipmentOpenLists')).toBe('["astrology"]');
+        });
+        it('show the chart in use first, and the others on a click', async () => {
+            openLists('astrology');
+            useDb({
+                astrologist_effect: [{ effect_id: 8, local_name: '暴擊傷害增加', description: '一般' }, { effect_id: 1, local_name: '傷害增加', description: '全體' }],
+                astrologist_effect_skill: [{ effect_id: 8, skill_id: 27200, description: '暴擊傷害增加3%' }],
+            });
+            skillNameMap.value = { 27200: '鐮刀斬擊' };
+            ownerAstrology.value = { active: 1, charts: [chart(1), chart(8), null, null], deck: null, cardLevels: null };
+            await mountTab();
+            const text = () => q('[data-chart]').textContent!;
+            expect(text()).toContain('鐮刀斬擊');
+            expect(text()).toContain('暴擊傷害增加3%');
+            const tabs = qa('[data-chart-tabs] [role="radio"]');
+            expect(tabs.map(t => t.textContent!.trim())).toEqual(['第 1 組', '第 2 組（使用中）', '第 3 組', '第 4 組']);
+            tabs[0].click(); await nextTick();
+            expect(text()).toContain('全體');
+            tabs[2].click(); await nextTick();
+            expect(text()).toContain('這一組是空的');
+        });
+        it('have the icons of the game, and only text where one does not load', async () => {
+            openLists('astrology', 'traits');
+            useDb({
+                astrologist_effect: [{ effect_id: 8, local_name: '暴擊傷害增加', description: '一般' }],
+                astrologist_card: [{ card_id: 1, local_name: '力量', card_type: 1 }, { card_id: 2, local_name: '皇帝', card_type: 1 }],
+                astrologist_card_type: [{ card_type: 1, local_name: '攻擊' }],
+                specialization: [{ skill_id: 58000, category: 1 }, { skill_id: 58002, category: 2 }],
+            });
+            ownerProfile.value = profile({ skillRanks: { 58000: 10, 58002: 3 } });
+            ownerAstrology.value = { active: 0, charts: [chart(8), null, null, null], deck: [1, 0, 0, 0, 0], cardLevels: [5, 6] };
+            await mountTab();
+            const icons = (sel: string) => [...document.querySelectorAll(`${sel} img`)].map(i => i.getAttribute('src'));
+            expect(icons('[data-chart]')).toEqual(['/icons/skill/27200.png', '/icons/astro_effect/8.png']);
+            expect(icons('[data-deck]')).toEqual(['/icons/astro_card/1.png']);
+            expect(icons('[data-cards]')).toEqual(['/icons/astro_card_type/1.png']);
+            expect(icons('[data-extra-part="traits"]')).toEqual(['/icons/skill/58000.png', '/icons/trait_card/58002.png']);
+            expect(q('[data-extra-part="traits"] img[src*="trait_card"]').className).toContain('cat-2');
+            q('[data-deck] img').dispatchEvent(new Event('error')); await nextTick();
+            expect(icons('[data-deck]')).toEqual([]);
+            expect(q('[data-deck]').textContent).toContain('力量');
+        });
+        it('list the doll bags like the pets, with the ones out', async () => {
+            openLists('dolls');
+            itemNameMap.value = { 5: '甲&&乙娃娃背包 5', 6: '丙娃娃背包 6' };
+            ownerDolls.value = { owned: [5, 6, 6], active: [6] };
+            await mountTab();
+            expect(part('dolls').querySelector('button')!.textContent).toContain('3 個');
+            const rows = () => [...part('dolls').querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent!.trim()));
+            expect(rows()).toEqual([['丙娃娃背包', '召喚中'], ['丙娃娃背包', ''], ['甲&乙娃娃背包', '']]);
+            ownerDolls.value = { owned: [], active: [] }; await nextTick();
+            expect(part('dolls').textContent).toContain('沒有娃娃包');
+            expect(part('dolls').querySelector('button')!.disabled).toBe(true);
+        });
+        it('go by numbers when the game data is older than the tables', async () => {
+            openLists('astrology', 'traits', 'pets');
+            const names = ['effect', 'effect_skill', 'card', 'card_grade', 'card_type', 'card_synergy'].map(n => `astrologist_${n}`).concat('specialization');
+            useDb({}, names);
+            ownerProfile.value = profile({ skillRanks: { 58002: 3, 58200: 2 } });
+            ownerAstrology.value = { active: 0, charts: [chart(8), null, null, null], deck: [21, 0, 0, 0, 0], cardLevels: Array(22).fill(4) };
+            ownerPets.value = [{ race: 490508, level: 44, cumulatedLevel: 20000 }];
+            await mountTab();
+            expect(q('[data-chart]').textContent).toContain('#8');
+            expect(q('[data-deck]').textContent).toContain('#21');
+            expect(document.querySelectorAll('[data-extra-part] img:is([src*="astro"], [src*="trait"], [src*="58002"])')).toHaveLength(0);
+            expect(part('traits').textContent).toContain('#58200');
+            expect(part('pets').textContent).toContain('#490508');
+            expect(part('pets').textContent).toMatch(/目前累積\s*#4905084420044/);
+            expect(q('.warn')).toBeNull();
+        });
     });
 
     describe('gear code', () => {
@@ -182,33 +294,17 @@ describe('EquipmentTab', () => {
                 index, items: cells.map(([slot, id]) => ({ slot, eid: `x${index}${slot}`, item: { id } as never })),
             });
             const extra = (active: number | null) => ({ active, sets: [set(0, [5, 2]), set(1, [0, 1]), set(2), set(3, [0, 1], [5, 3])] });
-            const note = () => q('[data-extra-note]')?.textContent;
 
-            it('puts all of them in, and says so', async () => {
+            it('puts all of them in', async () => {
                 ownerProfile.value = profile();
                 await mountTab();
                 await hasCode();
-                expect(note()).toBeUndefined();
                 ownerExtraSets.value = extra(-1); await nextTick();
-                expect(note()).toBe('包含額外裝備欄 3 組');
                 expect(vi.mocked(encodeGear).mock.lastCall![0]).toMatchObject({ extraSets: extra(-1) });
                 expect(q('[data-gear-long]')).toBeNull();
-                ownerExtraSets.value = extra(2); await nextTick();
-                expect(note()).toBe('包含額外裝備欄 4 組');
-                expect(qa('[data-gear-code] [role="checkbox"]')).toHaveLength(0);
-            });
-            it('counts a set that only changes titles or echo stones', async () => {
-                ownerProfile.value = profile();
-                ownerExtraSets.value = { active: -1, sets: [
-                    { ...set(0), titles: { titleId: 0, optionTitleId: 5 } }, { ...set(1), echoStones: set(1, [2, 9]).items },
-                    { ...set(2), swap: 511, echoSwap: 7, titles: {}, echoStones: [] },
-                ] };
-                await mountTab();
-                await hasCode();
-                expect(note()).toBe('包含額外裝備欄 2 組');
             });
             it('warns when the code is too long for a link', async () => {
-                vi.mocked(encodeGear).mockResolvedValue(`mogugi-gear:1:${'a'.repeat(30_000)}`);
+                vi.mocked(encodeGear).mockResolvedValue(`mogugi-gear:2:${'a'.repeat(30_000)}`);
                 ownerProfile.value = profile();
                 ownerExtraSets.value = extra(-1);
                 await mountTab();
@@ -216,6 +312,15 @@ describe('EquipmentTab', () => {
                 expect(q('[data-gear-long]').textContent!.trim()).toBe('代碼太長，「在網頁開啟」可能打不開。請按「複製」後到網頁貼上。');
                 expect(copyButton().disabled).toBe(false);
             });
+        });
+        it('has the pets without asking, and is made anew with them', async () => {
+            ownerProfile.value = profile();
+            ownerPets.value = [{ race: 5, level: 3, cumulatedLevel: 0 }];
+            await mountTab();
+            await hasCode();
+            expect(q('[data-gear-code] [role="checkbox"]')).toBeNull();
+            ownerPets.value = [{ race: 6 }]; await nextTick();
+            expect(vi.mocked(encodeGear).mock.lastCall![0]).toMatchObject({ pets: [{ race: 6 }] });
         });
         it('says so when copying fails', async () => {
             stubClipboard(vi.fn().mockRejectedValue(new Error('no')));
@@ -233,9 +338,9 @@ describe('EquipmentTab', () => {
             ownerEquipment.value = [worn(8, 1)]; await nextTick();
             ownerEquipment.value = [worn(8, 2)]; await nextTick();
             expect(done).toHaveLength(3);
-            done[2]('mogugi-gear:1:new'); done[1]('mogugi-gear:1:old'); done[0]('mogugi-gear:1:first');
+            done[2]('mogugi-gear:2:new'); done[1]('mogugi-gear:2:old'); done[0]('mogugi-gear:2:first');
             await new Promise(r => setTimeout(r));
-            expect(code().value).toBe('mogugi-gear:1:new');
+            expect(code().value).toBe('mogugi-gear:2:new');
         });
         it('follows the conditions in the model and the code together, and nothing else', async () => {
             ownerProfile.value = profile();
@@ -1024,7 +1129,7 @@ describe('EquipmentTab', () => {
         });
         const at = new Date(2026, 11, 24, 16, 6).getTime() / 1000;
         const reads = (over: Partial<ReadsOf> = {}): ReadsOf =>
-            ({ replay: false, character: { at }, extraSets: { at }, ticks: null, circles: null, farm: null, ...over });
+            ({ replay: false, character: { at }, extraSets: { at }, ticks: null, circles: null, farm: null, dolls: { at }, ...over });
         const head = () => q('[data-read-guide] button');
         const summary = () => q('[data-read-summary]').textContent;
         const state = () => qa('[data-read-item]').map(e => `${e.dataset.readItem} ${e.dataset.state}`);
@@ -1034,40 +1139,55 @@ describe('EquipmentTab', () => {
             ownerTotems.value = [];
             ownerConditions.value = [];
             ownerExtraSets.value = { active: -1, sets: [{ index: 0, items: [{ slot: 5, eid: 'x', item: { id: 2 } as never }] }] };
+            ownerAstrology.value = { active: 0, charts: [null, null, null, null], deck: [1, 0, 0, 0, 0], cardLevels: null };
+            ownerDolls.value = { owned: [], active: [] };
             ownerReads.value = reads();
         }
 
         it('says what is missing, and folds once all of it is read', async () => {
             await mountTab();
-            expect(summary()).toBe('讀到 0／5 項');
+            expect(summary()).toBe('讀到 0／9 項');
             expect(new Set(state().map(s => s.split(' ')[1]))).toEqual(new Set(['missing']));
             expect(lacking()).toBeUndefined();
 
             changeChannel(); await nextTick();
-            expect(state()).toEqual(['character read', 'extraSets read', 'ticks missing', 'circles missing', 'farm missing']);
-            expect(q('[data-read-item="character"]').textContent).toContain('已讀到（12/24 16:06）');
-            expect(summary()).toBe('讀到 2／5 項');
-            expect(q('[data-read-step="1"]').textContent).toContain('關掉遊戲再登入。');
+            expect(state()).toEqual(['character read', 'extraSets read', 'ticks missing', 'circles missing', 'charts none', 'cards read', 'pets missing', 'dolls none', 'farm missing']);
+            expect(qa('[data-read-guide] thead th').map(e => e.textContent)).toEqual(['', '項目', '偵測方式', '偵測時間', '備註']);
+            const cells = (id: string) => qa(`[data-read-item="${id}"] td`).slice(1).map(e => e.textContent!.trim());
+            expect(cells('character')).toEqual(['角色與裝備', '登入或換頻', '12/24 16:06', '']);
+            expect(cells('farm')).toEqual(['農場物品', '進自己的農場', '—', '還沒讀到']);
+            expect(cells('pets')).toEqual(['寵物列表', '登入遊戲', '—', '還沒讀到']);
+            expect(summary()).toBe('讀到 5／9 項');
+            expect(q('[data-read-how]').textContent).toContain('就關掉再登入');
             await hasCode();
-            expect(lacking()).toBe('還缺：替換勾選、魔法陣、農場物品。這些不會放進代碼，也不會算進素質。');
+            expect(lacking()).toBe('還缺：額外裝備欄設定、魔法陣、寵物列表、農場物品。這些不會放進代碼，也不會算進素質。');
             expect(copyButton().disabled).toBe(false);
 
             ownerExtraSets.value = { active: -1, sets: [{ ...ownerExtraSets.value!.sets[0]!, swap: 32 }] };
             ownerMagicCircles.value = { at, sets: [[null, null, null]] };
             ownerFarm.value = { recorded: true, count: 0, at, items: [] };
-            ownerReads.value = reads({ ticks: { at }, circles: { at }, farm: { at } }); await nextTick();
+            ownerReads.value = reads({ ticks: { at }, circles: { at }, farm: { at }, pets: { at } }); ownerPets.value = []; await nextTick();
             expect(summary()).toBe('全部讀到了');
             expect(head().getAttribute('aria-expanded')).toBe('false');
             expect(state()).toEqual([]);
             expect(lacking()).toBeUndefined();
             head().click(); await nextTick();
-            expect(state()).toEqual(['character read', 'extraSets read', 'ticks read', 'circles none', 'farm none']);
+            expect(state()).toEqual(['character read', 'extraSets read', 'ticks read', 'circles none', 'charts none', 'cards read', 'pets none', 'dolls none', 'farm none']);
 
             // Another character, only read by a channel change.
-            ownerFarm.value = null; ownerMagicCircles.value = null;
+            ownerFarm.value = null; ownerMagicCircles.value = null; ownerPets.value = null;
             changeChannel(); await nextTick();
             expect(head().getAttribute('aria-expanded')).toBe('true');
-            expect(summary()).toBe('讀到 2／5 項');
+            expect(summary()).toBe('讀到 5／9 項');
+        });
+        it('tells which records are of an earlier run', async () => {
+            changeChannel();
+            const farm = { at: at - 86400, saved: true };
+            ownerFarm.value = { recorded: true, count: 1, at: farm.at, items: [{ facilityId: 1, metadata: '' }] };
+            await mountTab();
+            ownerReads.value = reads({ farm }); await nextTick();
+            expect(q('[data-read-item="farm"]').textContent).toMatch(/12\/23 16:06\s*上次的紀錄/);
+            expect(summary()).toBe('讀到 6／9 項');
         });
         it('asks for nothing in a replay', async () => {
             changeChannel();
@@ -1082,9 +1202,9 @@ describe('EquipmentTab', () => {
             settingsStorage.setItem('equipmentAutoFetch', 'false');
             await mountTab();
             changeChannel(); await nextTick();
-            expect(summary()).toBe('讀到 0／5 項');
+            expect(summary()).toBe('讀到 0／9 項');
             q('[data-refresh]').click(); await nextTick();
-            expect(summary()).toBe('讀到 2／5 項');
+            expect(summary()).toBe('讀到 5／9 項');
         });
     });
 
@@ -1104,7 +1224,7 @@ describe('EquipmentTab', () => {
             }
             await weaponSet(1);
             expect(str()).toBe('103');
-            expect(read).toHaveBeenCalledTimes(TABLES.length);
+            expect(read).toHaveBeenCalledTimes(TABLES.length + Object.keys(NO_EXTRA).length);
         });
         it('opens with a warning when the database has no gear tables', async () => {
             useDb({}, TABLES);
@@ -1130,12 +1250,12 @@ describe('EquipmentTab', () => {
             const read = useDb();
             shown.value = false; await nextTick();
             shown.value = true; await flushPromises();
-            expect(read).toHaveBeenCalledTimes(TABLES.length);
+            expect(read).toHaveBeenCalledTimes(TABLES.length + Object.keys(NO_EXTRA).length);
             expect(warnings()).toEqual([]);
             expect(str()).toBe('100');
             shown.value = false; await nextTick();
             shown.value = true; await flushPromises();
-            expect(read).toHaveBeenCalledTimes(TABLES.length);
+            expect(read).toHaveBeenCalledTimes(TABLES.length + Object.keys(NO_EXTRA).length);
         });
         it('shows only dashes when equipment arrived without a snapshot', async () => {
             ownerEquipment.value = [worn(8, 1), worn(10, 2)];

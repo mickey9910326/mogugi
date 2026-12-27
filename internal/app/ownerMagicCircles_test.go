@@ -81,8 +81,8 @@ func TestOwnerMagicCircles(t *testing.T) {
 	bad := magicSetsPacket(own, 70, "11|0|0")
 	bad.Msg = bad.Msg[:1]
 	p.handleClientOption(bad)
-	if got := magicJSON(t, p); got != "null" {
-		t.Fatalf("an unreadable login kept the old sets: %s", got)
+	if c := p.ownerMagicCirclesLocked(); c == nil || c.At != 60 {
+		t.Fatalf("an unreadable login dropped the sets before: %+v", c)
 	}
 }
 

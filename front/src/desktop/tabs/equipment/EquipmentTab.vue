@@ -2,7 +2,7 @@
 import { computed, onActivated, ref, shallowRef, watch } from 'vue';
 import {
     db, enchantInfoMap, enchantNameMap, itemNameMap, itemUpgradeMap, manualFormMap, metalwareMap, skillNameMap,
-    ownerCharacterName, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerProfile, ownerReads, ownerStats, ownerTotems,
+    ownerAstrology, ownerCharacterName, ownerConditions, ownerDolls, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems,
 } from '@/store';
 import { buildTip, displayName, isRelicPocket } from '@/lib/itemTooltip';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
@@ -13,6 +13,7 @@ import {
 } from '@/lib/gearModel';
 import { gearStardust } from '@/lib/gearCode';
 import { readItems } from '@/lib/gearReads';
+import { NO_EXTRA, loadExtraTables } from '@/lib/extraInfo';
 import { circleInfo } from '@/lib/magicCircles';
 import { ARCANA_BY_SKILL } from '@/lib/arcanaTable';
 import { TABLES, buildGearData } from '@/vendor/gear/data.js';
@@ -23,6 +24,8 @@ import { useContextMenu, type MenuItem } from '../../ui/useContextMenu';
 import { useToast } from '../../ui/useToast';
 import CircleDetail from './CircleDetail.vue';
 import CharacterInfo from './CharacterInfo.vue';
+import ExtraInfo from './ExtraInfo.vue';
+import FoldBlock from './FoldBlock.vue';
 import GearCodeBar from './GearCodeBar.vue';
 import ReadGuide from './ReadGuide.vue';
 import SourceBoard from './SourceBoard.vue';
@@ -39,6 +42,9 @@ const live = computed(() => ({
     totems: ownerTotems.value,
     magicCircles: ownerMagicCircles.value,
     extraSets: ownerExtraSets.value,
+    astrology: ownerAstrology.value,
+    pets: ownerPets.value,
+    dolls: ownerDolls.value,
     reads: ownerReads.value,
     panel: ownerStats.value,
     profile: ownerProfile.value,
@@ -48,7 +54,7 @@ const live = computed(() => ({
 // With auto-update off the page freezes on the last refresh.
 const autoFetch = ref(loadSetting('equipmentAutoFetch', true, (v): v is boolean => typeof v === 'boolean'));
 const frozen = shallowRef<typeof live.value>({
-    equipment: [], totems: null, magicCircles: null, extraSets: null, reads: null, panel: null, profile: null, farm: null, name: '',
+    equipment: [], totems: null, magicCircles: null, extraSets: null, astrology: null, pets: null, dolls: null, reads: null, panel: null, profile: null, farm: null, name: '',
 });
 // Conditions change far more often, so they are kept apart from the rest: only the model and the code read them.
 const frozenConditions = shallowRef<typeof ownerConditions.value>(null);
@@ -92,7 +98,9 @@ const totems = computed(() => (data.value.totems ?? []).map(({ eid, item }) => {
 
 // Loaded once per database; until then the stats are blank.
 const tables = shallowRef<GearTables | null>(null);
+const extraTables = shallowRef(NO_EXTRA);
 function load() {
+    loadExtraTables(db.value).then(loaded => { extraTables.value = loaded; });
     loadGearTables(db.value).then(loaded => { tables.value = loaded; });
 }
 load();
@@ -171,6 +179,13 @@ const selectedTip = computed(() => {
 const totemTips = computed(() => Object.fromEntries(totems.value.map(t => [`totem:${t.eid}`, t.tip])));
 const totemsRead = computed(() => !!data.value.profile && !!data.value.totems);
 
+// By title, for this run only.
+const folded = ref(new Set<string>());
+const fold = (title: string) => ({
+    open: !folded.value.has(title),
+    'onUpdate:open': (open: boolean) => { if (open) folded.value.delete(title); else folded.value.add(title); },
+});
+
 async function copy(text: string) {
     try {
         await navigator.clipboard.writeText(text);
@@ -210,12 +225,10 @@ function rowMenu(e: MouseEvent, row: GearRow) {
     <GearCodeBar :input="gearInput" :lacking="lacking" @copy="copy" />
 
     <div class="cols">
-      <section class="block">
-        <h3 data-block-title>基本資訊</h3>
+      <FoldBlock class="block" title="基本資訊" v-bind="fold('基本資訊')">
         <CharacterInfo :name="data.name" :panel="data.panel" :profile="data.profile" />
-      </section>
-      <section class="block">
-        <h3 data-block-title>素質資訊</h3>
+      </FoldBlock>
+      <FoldBlock class="block" title="素質資訊" v-bind="fold('素質資訊')">
         <StatInfo
           :totals="model.totals"
           :class-id="classId"
@@ -227,9 +240,8 @@ function rowMenu(e: MouseEvent, row: GearRow) {
           :warning="warning"
           @copy="copy"
         />
-      </section>
-      <section class="block">
-        <h3 data-block-title>素質來源</h3>
+      </FoldBlock>
+      <FoldBlock class="block" title="素質來源" v-bind="fold('素質來源')">
         <SourceBoard
           v-model:set="weaponSet"
           :cells="cells"
@@ -244,10 +256,9 @@ function rowMenu(e: MouseEvent, row: GearRow) {
           @select="picked = $event"
           @slot-menu="slotMenu"
         />
-      </section>
+      </FoldBlock>
       <!-- Keyed so that another source starts scrolled to the top. -->
-      <section :key="selected" class="block detail-block">
-        <h3 data-block-title>明細</h3>
+      <FoldBlock :key="selected" class="block detail-block" title="明細" v-bind="fold('明細')">
         <CircleDetail v-if="selected === 'circles'" :circles="circles" :loading="!tables" />
         <SourceDetail
           v-else
@@ -262,11 +273,12 @@ function rowMenu(e: MouseEvent, row: GearRow) {
           :worn="worn"
         />
         <StardustDetail v-if="selected === 'p:54' && stardust" :stardust="stardust" :data="(tables ?? NO_TABLES).data" />
-      </section>
+      </FoldBlock>
     </div>
 
     <SourceTable
       class="block"
+      v-bind="fold('素質來源總表')"
       :groups="tableGroups"
       :cap="model.capColumn"
       :sharpness="model.sharpnessColumn"
@@ -276,6 +288,17 @@ function rowMenu(e: MouseEvent, row: GearRow) {
       :warning="warning"
       @row-menu="rowMenu"
     />
+
+    <FoldBlock class="block extra" title="星盤、特性、寵物與娃娃包" v-bind="fold('星盤、特性、寵物與娃娃包')">
+      <ExtraInfo
+        :astrology="data.astrology"
+        :skill-ranks="data.profile?.skillRanks ?? null"
+        :pets="data.pets"
+        :dolls="data.dolls"
+        :reads="data.reads"
+        :tables="extraTables"
+      />
+    </FoldBlock>
   </div>
 </template>
 
@@ -304,7 +327,7 @@ function rowMenu(e: MouseEvent, row: GearRow) {
     border-radius: var(--radius);
     background: var(--c-surface);
 }
-h3 { margin: 0 0 var(--space-3); font-size: var(--fs-md); }
+.extra { margin-top: var(--space-4); }
 /* 812px = two 400px columns and the gap. */
 @container (min-width: 812px) {
     .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }

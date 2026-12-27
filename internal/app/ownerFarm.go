@@ -1,81 +1,114 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
-	"path/filepath"
+	"reflect"
 	"strconv"
-	"sync"
 
 	"github.com/mickey9910326/mogugi/lib/event"
 	"github.com/mickey9910326/mogugi/lib/packet"
 )
 
+// farmRecordsFileName is where versions before items.db had the farms.
 const farmRecordsFileName = "farm_records.json"
 
 // farmRecord is a character's farm as last seen on entering it.
 type farmRecord struct {
 	At    int64             `json:"at"` // unix seconds
 	Items []packet.FarmItem `json:"items"`
+	saved bool              // read by an earlier run
 }
 
-var (
-	farmRecordsMu     sync.Mutex
-	errFarmRecordsBad = errors.New(farmRecordsFileName + " is corrupt")
-)
+var removeFarmFile = os.Remove // replaced in tests
 
 func farmRecordsPath() string { return DataPath(farmRecordsFileName) }
 
-// loadFarmRecords reads all records by character id; a missing file is empty.
-func loadFarmRecords() (map[string]farmRecord, error) {
-	recs := map[string]farmRecord{}
-	b, err := os.ReadFile(farmRecordsPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return recs, nil
+func parseFarmFile(b []byte) (map[uint64]farmRecord, error) {
+	var byKey map[string]farmRecord
+	if err := json.Unmarshal(b, &byKey); err != nil {
+		return nil, err
 	}
-	if err != nil {
-		return recs, err
+	if byKey == nil {
+		return nil, errors.New("no records")
 	}
-	if err := json.Unmarshal(b, &recs); err != nil || recs == nil {
-		return map[string]farmRecord{}, errFarmRecordsBad
+	recs := map[uint64]farmRecord{}
+	for key, rec := range byKey {
+		id, err := strconv.ParseUint(key, 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		recs[id] = rec
 	}
 	return recs, nil
 }
 
-// saveFarmRecord replaces one character's record atomically. A corrupt file is
-// kept as .bak; one that cannot be read is left alone.
-func saveFarmRecord(id uint64, rec farmRecord) error {
-	farmRecordsMu.Lock()
-	defer farmRecordsMu.Unlock()
-	path := farmRecordsPath()
-	recs, err := loadFarmRecords()
-	if errors.Is(err, errFarmRecordsBad) {
-		err = os.Rename(path, path+".bak")
+// importFarmFile returns the records of the old file and moves them into db,
+// nil when there is none. The file goes only once db gave the same back.
+func importFarmFile(db *itemStore) map[uint64]farmRecord {
+	raw, err := os.ReadFile(farmRecordsPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	if err != nil {
-		return err
-	}
-	recs[strconv.FormatUint(id, 10)] = rec
-	b, err := json.MarshalIndent(recs, "", "  ")
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), farmRecordsFileName+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(b)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
+	var recs map[uint64]farmRecord
 	if err == nil {
-		err = os.Rename(f.Name(), path)
+		recs, err = parseFarmFile(raw)
 	}
 	if err != nil {
-		_ = os.Remove(f.Name())
+		itemLogger.Printf("farm: %s left as it is: %v", farmRecordsFileName, err)
+		return nil
 	}
-	return err
+	if db == nil {
+		return recs
+	}
+	if err := moveFarmFile(db, raw, recs); err != nil {
+		itemLogger.Printf("farm: %s kept: %v", farmRecordsFileName, err)
+		return recs
+	}
+	itemLogger.Printf("farm: moved %d records into items.db", len(recs))
+	return recs
+}
+
+func moveFarmFile(db *itemStore, raw []byte, recs map[uint64]farmRecord) error {
+	var rows []ownerRecord
+	for id, rec := range recs {
+		data, err := json.Marshal(rec.Items)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, ownerRecord{owner: characterKey(id), kind: recordFarm, at: rec.At, data: data})
+	}
+	if err := db.importRecords(rows); err != nil {
+		return err
+	}
+	// Compared with the file itself, not with what this version read of it.
+	var file map[string]any
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return err
+	}
+	for id, rec := range recs {
+		got, err := db.readRecord(id, recordFarm)
+		if err != nil {
+			return err
+		}
+		if got.at > rec.At {
+			continue
+		}
+		var items any
+		if err := json.Unmarshal(got.data, &items); err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(file[characterKey(id)], map[string]any{"at": float64(got.at), "items": items}) {
+			return fmt.Errorf("the record of %d is not the same in items.db", id)
+		}
+	}
+	if now, err := os.ReadFile(farmRecordsPath()); err != nil || !bytes.Equal(now, raw) {
+		return errors.New("it changed meanwhile")
+	}
+	return removeFarmFile(farmRecordsPath())
 }
 
 // handlePrivateFarm records the facilities of the receiver's own farm. Other
@@ -93,18 +126,17 @@ func (t *eventPublisher) handlePrivateFarm(p *packet.GamePacket) {
 	if p.Id == 0 || farm.OwnerId != p.Id {
 		return
 	}
-	if err := saveFarmRecord(p.Id, farmRecord{At: p.At.Unix(), Items: farm.Items}); err != nil {
-		itemLogger.Printf("farm: save record: %v", err)
-		return
-	}
 	itemLogger.Printf("farm: recorded %d facilities", len(farm.Items))
+	at := p.At.Unix()
 	t.Lock()
+	setIn(&t.farms, p.Id, farmRecord{At: at, Items: farm.Items})
+	t.saveRecord(characterKey(p.Id), recordFarm, at, farm.Items)
 	if p.Id == t.ownerId {
 		t.farmFailed = false
 	}
 	t.Unlock()
-	t.publishOwnerFarm(p.Id, p.At.Unix())
-	t.publishOwnerReads(p.At.Unix())
+	t.publishOwnerFarm(p.Id, at)
+	t.publishOwnerReads(at)
 }
 
 // publishOwnerFarm sends the local character's farm record to clients, unless
@@ -113,23 +145,18 @@ func (t *eventPublisher) publishOwnerFarm(id uint64, at int64) {
 	if t.readOnly.Load() {
 		return
 	}
-	recs, err := loadFarmRecords()
-	if err != nil {
-		itemLogger.Printf("farm: load records: %v", err)
-	}
-	key := strconv.FormatUint(id, 10)
-	rec, ok := recs[key]
-	e := &event.EventOwnerFarm{
-		EventBase:  event.EventBase{EventId: event.EventIdOwnerFarm, At: at, Id: key},
-		Recorded:   ok,
-		Count:      len(rec.Items),
-		RecordedAt: rec.At,
-		Items:      rec.Items,
-	}
 	t.Lock()
 	if id != t.ownerId {
 		t.Unlock()
 		return
+	}
+	rec, ok := t.farms[id]
+	e := &event.EventOwnerFarm{
+		EventBase:  event.EventBase{EventId: event.EventIdOwnerFarm, At: at, Id: characterKey(id)},
+		Recorded:   ok,
+		Count:      len(rec.Items),
+		RecordedAt: rec.At,
+		Items:      rec.Items,
 	}
 	t.ownerFarm = e
 	t.Unlock()

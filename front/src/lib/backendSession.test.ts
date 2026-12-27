@@ -12,7 +12,7 @@ vi.mock('@/lib/socketClient', () => ({
 
 import { createBackendSession, loadJsonData } from '@/lib/backendSession';
 import {
-    appEvent, actorManager, dcManager, ownerConditions, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerProfile, ownerReads, ownerStats, ownerTotems,
+    appEvent, actorManager, dcManager, ownerConditions, ownerDolls, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerProfile, ownerReads, ownerStats, ownerTotems,
     setTimeRange, timeRangeMin, tuairim,
 } from '@/store';
 import { computeCCCoverage } from '@/lib/conditionCoverage';
@@ -85,7 +85,10 @@ describe('createBackendSession', () => {
         expect(ownerExtraSets.value).toEqual({ active: -1, sets: [] });
         sockets[0].onEvent([{ EventId: -11, At: 1, Id: '7', Replay: false, Character: { at: 1 } }]);
         expect(ownerReads.value!.character).toEqual({ at: 1 });
+        sockets[0].onEvent([{ EventId: -14, At: 1, Id: '7', Dolls: { owned: [5], active: [] } }]);
+        expect(ownerDolls.value).toEqual({ owned: [5], active: [] });
         sockets[0].onEvent([{ EventId: -2, At: 2, Id: '0', Reason: 'channel_switch' }]);
+        expect(ownerDolls.value).toBeNull();
         expect(ownerTotems.value).toBeNull();
         expect(ownerMagicCircles.value).toBeNull();
         expect(ownerExtraSets.value).toBeNull();
