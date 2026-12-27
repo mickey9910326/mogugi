@@ -610,6 +610,18 @@ func (t *eventPublisher) clientsBacklogged() bool {
 	return backlogged
 }
 
+// clientsQueued reports whether any live client has n or more unread batches.
+func (t *eventPublisher) clientsQueued(n int) bool {
+	t.Lock()
+	defer t.Unlock()
+	for _, c := range t.clientMap {
+		if c.ctx.Err() == nil && !c.skipReadOnly && len(c.ch) >= n {
+			return true
+		}
+	}
+	return false
+}
+
 // dropBacklogged force-closes clients that are still half full, like
 // flushNow does for a full queue.
 func (t *eventPublisher) dropBacklogged() {

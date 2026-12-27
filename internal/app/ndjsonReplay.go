@@ -17,6 +17,10 @@ import (
 // backlogGiveUp bounds how long replay waits on a client that never drains.
 var backlogGiveUp = 5 * time.Second
 
+// replayQueueSoft pauses the reading once a client has this many unread
+// batches. Client queues hold 10000; half of that is close to 1 GB of events.
+const replayQueueSoft = 200
+
 const ndjsonNoBattleNotice = "ndjson 事件紀錄無法匯入戰鬥紀錄，請改用 pcapng 封包檔。"
 
 // ndjsonDecoders maps every persisted (positive) EventId to a fresh value.
@@ -195,8 +199,23 @@ func (c *SourceController) feedNdjson(ctx context.Context, gen int, r io.Reader,
 			c.emitLocked()
 		}
 	}
+	// Off for the rest of the file once a client sat at the soft limit for
+	// backlogGiveUp: then only a half full queue pauses, or drops the client.
+	soft := true
 	send := func() bool {
 		waitStart := time.Now()
+		for soft && c.pub.clientsQueued(replayQueueSoft) {
+			if time.Since(waitStart) > backlogGiveUp {
+				soft = false
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(time.Millisecond):
+			}
+		}
+		waitStart = time.Now()
 		for c.pub.clientsBacklogged() {
 			if time.Since(waitStart) > backlogGiveUp {
 				c.pub.dropBacklogged()

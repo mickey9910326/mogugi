@@ -326,6 +326,61 @@ func TestReplayNdjsonDisconnectedBackloggedClientDoesNotStall(t *testing.T) {
 	}
 }
 
+// A client that keeps up slowly must not have most of the file queued in memory.
+func TestReplayNdjsonBoundsQueuedBatches(t *testing.T) {
+	c, pub, _ := sourceFixture(t)
+	ch := make(chan []event.IEvent, 10000)
+	pub.addClient(context.Background(), ch)
+	total := (replayQueueSoft + 100) * _maxPendingEvents
+	file := writeNdjson(t, damageEvents(total)...)
+	t.Cleanup(c.StopReplay)
+	if err := c.StartReplay(file, ReplayOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	peak, got := 0, 0
+	for deadline := time.Now().Add(20 * time.Second); got < total && time.Now().Before(deadline); {
+		peak = max(peak, len(ch))
+		select {
+		case b := <-ch:
+			for _, e := range b {
+				if e.GetEventId() == event.EventIdDamage {
+					got++
+				}
+			}
+		case <-time.After(time.Second):
+		}
+		time.Sleep(100 * time.Microsecond)
+	}
+	if got != total {
+		t.Fatalf("got %d of %d events", got, total)
+	}
+	// Progress events and the batch in flight may sit on top of the limit.
+	if peak > replayQueueSoft+20 {
+		t.Fatalf("%d batches queued, limit %d", peak, replayQueueSoft)
+	}
+}
+
+// Over the soft limit only: a client frozen for a while is not disconnected.
+func TestReplayNdjsonKeepsClientOverSoftLimit(t *testing.T) {
+	old := backlogGiveUp
+	backlogGiveUp = 100 * time.Millisecond
+	t.Cleanup(func() { backlogGiveUp = old })
+	c, pub, _ := sourceFixture(t)
+	id := pub.addClient(context.Background(), make(chan []event.IEvent, 10000)) // never read
+	file := writeNdjson(t, damageEvents((replayQueueSoft+50)*_maxPendingEvents)...)
+	t.Cleanup(c.StopReplay)
+	if err := c.StartReplay(file, ReplayOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, c)
+	pub.Lock()
+	_, alive := pub.clientMap[id]
+	pub.Unlock()
+	if !alive {
+		t.Fatal("client over the soft limit only was dropped")
+	}
+}
+
 func TestReplayNdjsonDropsClientStuckBacklogged(t *testing.T) {
 	old := backlogGiveUp
 	backlogGiveUp = 200 * time.Millisecond
