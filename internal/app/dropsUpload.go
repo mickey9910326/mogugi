@@ -160,10 +160,9 @@ func (u *dropsUploader) add(m *event.EventGameMessage) {
 	if srv == "" {
 		return
 	}
-	at := m.AtMs
-	if at == 0 {
-		at = u.now().UnixMilli()
-	}
+	// Not m.AtMs: the capture driver's clock drifts from the system clock that
+	// clientNow reports, and the site then takes one drop for two.
+	at := u.now().UnixMilli()
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.stopped {

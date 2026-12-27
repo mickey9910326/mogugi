@@ -397,14 +397,27 @@ func TestDropsBatchCapsAt200AndBodySize(t *testing.T) {
 	}
 }
 
+// The capture driver's clock drifts seconds per day while mogugi stays open;
+// clientNow only corrects the system clock, so at must come from that one.
+func TestDropsAtIsTheSystemClock(t *testing.T) {
+	u, clk, _ := newTestDrops(t, &fakeDrops{})
+	m := clk.item(dropsSamples[0])
+	m.AtMs -= 19_400
+	u.add(m)
+	if len(u.queue) != 1 || u.queue[0].at != clk.ms() {
+		t.Fatalf("queue = %+v, want at %d", u.queue, clk.ms())
+	}
+}
+
 func TestDropsQueueCapDropsOldest(t *testing.T) {
 	u, clk, _ := newTestDrops(t, &fakeDrops{})
 	for i := range dropsQueueMax + 5 {
-		m := clk.item(dropsSamples[0])
-		m.AtMs += int64(i)
-		u.add(m)
+		if i > 0 {
+			clk.advance(time.Millisecond)
+		}
+		u.add(clk.item(dropsSamples[0]))
 	}
-	if len(u.queue) != dropsQueueMax || u.queue[0].at != clk.ms()+5 {
+	if len(u.queue) != dropsQueueMax || u.queue[0].at != clk.ms()-dropsQueueMax+1 {
 		t.Fatalf("len=%d first=%d", len(u.queue), u.queue[0].at-clk.ms())
 	}
 }
@@ -412,16 +425,18 @@ func TestDropsQueueCapDropsOldest(t *testing.T) {
 func TestDropsOlderThan23hDropped(t *testing.T) {
 	f := &fakeDrops{}
 	u, clk, _ := newTestDrops(t, f)
-	old := clk.item(dropsSamples[0])
-	old.AtMs -= (23*time.Hour + time.Second).Milliseconds()
-	u.add(old)
+	addOld := func() {
+		u.add(clk.item(dropsSamples[0]))
+		u.queue[len(u.queue)-1].at -= (23*time.Hour + time.Second).Milliseconds()
+	}
+	addOld()
 	u.trySend(context.Background()) // the stale item is pruned; an empty heartbeat goes instead
 	if f.count() != 1 || len(f.reqs[0].Items) != 0 || len(u.queue) != 0 {
 		t.Fatalf("stale item: requests=%+v queued=%d", f.reqs, len(u.queue))
 	}
 	clk.advance(dropsDefaultGap)
 	u.add(clk.item(dropsSamples[1]))
-	u.add(old)
+	addOld()
 	u.trySend(context.Background())
 	if f.count() != 2 || len(f.reqs[1].Items) != 1 {
 		t.Fatalf("reqs = %+v", f.reqs)
