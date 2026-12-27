@@ -138,7 +138,7 @@ func websocketHandler(pub *eventPublisher) func(*websocket.Conn) {
 				logger.Printf("Client disconnected from %s", ws.RemoteAddr())
 				return
 			case events := <-ch:
-				if err := websocket.JSON.Send(ws, events); err != nil {
+				if err := sendBatch(ws, events); err != nil {
 					logger.Printf("Can't send: %s", err.Error())
 					return
 				}

@@ -67,6 +67,8 @@ const (
 	EventIdOwnerAstrology
 	EventIdOwnerPets
 	EventIdOwnerDolls
+	// EventIdPackedHistory never reaches a client: it stands for a compressed history chunk.
+	EventIdPackedHistory
 )
 
 type IEvent interface {
