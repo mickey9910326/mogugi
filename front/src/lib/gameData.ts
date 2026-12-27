@@ -73,7 +73,29 @@ export async function loadNameMaps(): Promise<boolean> {
     return true;
 }
 
+/** The overlay window shows race, skill and condition names only; the other maps would sit unused. */
+export async function loadOverlayNames(): Promise<boolean> {
+    try {
+        await db.value.tryOpen();
+        await loadBattleLists();
+        return true;
+    } catch (e) {
+        console.warn('game db unavailable (gamedata/ missing or corrupt?)', e);
+        return false;
+    }
+}
+
 async function loadRequiredLists(): Promise<void> {
+    await loadBattleLists();
+    {
+        const list = await db.value.getSortedListData('ItemList');
+        for (const v of list) {
+            itemNameMap.value[v.Id] = `${db.value.getCurLangString(v.Name)} ${v.Id}`;
+        }
+    }
+}
+
+async function loadBattleLists(): Promise<void> {
     {
         const list = await db.value.getSortedListData('RaceList');
         for (const v of list) {
@@ -93,12 +115,6 @@ async function loadRequiredLists(): Promise<void> {
         const list = await db.value.getSortedListData('CharCondList');
         for (const v of list) {
             condNameMap.value[v.Id] = `${db.value.getCurLangString(v.Name)} ${v.Id}`;
-        }
-    }
-    {
-        const list = await db.value.getSortedListData('ItemList');
-        for (const v of list) {
-            itemNameMap.value[v.Id] = `${db.value.getCurLangString(v.Name)} ${v.Id}`;
         }
     }
 }
