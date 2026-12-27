@@ -21,7 +21,20 @@ func (r *partyRoster) has(id string) bool {
 	return slices.ContainsFunc(r.members, func(m event.PartyMember) bool { return m.Id == id })
 }
 
+// playerIdBlock is the top of a player's entity id (id >> 40); pets are
+// 0x1001 and monsters 0x10F0, whatever race they look like.
+const playerIdBlock = 0x1000
+
+func isPlayerId(id string) bool {
+	n, err := strconv.ParseUint(id, 10, 64)
+	return err == nil && n>>40 == playerIdBlock
+}
+
+// add reports a change; only players can be members.
 func (r *partyRoster) add(m event.PartyMember) bool {
+	if !isPlayerId(m.Id) {
+		return false
+	}
 	for i := range r.members {
 		if r.members[i].Id == m.Id {
 			if r.members[i].Name == m.Name || m.Name == "" {
