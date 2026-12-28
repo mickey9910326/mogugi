@@ -83,7 +83,13 @@ const sameLayout = (a: OverlayLayout | undefined, b: OverlayLayout | undefined) 
 function applySettings(next: OverlaySettings, own: OverlaySettings, from: OverlaySettings, r: RegionId) {
     const c = <T>(v: T): T => structuredClone(v);
     switch (r) {
-        case 'general': next.general = c(from.general); next.scale = from.scale; break;
+        case 'general':
+            next.general = c(from.general);
+            // Costs CPU, so it stays each player's own choice.
+            if (own.general.tenths) next.general.tenths = true;
+            else delete next.general.tenths;
+            next.scale = from.scale;
+            break;
         case 'dps': next.dpsLook = c(from.dpsLook); break;
         case 'alerts':
             next.alerts = c(from.alerts);

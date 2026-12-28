@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { DamageCollectorBase, DualGroupedDamageCollector, GroupedDamageCollector } from '@/actionCollector';
 import type { EntityActor } from '@/eventActor';
 import { createBackendSession } from '@/lib/backendSession';
@@ -25,7 +25,8 @@ import { actorManager, condNameMap, dcManager, isBossRace, ownerCharacterName, r
 import { createSpeechQueue } from './speechQueue';
 
 const TICK_MS = 250;
-const DPS_EVERY = 2;
+const FAST_TICK_MS = 100;
+const DPS_MS = 500;
 
 export interface OverlayData {
     settings: Ref<OverlaySettings>;
@@ -283,12 +284,12 @@ export function useOverlayData(): OverlayData {
         const judge = { ccBoss: !!o.boss, ccSelf: dungeon, ccParty: dungeon, burst: false, misc: false };
         const out = emptyTiles();
         for (const id of CC_SECTION_IDS) {
-            out[id] = buildCcTiles(s[id], { holders: holders[id], actors: o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge });
+            out[id] = buildCcTiles(s[id], { holders: holders[id], actors: o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
         }
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);
         const rows = cooldowns.rows(o.now, skills, o.ownerId).filter(r => !hiddenIn(r.id, 'cooldown'));
-        out.cooldown = buildCooldownTiles(s.cooldown, rows, { ownerId: o.ownerId, partyIds: o.party, ownArcana: own });
+        out.cooldown = buildCooldownTiles(s.cooldown, rows, { ownerId: o.ownerId, partyIds: o.party, ownArcana: own, tenths: s.general.tenths });
         return out;
     }
 
@@ -315,15 +316,19 @@ export function useOverlayData(): OverlayData {
     }
 
     let ticks = 0;
+    const tickMs = computed(() => (settings.value.general.tenths ? FAST_TICK_MS : TICK_MS));
     function tick() {
         if (replaying.value) { blank(); return; }
         computeCc();
-        if (ticks++ % DPS_EVERY === 0) computeDps();
+        if (ticks++ % (DPS_MS / tickMs.value) === 0) computeDps();
     }
 
     const offs: (() => void)[] = [];
     let timer: ReturnType<typeof setInterval> | undefined;
     let gone = false;
+    const restart = () => { clearInterval(timer); timer = setInterval(tick, tickMs.value); };
+    // `timer` is unset until the overlay has mounted.
+    watch(tickMs, () => { if (timer) restart(); });
 
     onMounted(async () => {
         const reg = async (name: string, cb: (d: unknown) => void) => {
@@ -339,7 +344,7 @@ export function useOverlayData(): OverlayData {
         if (gone) return;
         session.connect();
         tick();
-        timer = setInterval(tick, TICK_MS);
+        restart();
         await emitDesktop(OV.hello, {});
         await emitDesktop(OV.getState);
     });

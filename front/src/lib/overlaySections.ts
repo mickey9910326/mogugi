@@ -8,7 +8,11 @@ export const DPS_FONT_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 12, m: 1
 export interface PanelBg { color: string; alpha: number; pad?: number }
 export const DEFAULT_PAD = 3;
 export const MAX_PAD = 20;
-export interface OverlayGeneral { bg: PanelBg; warn: string; gone: string; ok: string }
+export interface OverlayGeneral {
+    bg: PanelBg; warn: string; gone: string; ok: string;
+    /** Countdowns to 0.1 s, redrawn every 0.1 s. Only present when on; never taken from a share code. */
+    tenths?: true;
+}
 
 export type CcSectionId = 'ccBoss' | 'ccSelf' | 'ccParty' | 'burst' | 'misc';
 export type SectionId = CcSectionId | 'cooldown';
@@ -299,6 +303,7 @@ export function normalizeGeneral(v: unknown): OverlayGeneral {
         warn: color(r.warn, d.warn),
         gone: color(r.gone, d.gone),
         ok: color(r.ok, d.ok),
+        ...(r.tenths === true ? { tenths: true as const } : {}),
     };
 }
 

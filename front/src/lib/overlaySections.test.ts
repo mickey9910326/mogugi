@@ -130,6 +130,11 @@ describe('normalize', () => {
         const s = normalizeCooldownSection({ items: [{ skillId: 1, cooldownSec: 2.5 }, { skillId: 2, cooldownSec: 12.34 }] });
         expect(s.items.map(i => i.cooldownSec)).toEqual([2.5, 12.3]);
     });
+    it('general.tenths is off unless saved as true', () => {
+        expect(defaultGeneral().tenths).toBeUndefined();
+        expect(normalizeGeneral({ tenths: true }).tenths).toBe(true);
+        expect(normalizeGeneral({ tenths: 'yes' })).not.toHaveProperty('tenths');
+    });
     it('general', () => {
         expect(normalizeGeneral({ bg: { pad: 8 } }).bg.pad).toBe(8);
         expect(normalizeGeneral({ bg: { pad: 99 } }).bg.pad).toBe(20);

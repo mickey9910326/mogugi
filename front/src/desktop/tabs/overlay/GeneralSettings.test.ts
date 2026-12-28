@@ -32,6 +32,18 @@ describe('GeneralSettings', () => {
         expect(w.text()).toContain('120%');
     });
 
+    it('倒數小數 is off by default, and its info icon explains the load', async () => {
+        w = mount(GeneralSettings, { attachTo: document.body });
+        const sw = w.get('[data-general-tenths]');
+        expect(sw.attributes('aria-checked')).toBe('false');
+        await sw.trigger('click');
+        expect(settings.value.general.tenths).toBe(true);
+        await sw.trigger('click');
+        expect(settings.value.general).not.toHaveProperty('tenths');
+        await w.get('[data-tenths-info]').trigger('focusin');
+        await vi.waitFor(() => expect(document.body.querySelector('.d-tip')?.textContent).toContain('負擔'));
+    });
+
     it('colour inputs write general; 提醒顏色 ↺ restores the colours but not the panel', async () => {
         w = mount(GeneralSettings);
         await w.get('[data-color="warn"]').setValue('#112233');

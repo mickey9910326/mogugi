@@ -85,8 +85,12 @@ export function activeIcons(
     return out;
 }
 
+/** Seconds below this show one decimal when 0.1 s is on; a longer number would not fit a small icon. */
+export const TENTHS_BELOW_SEC = 10;
+
 /** Drops the fraction, as the game's own condition list does, so both show the same number. */
-export function formatRemaining(sec: number): string {
+export function formatRemaining(sec: number, tenths = false): string {
+    if (tenths && sec < TENTHS_BELOW_SEC) return (Math.floor(sec * 10) / 10).toFixed(1);
     const s = Math.floor(sec);
     if (s < 100) return String(s);
     if (s < 6000) return `${Math.floor(s / 60)}m`;

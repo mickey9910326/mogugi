@@ -228,6 +228,15 @@ describe('mergeImport', () => {
         expect(r.saves).toEqual({});
     });
 
+    it('a shared general never changes the 0.1 s option, which depends on the computer', () => {
+        const on = payload();
+        on.settings.general.tenths = true;
+        expect(mergeImport(defaultOverlaySettings(), {}, on, only('general')).settings.general.tenths).toBeUndefined();
+        const own = defaultOverlaySettings();
+        own.general.tenths = true;
+        expect(mergeImport(own, {}, payload(), only('general')).settings.general.tenths).toBe(true);
+    });
+
     it('never lists an id in both saves and removes', () => {
         const ownL: Layouts = { ccBoss: lay(), 'ccBoss-7': lay({ x: 1 }) };
         const r = mergeImport(defaultOverlaySettings(), ownL, payload({ ccBoss: lay(), 'ccBoss-7': lay({ x: 2 }) }), only('ccBoss', true));
