@@ -3,7 +3,7 @@ import type { ComponentDef, ItemNamer } from '@/lib/overlayComponents';
 import { sectionItems } from '@/lib/overlayComponents';
 import { FONT_PX, type OverlaySettings } from '@/lib/overlaySettings';
 import {
-    dpsFontPx, iconPx, itemKey, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
+    DEFAULT_PAD, dpsFontPx, iconPx, itemKey, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
 import type { Layouts } from '@/lib/overlayGroups';
 import { missingFrameRecords, parseFrame, sectionTitle, type SectionLook } from '@/lib/overlayFrames';
@@ -49,6 +49,11 @@ export function bgOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): str
     if (c.kind === 'alerts') return rgba(s.alerts.bg, s.alerts.opacity);
     if (c.kind === 'dps') return panel(s.dpsLook.bg ?? s.general.bg);
     return panel(frameLook(s, c, layouts).bg ?? s.general.bg);
+}
+
+/** Padding of a section or pulled frame's background around its icons. */
+export function padOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): number {
+    return frameLook(s, c, layouts).bg?.pad ?? s.general.bg.pad ?? DEFAULT_PAD;
 }
 
 /** The text under a tile; by-member rows already carry the member name at the left. */

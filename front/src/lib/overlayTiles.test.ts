@@ -18,6 +18,12 @@ const build = (s: CcSection, actors: Record<string, any>, o: Partial<typeof base
     buildCcTiles(s, { ...base, actors, ...o });
 
 describe('buildCcTiles', () => {
+    it('tenths reaches the seconds text', () => {
+        const actors = { A: actor(cond(900, NOW + 6.58)) };
+        const at = (tenths?: boolean) => buildCcTiles(sec([item()]), { ...base, actors, tenths }).get('900')![0].sec;
+        expect(at(true)).toBe('6.5');
+        expect(at()).toBe('6');
+    });
     describe('信念值', () => {
         const gaugeItem = (o: Partial<CcItem> = {}) => item({ id: 428, ids: [428], icon: { kind: 'cc', id: 428 }, label: '信念', ...o });
         const gauge = (id: string) => id === 'A' ? { value: 40, max: 100 } : null;
@@ -159,6 +165,12 @@ describe('buildCooldownTiles', () => {
         const t = buildCooldownTiles(cs('self'), [row('S', 'Me', 12.3, true)], ctx).get('59143')![0];
         expect(t).toMatchObject({ sec: '13', state: 'cooling', hl: false });
         expect(t.mask).toBeCloseTo(0.205, 3);
+    });
+    it('tenths: cooldowns below 10 s show one decimal, rounded up', () => {
+        const sec = (left: number) => buildCooldownTiles(cs('self'), [row('S', 'Me', left, true)], { ...ctx, tenths: true }).get('59143')![0].sec;
+        expect(sec(4.21)).toBe('4.3');
+        expect(sec(9.95)).toBe('10');
+        expect(sec(12.3)).toBe('13');
     });
     it('no names gives empty label', () => {
         expect(buildCooldownTiles(cs('self', false), rows, ctx).get('59143')![0].label).toBe('');

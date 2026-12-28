@@ -6,6 +6,8 @@
 .ovs-field { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: 6px 0; font-size: var(--fs-sm); }
 .ovs-lbl { width: 84px; flex: none; color: var(--c-text-dim); }
 .ovs-dim { color: var(--c-text-dim); font-size: var(--fs-xs); }
+.ovs-info { font-size: 16px; line-height: 1; color: var(--c-text-dim); cursor: help; }
+.ovs-info:hover, .ovs-info:focus-visible { color: var(--c-text); }
 .ovs-pos { margin: var(--space-3) 0 0; color: var(--c-text-dim); font-size: var(--fs-xs); }
 .ovs-num { width: 56px; padding: 2px 6px; background: var(--c-bg-deep); border: 1px solid var(--c-line); border-radius: 4px; color: var(--c-text); font: inherit; }
 .ovs-num:disabled { color: var(--c-text-dim); background: var(--c-surface-2); cursor: not-allowed; }

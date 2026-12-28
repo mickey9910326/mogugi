@@ -5,9 +5,16 @@ import type { ComponentId, OverlayLayout } from '@/lib/overlayProtocol';
 export const SNAP_PX = 6;
 /** How close a dragged top edge must come to another component's bottom to dock under it. */
 export const DOCK_PX = 14;
+/** The width range the config accepts (appConfig.go). */
+export const MIN_WIDTH = 120;
+export const MAX_WIDTH = 800;
+
+export type Side = 'left' | 'right';
 
 export interface DragState {
     id: ComponentId;
+    /** The edge being dragged to change the width; null for a move. */
+    side: Side | null;
     pointerId: number | undefined;
     sx: number;
     sy: number;
@@ -15,6 +22,7 @@ export interface DragState {
     layout: OverlayLayout;
     l: number;
     t: number;
+    w: number;
     moved: boolean;
     guides: Guide[];
     cell: { col: number; row: number } | null;
@@ -34,7 +42,7 @@ interface Ctx {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
-/** Pointer-driven move drags. Nothing is saved until the pointer is released. */
+/** Pointer-driven move and width drags. Nothing is saved until the pointer is released. */
 export function useLayoutDrag(ctx: Ctx) {
     const drag = ref<DragState | null>(null);
 
@@ -68,7 +76,7 @@ export function useLayoutDrag(ctx: Ctx) {
         const d = drag.value;
         const lay = ctx.layoutOf(id);
         if (d && d.id === id) {
-            return { l: d.l, t: d.t, w: d.base.w, h: ctx.heightOf(id), clamped: false };
+            return { l: d.l, t: d.t, w: d.w, h: ctx.heightOf(id), clamped: false };
         }
         return placed(id, lay);
     }
@@ -84,12 +92,12 @@ export function useLayoutDrag(ctx: Ctx) {
         .filter(o => o !== id && ctx.layoutOf(o).enabled && !isBelow(o, id))
         .map(o => ({ id: o, r: shown(o) }));
 
-    function start(id: ComponentId, e: { clientX: number; clientY: number; pointerId?: number }) {
+    function start(id: ComponentId, e: { clientX: number; clientY: number; pointerId?: number }, side: Side | null = null) {
         const layout = ctx.layoutOf(id);
         const base = shown(id);
         drag.value = {
-            id, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, base, layout,
-            l: base.l, t: base.t, moved: false, guides: [], cell: null, dock: null,
+            id, side, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, base, layout,
+            l: base.l, t: base.t, w: base.w, moved: false, guides: [], cell: null, dock: null,
         };
     }
 
@@ -107,6 +115,15 @@ export function useLayoutDrag(ctx: Ctx) {
         return best;
     }
 
+    // The edge opposite the dragged one stays where it is.
+    function resize(d: DragState, dx: number, vp: Size) {
+        const right = d.base.l + d.base.w;
+        const room = d.side === 'left' ? right : vp.w - d.base.l;
+        const max = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.floor(room)));
+        d.w = Math.round(clamp(d.base.w + (d.side === 'left' ? -dx : dx), MIN_WIDTH, max));
+        d.l = d.side === 'left' ? right - d.w : d.base.l;
+    }
+
     function move(e: { clientX: number; clientY: number; pointerId?: number; altKey?: boolean }) {
         const d = drag.value;
         if (!d || !mine(d, e)) return;
@@ -114,8 +131,9 @@ export function useLayoutDrag(ctx: Ctx) {
         const dx = (e.clientX - d.sx) / s;
         const dy = (e.clientY - d.sy) / s;
         const vp = ctx.viewport.value;
-        const others = e.altKey ? [] : othersOf(d.id);
         d.moved = true;
+        if (d.side) { resize(d, dx, vp); return; }
+        const others = e.altKey ? [] : othersOf(d.id);
         const { w, h } = d.base;
         const raw: Rect = { l: clamp(d.base.l + dx, 0, Math.max(0, vp.w - w)), t: clamp(d.base.t + dy, 0, Math.max(0, vp.h - h)), w, h };
         const host = dockTarget(d, raw, others);
@@ -148,6 +166,16 @@ export function useLayoutDrag(ctx: Ctx) {
         if (!d || !mine(d, e)) return;
         drag.value = null;
         if (!d.moved) return;
+        if (d.side) {
+            if (d.w === d.layout.width) return;
+            const host = hostOf(d.id);
+            // The anchor and the dock are kept: only the width was asked for.
+            const at = host
+                ? { x: Math.round(d.l - shown(host).l), y: d.layout.y }
+                : offsetsFor({ l: d.l, t: d.t, w: d.w, h: d.base.h }, d.layout.anchor, ctx.viewport.value);
+            ctx.save(d.id, { ...d.layout, ...at, width: d.w });
+            return;
+        }
         if (d.dock) {
             ctx.save(d.id, { ...d.layout, dock: d.dock, x: Math.round(d.l - shown(d.dock).l), y: 0 });
             return;

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { defaultGeneral, type OverlayGeneral } from '@/lib/overlaySections';
+import { DEFAULT_PAD, defaultGeneral, MAX_PAD, type OverlayGeneral } from '@/lib/overlaySections';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
+import DSwitch from '../../ui/DSwitch.vue';
+import DTooltip from '../../ui/DTooltip.vue';
 import IconButton from './IconButton.vue';
 import MemberFilterSettings from './MemberFilterSettings.vue';
 
@@ -10,6 +12,10 @@ const COLORS: { key: ColorKey; label: string }[] = [
 ];
 const set = (mut: (g: OverlayGeneral) => void) => updateOverlaySettings(s => mut(s.general));
 const val = (e: Event) => (e.target as HTMLInputElement).value;
+const setTenths = (on: boolean) => set(g => { if (on) g.tenths = true; else delete g.tenths; });
+const TENTHS_INFO = '剩不到 10 秒時，倒數顯示到 0.1 秒。\n\n'
+    + '開啟後，整個 overlay 固定每 0.1 秒更新一次（平常是 0.25 秒），CPU 負擔會增加，圖示越多越明顯。'
+    + '電腦較慢，或開啟後遊戲變卡時，建議關閉。';
 const resetColors = () => set(g => { const d = defaultGeneral(); g.warn = d.warn; g.gone = d.gone; g.ok = d.ok; });
 </script>
 
@@ -27,6 +33,16 @@ const resetColors = () => set(g => { const d = defaultGeneral(); g.warn = d.warn
         >
         <span class="ovs-dim">{{ overlaySettings.scale }}%</span>
       </div>
+      <div class="ovs-field">
+        <span class="ovs-lbl">倒數小數</span>
+        <DSwitch
+          data-general-tenths aria-label="倒數顯示到 0.1 秒"
+          :model-value="overlaySettings.general.tenths ?? false" @update:model-value="setTenths"
+        />
+        <DTooltip :text="TENTHS_INFO">
+          <i class="mdi mdi-information-outline ovs-info" data-tenths-info tabindex="0" role="img" :aria-label="TENTHS_INFO" />
+        </DTooltip>
+      </div>
     </div>
     <div class="ovs-box">
       <h3>面板<IconButton kind="reset" data-reset-bg @fire="set(g => { g.bg = defaultGeneral().bg; })" /></h3>
@@ -41,6 +57,14 @@ const resetColors = () => set(g => { const d = defaultGeneral(); g.warn = d.warn
           @input="e => set(g => { g.bg.alpha = Number(val(e)); })"
         >
         <span class="ovs-dim">{{ overlaySettings.general.bg.alpha }}%</span>
+      </div>
+      <div class="ovs-field">
+        <span class="ovs-lbl">圖示邊距</span>
+        <input
+          type="range" min="0" :max="MAX_PAD" step="1" :value="overlaySettings.general.bg.pad ?? DEFAULT_PAD" data-general-pad aria-label="圖示邊距"
+          @input="e => set(g => { g.bg.pad = Number(val(e)); })"
+        >
+        <span class="ovs-dim">{{ overlaySettings.general.bg.pad ?? DEFAULT_PAD }} px</span>
       </div>
     </div>
     <div class="ovs-box">

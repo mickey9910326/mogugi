@@ -4,8 +4,15 @@ export const ICON_SIZE_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 28, m: 
 export const TEXT_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 10, m: 12, l: 14, xl: 17 };
 export const DPS_FONT_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 12, m: 14, l: 17, xl: 20 };
 
-export interface PanelBg { color: string; alpha: number }
-export interface OverlayGeneral { bg: PanelBg; warn: string; gone: string; ok: string }
+/** `pad`: px the background reaches past the icons; absent follows the general one, then DEFAULT_PAD. */
+export interface PanelBg { color: string; alpha: number; pad?: number }
+export const DEFAULT_PAD = 3;
+export const MAX_PAD = 20;
+export interface OverlayGeneral {
+    bg: PanelBg; warn: string; gone: string; ok: string;
+    /** Countdowns to 0.1 s, redrawn every 0.1 s. Only present when on; never taken from a share code. */
+    tenths?: true;
+}
 
 export type CcSectionId = 'ccBoss' | 'ccSelf' | 'ccParty' | 'burst' | 'misc';
 export type SectionId = CcSectionId | 'cooldown';
@@ -168,7 +175,10 @@ const size = (v: unknown, fb: SizeChoice): SizeChoice =>
 function bg(v: unknown, fb: PanelBg | null): PanelBg | null {
     if (typeof v !== 'object' || v === null) return fb;
     const r = rec(v);
-    return { color: color(r.color, DEFAULT_PANEL), alpha: int(r.alpha, 35, 0, 100) };
+    return {
+        color: color(r.color, DEFAULT_PANEL), alpha: int(r.alpha, 35, 0, 100),
+        ...(typeof r.pad === 'number' ? { pad: int(r.pad, DEFAULT_PAD, 0, MAX_PAD) } : {}),
+    };
 }
 
 /** Free text for a title or frame name: control characters dropped, at most TITLE_MAX characters. */
@@ -293,6 +303,7 @@ export function normalizeGeneral(v: unknown): OverlayGeneral {
         warn: color(r.warn, d.warn),
         gone: color(r.gone, d.gone),
         ok: color(r.ok, d.ok),
+        ...(r.tenths === true ? { tenths: true as const } : {}),
     };
 }
 

@@ -32,7 +32,8 @@ vi.mock('@/lib/iconFallback', () => ({ installIconFallback: () => () => {} }));
 import { actorManager, dcManager, ownerCharacterName } from '@/store';
 import { applyAlerts, useOverlayData, type AlertItem, type OverlayData } from './useOverlayData';
 import type { AlertFire } from '@/lib/alertRules';
-import type { AlertRule } from '@/lib/overlaySettings';
+import { defaultOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
+import { OV } from '@/lib/overlayProtocol';
 import { appear, hit, cc, party, BOSS_RACE } from './testSupport';
 import { overlayWants } from '@/lib/overlayEvents';
 import type { SectionId } from '@/lib/overlaySections';
@@ -77,6 +78,23 @@ describe('useOverlayData', () => {
     it('subscribes to the current battle, overlay scope', async () => {
         await mountHook();
         expect(sessionMock.opts!.url).toMatch(/\?history=current&scope=overlay$/);
+    });
+
+    it('ticks every 250 ms, and every 100 ms only while 0.1 s is on', async () => {
+        await mountHook();
+        const spy = vi.spyOn(Date, 'now');
+        const runs = async (ms: number) => { spy.mockClear(); await tick(ms); return spy.mock.calls.length; };
+        const slow = await runs(1000);
+        const s = defaultOverlaySettings();
+        s.general.tenths = true;
+        fire(OV.settings, s);
+        await nextTick();
+        const fast = await runs(1000);
+        expect(fast / slow).toBeCloseTo(2.5, 5);
+        fire(OV.settings, defaultOverlaySettings());
+        await nextTick();
+        expect(await runs(1000)).toBe(slow);
+        spy.mockRestore();
     });
 
     it('drops the previous battle on a boundary', async () => {

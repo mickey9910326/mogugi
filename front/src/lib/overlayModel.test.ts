@@ -52,10 +52,23 @@ describe('buildDpsOverlay', () => {
 });
 
 describe('formatRemaining', () => {
+    it('tenths: one decimal below 10 s, whole seconds above', () => {
+        expect(formatRemaining(9.99, true)).toBe('9.9');
+        expect(formatRemaining(3, true)).toBe('3.0');
+        expect(formatRemaining(0.05, true)).toBe('0.0');
+        expect(formatRemaining(10.4, true)).toBe('10');
+        expect(formatRemaining(150, true)).toBe('2m');
+    });
+    it('drops the fraction, like the game: 5.9 s left reads 5', () => {
+        expect(formatRemaining(5.9)).toBe('5');
+        expect(formatRemaining(5)).toBe('5');
+        expect(formatRemaining(0.4)).toBe('0');
+        expect(formatRemaining(99.9)).toBe('99');
+        expect(formatRemaining(208)).toBe('3m');
+    });
     it('formats', () => {
-        expect(formatRemaining(4.2)).toBe('5');
         expect(formatRemaining(99)).toBe('99');
-        expect(formatRemaining(150)).toBe('3m');
+        expect(formatRemaining(150)).toBe('2m');
         expect(formatRemaining(7200)).toBe('');
     });
 });

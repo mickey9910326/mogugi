@@ -1,5 +1,5 @@
 import type { EntityActor } from '@/eventActor';
-import { activeCondition, formatRemaining } from './overlayModel';
+import { activeCondition, formatRemaining, TENTHS_BELOW_SEC } from './overlayModel';
 import { itemKey, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
@@ -29,6 +29,7 @@ export function buildCcTiles(sec: CcSection, i: {
     arcanaOf: (id: string) => number | null;
     /** A holder's 信念值, or null when unknown (only the local character's is sent). */
     gauge?: (id: string) => Gauge | null;
+    tenths?: boolean;
 }): Map<string, TileVM[]> {
     const out = new Map<string, TileVM[]>();
     for (const item of sec.items) {
@@ -65,7 +66,7 @@ export function buildCcTiles(sec: CcSection, i: {
             }
             const icon: IconRef = item.ids.length > 1 ? { kind: 'cc', id: matched } : item.icon;
             const left = cond.DisableAt === 0 || cond.DisableAt >= NO_EXPIRY_SEC ? null : cond.DisableAt - i.now;
-            const secText = left === null ? '' : formatRemaining(left);
+            const secText = left === null ? '' : formatRemaining(left, i.tenths);
             if (left === null || left > item.warnSec) {
                 tiles.push({ ...tile, icon, sec: secText, state: 'ok', hl: false, faint: true });
                 continue;
@@ -80,8 +81,14 @@ export function buildCcTiles(sec: CcSection, i: {
     return out;
 }
 
+/** Rounded up, so a cooldown never reads 0 while it is still running. */
+function cooldownText(left: number, tenths = false): string {
+    const t = Math.ceil(left * 10) / 10;
+    return tenths && t < TENTHS_BELOW_SEC ? t.toFixed(1) : String(Math.ceil(left));
+}
+
 export function buildCooldownTiles(sec: CooldownSection, rows: CooldownRowVM[], i: {
-    ownerId: string; partyIds: string[]; ownArcana: number | null;
+    ownerId: string; partyIds: string[]; ownArcana: number | null; tenths?: boolean;
 }): Map<string, TileVM[]> {
     const out = new Map<string, TileVM[]>();
     const rank = (r: CooldownRowVM): number => {
@@ -107,7 +114,7 @@ export function buildCooldownTiles(sec: CooldownSection, rows: CooldownRowVM[], 
                 icon: { kind: 'skill', id: item.skillId } as IconRef, isSelf: isSelf(r), faint: false,
             };
             if (s.remaining > 0) {
-                return { ...base, sec: String(Math.ceil(s.remaining)), state: 'cooling' as const, hl: false,
+                return { ...base, sec: cooldownText(s.remaining, i.tenths), state: 'cooling' as const, hl: false,
                     mask: s.total > 0 ? Math.min(1, s.remaining / s.total) : 0 };
             }
             return { ...base, sec: 'OK', state: 'ready' as const, hl: true, mask: 0 };

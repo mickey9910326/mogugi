@@ -16,6 +16,13 @@ const (
 
 type clockCandidate struct {
 	captureMs, startMs, sampleMs int64
+	fixedCC                      uint32 // the condition of a fixed-duration sample, else 0
+}
+
+// agrees reports whether a sample confirms this candidate. Two casts of one fixed-duration
+// condition do not: a patch that changes its duration would look like a clock jump.
+func (k clockCandidate) agrees(sampleMs int64, fixedCC uint32) bool {
+	return abs64(k.sampleMs-sampleMs) <= clockAgreeMs && (fixedCC == 0 || k.fixedCC != fixedCC)
 }
 
 // serverClock tracks the game server's clock minus the local one from the start
@@ -36,6 +43,12 @@ func abs64(v int64) int64 {
 // observe feeds one fresh-cast sample; captureMs is the packet capture time (Unix ms),
 // startMs the server cast start (MCAGT, Unix ms). Returns true when the estimate changed by > 50ms.
 func (c *serverClock) observe(captureMs, startMs int64) bool {
+	return c.observeFixed(captureMs, startMs, 0)
+}
+
+// observeFixed is observe for a cast start worked out from the known duration of
+// condition fixedCC; 0 means the packet carried the start itself.
+func (c *serverClock) observeFixed(captureMs, startMs int64, fixedCC uint32) bool {
 	sample := startMs - captureMs
 
 	kept := c.candidates[:0]
@@ -63,13 +76,22 @@ func (c *serverClock) observe(captureMs, startMs int64) bool {
 		}
 	}
 	for _, k := range c.candidates {
-		if abs64(k.sampleMs-sample) <= clockAgreeMs {
+		if k.agrees(sample, fixedCC) {
 			c.candidates = c.candidates[:0]
 			return c.set(sample)
 		}
 	}
-	c.candidates = append(c.candidates, clockCandidate{captureMs, startMs, sample})
+	c.candidates = append(c.candidates, clockCandidate{captureMs, startMs, sample, fixedCC})
 	return false
+}
+
+// observeNow feeds the server's own current time, sent on login, channel
+// change and summons. It overrides everything else at once: a new channel may run another clock.
+func (c *serverClock) observeNow(captureMs, nowMs int64) bool {
+	first := !c.calibrated
+	c.calibrated = true
+	c.candidates = c.candidates[:0]
+	return c.set(nowMs-captureMs) || first
 }
 
 // observeSong feeds a bard song's cast start. Songs are less trustworthy than
@@ -94,7 +116,7 @@ func (c *serverClock) observeSong(captureMs, startMs int64) bool {
 			return true
 		}
 	}
-	c.candidates = append(c.candidates, clockCandidate{captureMs, startMs, sample})
+	c.candidates = append(c.candidates, clockCandidate{captureMs, startMs, sample, 0})
 	return false
 }
 
@@ -121,6 +143,29 @@ func (c *serverClock) toLocalSec(serverMs int64) float64 {
 }
 
 var clockSongCCIds = map[uint32]bool{192: true, 193: true, 194: true, 680: true, 681: true}
+
+// fixedCastMs lists conditions whose every cast lasts the same time, whoever casts it
+// (measured on 2026-12 captures: 99%+ of casts, 5+ players each). Expiry minus duration
+// is the cast start, so they calibrate the clock without a timed buff or a song around.
+var fixedCastMs = map[uint32]int64{
+	234: 12_000, 239: 6_000, 321: 20_000, 323: 7_000, 360: 10_000, 465: 10_000,
+	516: 10_000, 595: 5_000, 630: 10_000, 672: 20_000, 796: 5_000, 807: 8_000,
+	838: 15_000, 887: 10_000, 897: 30_000, 947: 5_000, 1001: 5_000, 1002: 10_000,
+	1003: 5_000, 1004: 3_000, 1009: 5_000, 1079: 20_000, 1098: 30_000, 1108: 7_000,
+	1174: 10_000, 1180: 15_000, 1189: 8_000,
+	1204: 7_000, // 激流
+	1221: 5_000,
+	1224: 10_000, // 流轉
+}
+
+// fixedCastStart works out the cast start (server Unix ms) of a fixed-duration condition.
+func fixedCastStart(ccId uint32, disableAtMs int64) (startMs int64, ok bool) {
+	dur, ok := fixedCastMs[ccId]
+	if !ok || disableAtMs == 0 || disableAtMs == util.NoExpiryMs {
+		return 0, false
+	}
+	return disableAtMs - dur, true
+}
 
 // sampleFromParams extracts the cast start (Unix ms). A condition qualifies when MCAGT,
 // SDUR and SBT are all present and SBT−MCAGT == SDUR; a bard song (song is true) has no

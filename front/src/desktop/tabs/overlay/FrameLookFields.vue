@@ -94,6 +94,6 @@ function setText(e: Event) {
       >
       <span class="ovs-dim">{{ cc.dim }}%</span>
     </div>
-    <PanelBgField :model-value="look.bg" :fallback="overlaySettings.general.bg" @update:model-value="v => patch({ bg: v })" />
+    <PanelBgField padded :model-value="look.bg" :fallback="overlaySettings.general.bg" @update:model-value="v => patch({ bg: v })" />
   </template>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, onUpdated, ref } from 'vue';
 import type { Anchor } from '@/lib/overlayProtocol';
+import type { Side } from './layoutDrag';
 
 const props = defineProps<{
     id: string;
@@ -25,7 +26,8 @@ const props = defineProps<{
     back?: boolean;
 }>();
 const emit = defineEmits<{
-    down: [e: PointerEvent];
+    /** `side` is the edge whose width handle was grabbed; absent for a move. */
+    down: [e: PointerEvent, side?: Side];
     move: [e: PointerEvent];
     up: [e: PointerEvent];
     cancel: [e: PointerEvent];
@@ -50,15 +52,16 @@ onMounted(() => {
 onUpdated(measure);
 onBeforeUnmount(() => ro?.disconnect());
 
+const SIDES: Side[] = ['left', 'right'];
 const GLYPH: Record<Anchor, string> = { tl: '↖', tr: '↗', bl: '↙', br: '↘', center: '◎' };
 const NAME: Record<Anchor, string> = { tl: '左上', tr: '右上', bl: '左下', br: '右下', center: '中心' };
 
-function down(e: PointerEvent) {
+function down(e: PointerEvent, side?: Side) {
     if (!props.editing || e.button !== 0) return;
     e.preventDefault?.();
     e.stopPropagation?.();
     try { el.value?.setPointerCapture?.(e.pointerId); } catch { /* the drag still works without capture */ }
-    emit('down', e);
+    emit('down', e, side);
 }
 
 const badgePos = () => props.docked
@@ -111,6 +114,10 @@ const badgePos = () => props.docked
         v-else type="button" class="ov-badge" data-anchor-badge title="切換錨點" :style="badgePos()"
         @pointerdown.stop @click.stop="emit('anchor')"
       >{{ GLYPH[anchor] }}</button>
+      <div
+        v-for="s in SIDES" :key="s" class="ov-handle" :class="s" :data-handle="s" title="調整寬度"
+        @pointerdown="down($event, s)"
+      />
     </template>
   </div>
 </template>
