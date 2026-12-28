@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1836,6 +1837,43 @@ func TestFixedDurationConditionCalibratesClock(t *testing.T) {
 	cast(at2, at2.UnixMilli()+offset+20+7000)
 	if got := clockOffset(p); got != offset+20 {
 		t.Fatalf("offset after a renewal = %d, want %d", got, offset+20)
+	}
+}
+
+// Entering a region sets the clock, so a condition whose length depends on its caster
+// (弦音編織, 15 or 18 s) is right from its first cast.
+func TestEnterRegionReplyCalibratesClock(t *testing.T) {
+	p := &eventPublisher{entityCache: make(entityCache), lastSentAt: time.Now()}
+	cacheEntity(p, 7)
+	at := time.Unix(1792415000, 0)
+	const offset = 11722
+	enter := func(at time.Time, elems ...packet.IMessageElem) {
+		p.handlePacket(&packet.GamePacket{Op: packet.OpcodeEnterRegionReply, Id: 7, At: at, Msg: elems})
+	}
+	now := func(at time.Time, off int64) packet.IMessageElem {
+		return packet.NewMessageElemLong(rawMabiMs(at.UnixMilli() + off))
+	}
+	b := packet.NewMessageElemByte(1)
+
+	enter(at, b)
+	enter(at, b, b, b)
+	enter(at, b, b, packet.NewMessageElemLong(0))
+	enter(at, b, b, packet.NewMessageElemLong(math.MaxUint64))
+	if s := pendingShifts(p); len(s) != 0 {
+		t.Fatalf("malformed replies moved the clock: %+v", s[0])
+	}
+
+	enter(at, b, b, now(at, offset))
+	if s := pendingShifts(p); len(s) != 1 || s[0].ShiftSec != -11.722 || s[0].Gen != 1 {
+		t.Fatalf("shifts = %+v, want one of -11.722 s", s)
+	}
+	castAt := at.Add(3 * time.Minute)
+	pk := conditionUpdatePacket(7, 1161, "")
+	pk.At = castAt
+	pk.Msg[2] = packet.NewMessageElemLong(rawMabiMs(castAt.UnixMilli() + offset + 15000))
+	p.handleConditionUpdate(pk)
+	if got, want := p.clock.toLocalSec(castAt.UnixMilli()+offset+15000), float64(castAt.UnixMilli()+15000)/1000; got != want {
+		t.Fatalf("expiry = %v, want %v", got, want)
 	}
 }
 

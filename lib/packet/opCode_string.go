@@ -32,6 +32,7 @@ var OpCodeStringMap = map[uint32]string{
 	0x5BEB: "OpcodeClientOption",
 	0x6599: "OpcodeSetLocation",
 	0x659B: "OpcodeForceWalk",
+	0x659C: "OpcodeEnterRegionReply",
 	0x65AF: "OpcodeFlying",
 	0x6984: "OpcodeSkillPrepareStart",
 	0x698B: "OpcodeSkillStop",

@@ -206,6 +206,22 @@ func TestFixedCastStart(t *testing.T) {
 	}
 }
 
+func TestServerClockObserveNow(t *testing.T) {
+	var c serverClock
+	if !c.observeNow(1_000_000, 1_000_000) {
+		t.Fatal("the first sample must be reported, even at offset 0")
+	}
+	if !c.observeNow(1_060_000, 1_071_725) {
+		t.Fatal("a server with another clock must take over at once")
+	}
+	if got, ok := c.offsetMs(); !ok || got != 11_725 {
+		t.Fatalf("offset = %d, %v, want 11725", got, ok)
+	}
+	if c.observeNow(1_120_000, 1_131_730) {
+		t.Fatal("a 5 ms move is not worth reporting")
+	}
+}
+
 func TestServerClockObserveFixed(t *testing.T) {
 	type obs struct {
 		cc             uint32

@@ -85,6 +85,15 @@ func (c *serverClock) observeFixed(captureMs, startMs int64, fixedCC uint32) boo
 	return false
 }
 
+// observeNow feeds the server's own current time, sent on login, channel
+// change and summons. It overrides everything else at once: a new channel may run another clock.
+func (c *serverClock) observeNow(captureMs, nowMs int64) bool {
+	first := !c.calibrated
+	c.calibrated = true
+	c.candidates = c.candidates[:0]
+	return c.set(nowMs-captureMs) || first
+}
+
 // observeSong feeds a bard song's cast start. Songs are less trustworthy than
 // conditions with SDUR, so until calibrated two songs from different casts must
 // agree; afterwards a song is an ordinary sample.

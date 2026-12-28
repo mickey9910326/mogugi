@@ -15,6 +15,7 @@ import (
 
 	"github.com/mickey9910326/mogugi/lib/event"
 	"github.com/mickey9910326/mogugi/lib/packet"
+	"github.com/mickey9910326/mogugi/lib/util"
 	"runtime/debug"
 )
 
@@ -991,6 +992,9 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	case packet.OpcodeDungeonInfo:
 		t.handleDungeonInfo(p)
 
+	case packet.OpcodeEnterRegionReply:
+		t.handleEnterRegionReply(p)
+
 	case packet.OpcodeSetLocation:
 		t.handleSetLocation(p)
 
@@ -1767,6 +1771,32 @@ func (t *eventPublisher) observeClockLocked(at time.Time, cond *packet.EntityCha
 	if !changed {
 		return nil
 	}
+	return t.clockMovedLocked(at, old, had)
+}
+
+// handleEnterRegionReply sets the clock before any condition is cast in the new region.
+func (t *eventPublisher) handleEnterRegionReply(p *packet.GamePacket) {
+	if len(p.Msg) < 3 {
+		return
+	}
+	now, ok := p.Msg[2].Data().(uint64)
+	if !ok || now == 0 || now == math.MaxUint64 {
+		return
+	}
+	t.Lock()
+	old, had := t.clock.offsetMs()
+	var shift event.IEvent
+	if t.clock.observeNow(p.At.UnixMilli(), util.MabiTimeUnixMilli(now)) {
+		shift = t.clockMovedLocked(p.At, old, had)
+	}
+	t.Unlock()
+	if shift != nil {
+		t.publish(shift)
+	}
+}
+
+// clockMovedLocked logs a moved estimate and builds its shift event. Caller holds the lock.
+func (t *eventPublisher) clockMovedLocked(at time.Time, old int64, had bool) event.IEvent {
 	now, _ := t.clock.offsetMs()
 	t.clockGen++
 	if had {
