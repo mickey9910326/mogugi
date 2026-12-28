@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defaultGeneral, type OverlayGeneral } from '@/lib/overlaySections';
+import { DEFAULT_PAD, defaultGeneral, MAX_PAD, type OverlayGeneral } from '@/lib/overlaySections';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 import IconButton from './IconButton.vue';
 import MemberFilterSettings from './MemberFilterSettings.vue';
@@ -41,6 +41,14 @@ const resetColors = () => set(g => { const d = defaultGeneral(); g.warn = d.warn
           @input="e => set(g => { g.bg.alpha = Number(val(e)); })"
         >
         <span class="ovs-dim">{{ overlaySettings.general.bg.alpha }}%</span>
+      </div>
+      <div class="ovs-field">
+        <span class="ovs-lbl">圖示邊距</span>
+        <input
+          type="range" min="0" :max="MAX_PAD" step="1" :value="overlaySettings.general.bg.pad ?? DEFAULT_PAD" data-general-pad aria-label="圖示邊距"
+          @input="e => set(g => { g.bg.pad = Number(val(e)); })"
+        >
+        <span class="ovs-dim">{{ overlaySettings.general.bg.pad ?? DEFAULT_PAD }} px</span>
       </div>
     </div>
     <div class="ovs-box">

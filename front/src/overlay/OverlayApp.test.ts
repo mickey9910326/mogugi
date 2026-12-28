@@ -177,7 +177,10 @@ describe('OverlayApp', () => {
         fire('overlay:state', state(false));
         await nextTick();
         expect(tileKeys('ccBoss')).toEqual(['1164', '1165', '1166', '323']);
-        expect((comp('ccBoss').element as HTMLElement).style.background).toBe('rgba(14, 16, 19, 0.35)');
+        // The panel hugs the icons (HugPanel); only the text frames fill their whole width.
+        expect(comp('ccBoss').findComponent({ name: 'HugPanel' }).props()).toEqual({ bg: 'rgba(14,16,19,0.35)', pad: 3 });
+        expect((comp('ccBoss').element as HTMLElement).style.background).toBe('transparent');
+        expect((comp('dps').element as HTMLElement).style.background).toContain('rgba(14, 16, 19');
     });
 
     it('the stage carries the highlight colours', async () => {

@@ -131,6 +131,9 @@ describe('normalize', () => {
         expect(s.items.map(i => i.cooldownSec)).toEqual([2.5, 12.3]);
     });
     it('general', () => {
+        expect(normalizeGeneral({ bg: { pad: 8 } }).bg.pad).toBe(8);
+        expect(normalizeGeneral({ bg: { pad: 99 } }).bg.pad).toBe(20);
+        expect(normalizeGeneral({ bg: { pad: 'x' } }).bg).not.toHaveProperty('pad');
         expect(normalizeGeneral({ warn: 'red', ok: '#ABCDEF', bg: { alpha: 5 } })).toEqual({
             bg: { color: '#0e1013', alpha: 5 }, warn: '#e8a33d', gone: '#e5534b', ok: '#abcdef' });
     });

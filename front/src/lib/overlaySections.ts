@@ -4,7 +4,10 @@ export const ICON_SIZE_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 28, m: 
 export const TEXT_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 10, m: 12, l: 14, xl: 17 };
 export const DPS_FONT_PX: Record<'s' | 'm' | 'l' | 'xl', number> = { s: 12, m: 14, l: 17, xl: 20 };
 
-export interface PanelBg { color: string; alpha: number }
+/** `pad`: px the background reaches past the icons; absent follows the general one, then DEFAULT_PAD. */
+export interface PanelBg { color: string; alpha: number; pad?: number }
+export const DEFAULT_PAD = 3;
+export const MAX_PAD = 20;
 export interface OverlayGeneral { bg: PanelBg; warn: string; gone: string; ok: string }
 
 export type CcSectionId = 'ccBoss' | 'ccSelf' | 'ccParty' | 'burst' | 'misc';
@@ -168,7 +171,10 @@ const size = (v: unknown, fb: SizeChoice): SizeChoice =>
 function bg(v: unknown, fb: PanelBg | null): PanelBg | null {
     if (typeof v !== 'object' || v === null) return fb;
     const r = rec(v);
-    return { color: color(r.color, DEFAULT_PANEL), alpha: int(r.alpha, 35, 0, 100) };
+    return {
+        color: color(r.color, DEFAULT_PANEL), alpha: int(r.alpha, 35, 0, 100),
+        ...(typeof r.pad === 'number' ? { pad: int(r.pad, DEFAULT_PAD, 0, MAX_PAD) } : {}),
+    };
 }
 
 /** Free text for a title or frame name: control characters dropped, at most TITLE_MAX characters. */

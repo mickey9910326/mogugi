@@ -39,6 +39,8 @@ describe('GeneralSettings', () => {
         await w.get('[data-general-bg]').setValue('#445566');
         await w.get('[data-general-alpha]').setValue('60');
         expect(settings.value.general.bg).toEqual({ color: '#445566', alpha: 60 });
+        await w.get('[data-general-pad]').setValue('7');
+        expect(settings.value.general.bg.pad).toBe(7);
         await w.get('[data-reset-colors]').trigger('click');
         expect(settings.value.general).toMatchObject({ warn: '#e8a33d', gone: '#e5534b', ok: '#5cc26a', bg: { color: '#445566', alpha: 60 } });
         await w.get('[data-reset-bg]').trigger('click');
