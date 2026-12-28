@@ -35,6 +35,13 @@ export async function openSqliteDb(url: string): Promise<void> {
     db = handle;
 }
 
+/** Drops the database and its wasm instance: wasm memory never shrinks, it can only be collected. */
+export function closeSqliteDb(): void {
+    db?.close();
+    db = null;
+    sqlite3Promise = null;
+}
+
 export function query<T = any>(sql: string, params: any[] = []): T[] {
     if (!db) throw new Error('sqliteDb: not open');
     const rows: T[] = [];

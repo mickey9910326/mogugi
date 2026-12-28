@@ -127,7 +127,8 @@ type eventPublisher struct {
 	liveZoneEvt   atomic.Pointer[event.EventZone] // latest live-capture zone, restored on return to live
 
 	// hist is the bounded event history of the current source (guarded by the mutex).
-	hist eventHistory
+	hist        eventHistory
+	histPacking bool // a goroutine is compressing finished segments
 	// inWhitelistRun is true while inside a whitelisted dungeon run.
 	inWhitelistRun atomic.Bool
 
@@ -220,22 +221,23 @@ func (t *eventPublisher) reseedOverlays() {
 // `at` (0 makes any phantom cast long ready, so the cooldown rows drop it; a
 // truncated full history uses its oldest kept start to keep timelines bounded).
 func dedupeSnapshotConditions(ents []event.IEvent, chunks [][]event.IEvent, at int64) []event.IEvent {
-	type key struct {
-		id string
-		cc uint32
-	}
-	seen := make(map[key]bool)
+	seen := make(map[condKey]bool)
 	for _, c := range chunks {
 		for _, e := range c {
-			if ce, ok := e.(*event.EventCharacterConditionEnable); ok {
-				seen[key{ce.Id, ce.CCId}] = true
+			switch ce := e.(type) {
+			case *event.EventCharacterConditionEnable:
+				seen[condKey{ce.Id, ce.CCId}] = true
+			case *packedChunk:
+				for _, k := range ce.enables {
+					seen[k] = true
+				}
 			}
 		}
 	}
 	out := ents[:0]
 	for _, e := range ents {
 		if ce, ok := e.(*event.EventCharacterConditionEnable); ok {
-			if seen[key{ce.Id, ce.CCId}] {
+			if seen[condKey{ce.Id, ce.CCId}] {
 				continue
 			}
 			ce.At = at
@@ -611,6 +613,18 @@ func (t *eventPublisher) clientsBacklogged() bool {
 	return backlogged
 }
 
+// clientsQueued reports whether any live client has n or more unread batches.
+func (t *eventPublisher) clientsQueued(n int) bool {
+	t.Lock()
+	defer t.Unlock()
+	for _, c := range t.clientMap {
+		if c.ctx.Err() == nil && !c.skipReadOnly && len(c.ch) >= n {
+			return true
+		}
+	}
+	return false
+}
+
 // dropBacklogged force-closes clients that are still half full, like
 // flushNow does for a full queue.
 func (t *eventPublisher) dropBacklogged() {
@@ -679,6 +693,7 @@ func (t *eventPublisher) flushNow() {
 	t.pendingEvents = make([]event.IEvent, 0, _maxPendingEvents)
 	t.lastSentAt = time.Now()
 	boundaries, evictedBefore := t.hist.append(batch)
+	t.packHistoryLocked()
 	out := batch
 	if len(boundaries) > 0 || evictedBefore > 0 {
 		// System events go to clients only; they never enter history.
@@ -735,6 +750,7 @@ func (t *eventPublisher) markBattleBoundary(at int64, pinned bool) {
 	t.flushNow()
 	t.Lock()
 	t.hist.startSegment(at, pinned)
+	t.packHistoryLocked()
 	t.pruneStrayLocked()
 	present := t.presentIdsLocked()
 	t.Unlock()

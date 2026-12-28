@@ -13,8 +13,8 @@ installNativeMenuGuard();
 // The store reads the settings (boss races) when first imported; the main window owns writing them.
 void (async () => {
     await hydrateSettings({ readOnly: true });
-    const { loadNameMaps } = await import('@/lib/gameData');
-    void loadNameMaps();
+    const { loadOverlayNames } = await import('@/lib/gameData');
+    void loadOverlayNames();
     const { default: OverlayApp } = await import('./OverlayApp.vue');
     createApp(OverlayApp).mount('#app');
 })();

@@ -151,7 +151,7 @@ describe('SettingsTab memory limit', () => {
     it('shows the label, unit, bounds and hint', async () => {
         await mountTab();
         const t = q('[data-memory]').textContent!;
-        expect(t).toContain('戰鬥資料記憶體上限');
+        expect(t).toContain('保留的戰鬥資料量');
         expect(t).toContain('MB');
         expect(t).toContain('白名單副本另有紀錄可查');
         expect(memInput().value).toBe('150');
@@ -162,7 +162,7 @@ describe('SettingsTab memory limit', () => {
         await setMem('300');
         saveBtn().click(); await flushPromises();
         expect(putConfig.mock.calls[0][0]).toMatchObject({ memoryLimitMB: 300 });
-        expect(q('[data-saved]').textContent).not.toContain('記憶體');
+        expect(q('[data-saved]').textContent).not.toContain('戰鬥資料');
     });
     it('out-of-range value shows an error and disables save', async () => {
         await mountTab();

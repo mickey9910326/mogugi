@@ -11,7 +11,7 @@ import code from '@/vendor/gear/fixture/code.txt?raw';
 import fixtureTables from '@/vendor/gear/fixture/tables.json?raw';
 import expected from '@/vendor/gear/fixture/expected.json?raw';
 
-vi.mock('@/lib/sqliteDb', () => ({ openSqliteDb: vi.fn(async () => {}), query: vi.fn() }));
+vi.mock('@/lib/sqliteDb', () => ({ openSqliteDb: vi.fn(async () => {}), closeSqliteDb: vi.fn(), query: vi.fn() }));
 
 async function inflateToText(base64url: string): Promise<string> {
     const bin = atob(base64url.replace(/-/g, '+').replace(/_/g, '/'));

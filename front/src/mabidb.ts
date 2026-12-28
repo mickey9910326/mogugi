@@ -1,4 +1,4 @@
-import { openSqliteDb, query } from '@/lib/sqliteDb';
+import { closeSqliteDb, openSqliteDb, query } from '@/lib/sqliteDb';
 
 export type ListKey = 'RaceList' | 'SkillList' | 'CharCondList' | 'ItemList' | 'OptionSetList';
 
@@ -47,17 +47,34 @@ const TABLE_BY_KEY: Record<ListKey, string> = {
     OptionSetList: 'optionset', // enchants: ENPFIX/ENSFIX ids -> names
 };
 
+// An open database costs a window about 35 MB and is rarely queried after the name maps are read.
+export const DB_IDLE_MS = 10_000;
+
 let opened = false;
 let opening: Promise<void> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+// Callers query in the microtask after tryOpen, so the timer can never close under them.
+function closeWhenIdle(): void {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+        opened = false;
+        closeSqliteDb();
+    }, DB_IDLE_MS);
+}
 
 export class MabiDB {
     public constructor(private region: string, private _lang: string) {}
 
     public async tryOpen(): Promise<void> {
-        if (opened) return;
+        if (opened) {
+            closeWhenIdle();
+            return;
+        }
         if (!opening) {
             opening = openSqliteDb(`db/mabi_${this.region}.sqlite`).then(() => {
                 opened = true;
+                closeWhenIdle();
             }).finally(() => {
                 opening = null;
             });

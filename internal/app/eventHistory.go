@@ -29,6 +29,12 @@ type histSegment struct {
 	cost         int64
 	events       [][]event.IEvent
 	n            int
+
+	// packed replaces events once a finished segment is compressed.
+	seq       uint64
+	packed    []*packedChunk
+	noPack    bool         // compressing failed; keep the events
+	lastOwner event.IEvent // last owner change, kept readable
 }
 
 // eventHistory keeps the current source's events in battle segments so the
@@ -42,6 +48,7 @@ type eventHistory struct {
 	// lostOwner is the last owner change evicted with an old segment; replays
 	// lead with it so older fights keep the character that played them.
 	lostOwner event.IEvent
+	nextSeq   uint64
 }
 
 // historyKeeps reports whether an event belongs in the history. System events
@@ -75,7 +82,7 @@ func (h *eventHistory) startSegment(at int64, pinned bool) {
 		h.segs[n-1].pinned = pinned
 		return
 	}
-	h.segs = append(h.segs, histSegment{start: at, pinned: pinned})
+	h.addSegment(histSegment{start: at, pinned: pinned})
 }
 
 // append stores the batch, returns the starts of gap-opened segments and, if
@@ -86,7 +93,7 @@ func (h *eventHistory) append(batch []event.IEvent) (boundaries []int64, evicted
 			continue
 		}
 		if len(h.segs) == 0 {
-			h.segs = append(h.segs, histSegment{start: atOf(e)})
+			h.addSegment(histSegment{start: atOf(e)})
 		}
 		isDmg := e.GetEventId() == event.EventIdDamage
 		var at int64
@@ -94,13 +101,16 @@ func (h *eventHistory) append(batch []event.IEvent) (boundaries []int64, evicted
 			at = atOf(e)
 			cur := &h.segs[len(h.segs)-1]
 			if !cur.pinned && cur.lastDamageAt != 0 && at-cur.lastDamageAt > historyGapSeconds {
-				h.segs = append(h.segs, histSegment{start: at})
+				h.addSegment(histSegment{start: at})
 				boundaries = append(boundaries, at)
 			}
 		}
 		cur := &h.segs[len(h.segs)-1]
 		if isDmg {
 			cur.lastDamageAt = at
+		}
+		if e.GetEventId() == event.EventIdOwnerCharacter {
+			cur.lastOwner = e
 		}
 		if k := len(cur.events); k == 0 || len(cur.events[k-1]) >= historyChunkEvents {
 			cur.events = append(cur.events, nil)
@@ -114,12 +124,8 @@ func (h *eventHistory) append(batch []event.IEvent) (boundaries []int64, evicted
 	}
 	for h.budget > 0 && h.total > h.budget && len(h.segs) > 1 {
 		old := &h.segs[0]
-		for _, c := range old.events {
-			for _, e := range c {
-				if e.GetEventId() == event.EventIdOwnerCharacter {
-					h.lostOwner = e
-				}
-			}
+		if old.lastOwner != nil {
+			h.lostOwner = old.lastOwner
 		}
 		h.total -= old.cost
 		h.segs[0] = histSegment{}
@@ -130,16 +136,52 @@ func (h *eventHistory) append(batch []event.IEvent) (boundaries []int64, evicted
 	return boundaries, evictedBefore
 }
 
-func (h *eventHistory) reset() { *h = eventHistory{budget: h.budget} }
+func (h *eventHistory) addSegment(s histSegment) {
+	h.nextSeq++
+	s.seq = h.nextSeq
+	h.segs = append(h.segs, s)
+}
+
+// unpacked returns the oldest finished segment still worth compressing.
+func (h *eventHistory) unpacked() (seq uint64, chunks [][]event.IEvent, ok bool) {
+	for i := 0; i < len(h.segs)-1; i++ {
+		if s := &h.segs[i]; s.packed == nil && !s.noPack && s.n >= packMinEvents {
+			return s.seq, s.events, true
+		}
+	}
+	return 0, nil, false
+}
+
+// setPacked swaps a segment's events for their compressed chunks; nil marks
+// it as not compressible. A segment that is gone is ignored.
+func (h *eventHistory) setPacked(seq uint64, packed []*packedChunk) {
+	for i := range h.segs {
+		if s := &h.segs[i]; s.seq == seq {
+			if packed == nil {
+				s.noPack = true
+			} else {
+				s.packed, s.events = packed, nil
+			}
+			return
+		}
+	}
+}
+
+// reset keeps nextSeq, so a segment being compressed is never mistaken for a new one.
+func (h *eventHistory) reset() { *h = eventHistory{budget: h.budget, nextSeq: h.nextSeq} }
 
 // chunks returns a shallow copy, led by the last evicted owner change if
-// any; the events inside are read-only.
+// any; the events inside are read-only. A compressed chunk is a batch of its
+// own holding one packedChunk.
 func (h *eventHistory) chunks() [][]event.IEvent {
 	var out [][]event.IEvent
 	if h.lostOwner != nil {
 		out = append(out, []event.IEvent{h.lostOwner})
 	}
 	for i := range h.segs {
+		for _, pc := range h.segs[i].packed {
+			out = append(out, []event.IEvent{pc})
+		}
 		out = append(out, h.segs[i].events...)
 	}
 	return out
