@@ -191,3 +191,56 @@ func TestServerClockSongAfterCalibrationFollows(t *testing.T) {
 		t.Fatalf("stale song moved offset to %d", got)
 	}
 }
+
+func TestFixedCastStart(t *testing.T) {
+	if got, ok := fixedCastStart(1204, 1792415007000); !ok || got != 1792415000000 {
+		t.Fatalf("激流: got %d ok=%v", got, ok)
+	}
+	if _, ok := fixedCastStart(999999, 1792415007000); ok {
+		t.Error("unlisted condition accepted")
+	}
+	for _, v := range []int64{0, util.NoExpiryMs} {
+		if _, ok := fixedCastStart(1204, v); ok {
+			t.Errorf("expiry %d accepted", v)
+		}
+	}
+}
+
+func TestServerClockObserveFixed(t *testing.T) {
+	type obs struct {
+		cc             uint32
+		capture, start int64
+	}
+	steps := []struct {
+		name string
+		obs  []obs
+		want int64
+	}{
+		{"first cast calibrates", []obs{{1204, 1000, -3000}}, -4000},
+		{"small drift follows", []obs{{1204, 1000, -3000}, {1204, 61000, 57020}}, -3980},
+		{"two conditions confirm a jump", []obs{{1204, 1000, 1000}, {1224, 60000, 62000}, {1204, 65000, 67010}}, 2010},
+		// A game patch can change one duration; that condition alone must not move the clock.
+		{"one condition alone never confirms a jump", []obs{{1224, 1000, 1000}, {1204, 60000, 62000}, {1204, 65000, 67000}, {1204, 70000, 72000}}, 0},
+	}
+	for _, s := range steps {
+		t.Run(s.name, func(t *testing.T) {
+			var c serverClock
+			for _, o := range s.obs {
+				c.observeFixed(o.capture, o.start, o.cc)
+			}
+			if got, ok := c.offsetMs(); !ok || got != s.want {
+				t.Fatalf("offset = %d ok=%v, want %d", got, ok, s.want)
+			}
+		})
+	}
+}
+
+func TestServerClockFixedAndTimedConfirmEachOther(t *testing.T) {
+	var c serverClock
+	c.observe(1000, 1000)
+	c.observeFixed(60000, 62000, 1204)
+	c.observe(65000, 67000)
+	if got, _ := c.offsetMs(); got != 2000 {
+		t.Fatalf("offset = %d, want 2000", got)
+	}
+}

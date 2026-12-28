@@ -1748,17 +1748,21 @@ func (t *eventPublisher) handleEffectDelayed(p *packet.GamePacket) {
 // observeClockLocked feeds a condition's cast start into the server clock
 // estimate and logs when it moves. Caller holds the lock; the returned shift
 // event (nil when the estimate did not move) is for the caller to publish after unlocking.
-func (t *eventPublisher) observeClockLocked(at time.Time, ccId uint32, params map[string]string) event.IEvent {
-	start, song, ok := sampleFromParams(ccId, params)
+func (t *eventPublisher) observeClockLocked(at time.Time, cond *packet.EntityCharacterCondition) event.IEvent {
+	start, song, ok := sampleFromParams(cond.CCId, cond.Params)
+	var fixedCC uint32
 	if !ok {
-		return nil
+		if start, ok = fixedCastStart(cond.CCId, cond.DisableAtMs); !ok {
+			return nil
+		}
+		fixedCC = cond.CCId
 	}
 	old, had := t.clock.offsetMs()
 	var changed bool
 	if song {
 		changed = t.clock.observeSong(at.UnixMilli(), start)
 	} else {
-		changed = t.clock.observe(at.UnixMilli(), start)
+		changed = t.clock.observeFixed(at.UnixMilli(), start, fixedCC)
 	}
 	if !changed {
 		return nil
@@ -1787,11 +1791,12 @@ func (t *eventPublisher) handleConditionUpdate(p *packet.GamePacket) {
 
 	t.Lock()
 	// Only a fresh cast gives a usable sample; updates of an active buff keep
-	// its original MCAGT and would read as a stale clock.
+	// its original start (MCAGT, or the expiry) and would read as a stale clock.
 	fresh := false
 	if e := t.entityCache[cond.Id]; e != nil && cond.IsEnable {
 		prev := e.characterConditionMap[cond.CCId]
-		fresh = prev == nil || prev.Params["MCAGT"] != cond.Params["MCAGT"]
+		fresh = prev == nil || prev.Params["MCAGT"] != cond.Params["MCAGT"] ||
+			(cond.Params["MCAGT"] == "" && cond.DisableAtMs-prev.DisableAtMs >= clockSameCastMs)
 	}
 	t.entityCache.addCondition(cond)
 	var disableAt float64
@@ -1799,7 +1804,7 @@ func (t *eventPublisher) handleConditionUpdate(p *packet.GamePacket) {
 	var clockGen int
 	if cond.IsEnable {
 		if fresh {
-			shift = t.observeClockLocked(p.At, cond.CCId, cond.Params)
+			shift = t.observeClockLocked(p.At, &cond.EntityCharacterCondition)
 		}
 		disableAt = t.clock.toLocalSec(cond.DisableAtMs)
 		clockGen = t.clockGen

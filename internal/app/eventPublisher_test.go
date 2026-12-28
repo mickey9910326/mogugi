@@ -1807,6 +1807,38 @@ func TestConditionRecastIsObserved(t *testing.T) {
 	}
 }
 
+// A lone archer sees no timed buff or song; 激流 itself (always 7 s) must set the clock.
+func TestFixedDurationConditionCalibratesClock(t *testing.T) {
+	p := &eventPublisher{entityCache: make(entityCache), lastSentAt: time.Now()}
+	cacheEntity(p, 7)
+	at := time.Unix(1792415000, 250_000_000)
+	const offset = -4000
+	cast := func(at time.Time, expiryMs int64) {
+		pk := conditionUpdatePacket(7, 1204, "")
+		pk.At = at
+		pk.Msg[2] = packet.NewMessageElemLong(rawMabiMs(expiryMs))
+		p.handleConditionUpdate(pk)
+	}
+	expiry := at.UnixMilli() + offset + 7000
+	cast(at, expiry)
+	if got, want := publishedDisableAt(t, p, 0), float64(at.UnixMilli()+7000)/1000; got != want {
+		t.Fatalf("DisableAt = %v, want %v", got, want)
+	}
+
+	// A re-send of the running buff keeps its expiry and is no sample.
+	cast(at.Add(400*time.Millisecond), expiry)
+	if got := clockOffset(p); got != offset {
+		t.Fatalf("offset after a re-send = %d, want %d", got, offset)
+	}
+
+	// A new stack renews the expiry and is a cast again.
+	at2 := at.Add(3 * time.Second)
+	cast(at2, at2.UnixMilli()+offset+20+7000)
+	if got := clockOffset(p); got != offset+20 {
+		t.Fatalf("offset after a renewal = %d, want %d", got, offset+20)
+	}
+}
+
 func TestEntityAppearConditionsDoNotCalibrateClock(t *testing.T) {
 	p := newEventPublisherForTest(t)
 	at := time.Unix(1792415000, 0)
