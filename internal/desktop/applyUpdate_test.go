@@ -54,8 +54,8 @@ func newSwapFixture(t *testing.T, withApp bool) swapFixture {
 	writeFile(t, filepath.Join(f.gd, "icons.sqlite"), "old icons")
 	writeFile(t, filepath.Join(f.gd, "manifest.json"), `{"schema":1,"source":"tw-v172","buildVersion":8,"files":[]}`)
 	writeFile(t, filepath.Join(f.staging, "icons.sqlite"), "new icons")
-	icons := update.File{Name: "icons.sqlite", URL: "https://cdn.elden-mogu.com/x/icons.sqlite", Size: 9, SHA256: sum([]byte("new icons"))}
-	db := update.File{Name: "mabi_tw.sqlite", URL: "https://cdn.elden-mogu.com/x/mabi_tw.sqlite", Size: 2, SHA256: sum([]byte("db"))}
+	icons := update.File{Name: "icons.sqlite", URL: "https://cdn.moguforge.com/x/icons.sqlite", Size: 9, SHA256: sum([]byte("new icons"))}
+	db := update.File{Name: "mabi_tw.sqlite", URL: "https://cdn.moguforge.com/x/mabi_tw.sqlite", Size: 2, SHA256: sum([]byte("db"))}
 	rel := &update.DataRelease{Source: "tw-v173", BuildVersion: 9, Files: []update.File{db, icons}}
 	f.plan = update.Plan{Data: []update.File{icons}, DataSource: rel.Source, DataRelease: rel}
 	if withApp {

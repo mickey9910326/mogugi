@@ -65,7 +65,7 @@ MOGUGI 的 release note 是寫給**一般玩家**看的，不是給開發者。�
 
 ## 自動更新
 
-程式啟動後會讀 `cdn.moguforge.com/mogugi/update.json`，有新版就提示玩家更新（v0.8.0 以前的版本讀舊網域 `cdn.elden-mogu.com` 的同一個檔案，也只接受舊網域的下載連結，所以檔案連結維持舊網域）。這個檔案由本機簽章、CI 驗證後才上線。
+程式啟動後會讀 `cdn.moguforge.com/mogugi/update.json`，有新版就提示玩家更新（v0.8.0 以前的版本不接受現在的下載網域，要手動下載 zip 更新一次）。這個檔案由本機簽章、CI 驗證後才上線。
 
 **release note 檔**
 - `release.ps1` 需要一份 note 檔，預設是 `dist/notes-<version>.md`，也可用 `-Notes <路徑>` 指定。內容就是發布用的 release note（格式見上），同一份會顯示在玩家的更新提示裡。

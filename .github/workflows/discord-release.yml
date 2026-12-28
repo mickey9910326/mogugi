@@ -28,9 +28,6 @@ env:
   R2_BUCKET: elden-mogu-public
   R2_PREFIX: mogugi
   DL_BASE: https://cdn.moguforge.com
-  # The same bucket. Versions up to v0.8.0 read update.json and download here,
-  # for good, so the file links inside update.json also stay on this host.
-  OLD_DL_BASE: https://cdn.elden-mogu.com
 
 jobs:
   announce:
@@ -235,7 +232,7 @@ jobs:
           (github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false) }}
     env:
       R2_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      JSON_URL: https://cdn.elden-mogu.com/mogugi/releases.json
+      JSON_URL: https://cdn.moguforge.com/mogugi/releases.json
     steps:
       - uses: actions/checkout@v7
         with:
@@ -245,7 +242,7 @@ jobs:
         with:
           node-version: 24
 
-      - name: Publish releases.json, purge its URL, verify
+      - name: Publish releases.json, verify
         if: ${{ env.R2_KEY_ID != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -254,16 +251,13 @@ jobs:
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          CF_ZONE_ID: ${{ vars.CF_ZONE_ID }}
-          CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
         run: |
           set -euo pipefail
           script=.github/scripts/releases-json.mjs
           gh api --paginate "repos/${{ github.repository }}/releases" --jq '.[]' | jq -s . > gh.json
           aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket "$R2_BUCKET" \
             --prefix "$R2_PREFIX/" --query 'Contents[].Key' --output text | tr '\t' '\n' > keys.txt
-          # The 魔古工坊 page drops download links that are not on the old host.
-          DL_BASE="$OLD_DL_BASE" node "$script" gh.json keys.txt > releases.json
+          node "$script" gh.json keys.txt > releases.json
           want=$(node "$script" --latest-gh gh.json)
           echo "newest published release: $want"
 
@@ -272,23 +266,17 @@ jobs:
               --key "$R2_PREFIX/releases.json" --body releases.json \
               --content-type 'application/json; charset=utf-8' \
               --cache-control 'public, max-age=300' >/dev/null || return 1
-            # Purge exactly the one URL the page reads; never the whole zone.
-            curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
-              -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
-              --data "{\"files\":[\"$JSON_URL\"]}" > purge.json || return 1
-            [ "$(jq -r .success purge.json)" = "true" ] || { cat purge.json; return 1; }
-            for url in "$JSON_URL" "$DL_BASE/$R2_PREFIX/releases.json"; do
-              # Fetch as the site does: with its Origin. If the CDN caches this
-              # copy, a reply without the CORS header would break the page.
-              curl -fsS -D headers.txt -H 'Cache-Control: no-cache' \
-                -H 'Origin: https://mabinogi.moguforge.com' "$url" -o live.json || return 1
-              grep -qi '^access-control-allow-origin:' headers.txt || { echo "no CORS header"; return 1; }
-              got=$(node "$script" --latest live.json)
-              echo "$url newest: $got"
-              [ "$got" = "$want" ] || return 1
-              # An edit keeps the same tag, so also require this run's copy.
-              [ "$(jq -r .generatedAt live.json)" = "$(jq -r .generatedAt releases.json)" ] || return 1
-            done
+            # The CDN does not cache JSON, so there is nothing to purge.
+            # Fetch as the site does: with its Origin. If the CDN caches this
+            # copy, a reply without the CORS header would break the page.
+            curl -fsS -D headers.txt -H 'Cache-Control: no-cache' \
+              -H 'Origin: https://mabinogi.moguforge.com' "$JSON_URL" -o live.json || return 1
+            grep -qi '^access-control-allow-origin:' headers.txt || { echo "no CORS header"; return 1; }
+            got=$(node "$script" --latest live.json)
+            echo "live releases.json newest: $got"
+            [ "$got" = "$want" ] || return 1
+            # An edit keeps the same tag, so also require this run's copy.
+            [ "$(jq -r .generatedAt live.json)" = "$(jq -r .generatedAt releases.json)" ] || return 1
           }
 
           for i in 1 2 3; do
@@ -328,7 +316,7 @@ jobs:
            startsWith(github.event.release.tag_name, 'v')) }}
     env:
       R2_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      FEED_URL: https://cdn.elden-mogu.com/mogugi/update.json
+      FEED_URL: https://cdn.moguforge.com/mogugi/update.json
     steps:
       - uses: actions/checkout@v7
         if: ${{ env.R2_KEY_ID != '' }}
@@ -391,8 +379,6 @@ jobs:
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          CF_ZONE_ID: ${{ vars.CF_ZONE_ID }}
-          CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
         run: |
           set -euo pipefail
           put() {
@@ -430,13 +416,12 @@ jobs:
             fi
           done < uploads.tsv
 
-          # Every file must be served with the bytes we hold, on the host that
-          # update.json links to.
+          # Every file must be served by the CDN with the bytes we hold.
           while IFS=$'\t' read -r file key; do
             [ -n "$key" ] || continue
             ok=0
             for i in 1 2 3; do
-              got=$(curl -fsS "$OLD_DL_BASE/$key" | sha256sum | cut -d' ' -f1) || got=
+              got=$(curl -fsS "$DL_BASE/$key" | sha256sum | cut -d' ' -f1) || got=
               if [ "$got" = "$(sha256sum "$file" | cut -d' ' -f1)" ]; then ok=1; break; fi
               sleep 5
             done
@@ -444,25 +429,19 @@ jobs:
             echo "verified $key"
           done < uploads.tsv
 
-          # Only now does the feed change: put, purge exactly its URL, read back.
+          # Only now does the feed change: put, read back.
+          # The CDN does not cache JSON, so there is nothing to purge.
           put "$R2_PREFIX/update.json" update.json 'application/json; charset=utf-8' 'public, max-age=300'
           echo "feed_put=true" >> "$GITHUB_OUTPUT"
-          curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
-            -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
-            --data "{\"files\":[\"$FEED_URL\"]}" > purge.json
-          [ "$(jq -r .success purge.json)" = "true" ] || { cat purge.json; exit 1; }
-          # v0.8.1 and later read the feed on the new host.
-          for url in "$FEED_URL" "$DL_BASE/$R2_PREFIX/update.json"; do
-            ok=0
-            for i in 1 2 3; do
-              if curl -fsS -H 'Cache-Control: no-cache' "$url" -o live-after.json \
-                  && cmp -s live-after.json update.json; then
-                ok=1; echo "published $url"; break
-              fi
-              sleep 10
-            done
-            [ "$ok" = 1 ] || { echo "::error::$url does not match this release's feed"; exit 1; }
+          for i in 1 2 3; do
+            if curl -fsS -H 'Cache-Control: no-cache' "$FEED_URL" -o live-after.json \
+                && cmp -s live-after.json update.json; then
+              echo "update.json published"; exit 0
+            fi
+            sleep 10
           done
+          echo "::error::live update.json does not match this release's feed"
+          exit 1
 
       - name: Alert the ops channel
         if: ${{ failure() }}
@@ -474,7 +453,7 @@ jobs:
         run: |
           [ -n "$ALERT_KEY" ] || { echo "MOGUGI_ALERT_KEY not set; skipping alert"; exit 0; }
           if [ "$FEED_PUT" = true ]; then
-            msg="update.json 已寫入，但清除快取或讀回確認失敗，玩家可能暫時看不到新版。版本："
+            msg="update.json 已寫入，但讀回確認失敗，玩家可能暫時看不到新版。版本："
           else
             msg="自動更新的 update.json 沒有更新，玩家仍看到舊版。版本："
           fi

@@ -17,12 +17,11 @@ import (
 
 const (
 	feedMaxBytes = 64 << 10
-	// Feeds are built with this host: versions up to v0.8.0 allow no other.
-	defaultHost = "cdn.elden-mogu.com"
+	defaultHost  = "cdn.moguforge.com"
 )
 
-// DefaultHosts are the hosts files may come from; both serve the same bucket.
-var DefaultHosts = []string{"cdn.moguforge.com", defaultHost}
+// DefaultHosts are the hosts files may come from.
+var DefaultHosts = []string{defaultHost}
 
 // File is one downloadable file; URL is empty in a local manifest.
 type File struct {

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,8 +81,13 @@ func keygen() error {
 	return nil
 }
 
+// liveHosts also accepts the live v0.8.2 feed, which links to the old host.
+// Drop it once a later release has replaced that feed.
+var liveHosts = append(slices.Clone(update.DefaultHosts), "cdn.elden-mogu.com")
+
 // loadFeed reads a signed feed from a file or an http(s) URL and verifies it.
-func loadFeed(src string) (update.Feed, error) {
+// A nil hosts means update.DefaultHosts.
+func loadFeed(src string, hosts []string) (update.Feed, error) {
 	var raw []byte
 	var err error
 	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
@@ -101,7 +107,7 @@ func loadFeed(src string) (update.Feed, error) {
 	if err != nil {
 		return update.Feed{}, err
 	}
-	f, _, err := update.ParseSigned(raw, pubKey(), nil)
+	f, _, err := update.ParseSigned(raw, pubKey(), hosts)
 	return f, err
 }
 
@@ -154,12 +160,12 @@ func verify(args []string) error {
 	if *feedPath == "" || *dir == "" {
 		return errors.New("--feed and --files are required")
 	}
-	f, err := loadFeed(*feedPath)
+	f, err := loadFeed(*feedPath, nil)
 	if err != nil {
 		return err
 	}
 	if *live != "" {
-		l, err := loadFeed(*live)
+		l, err := loadFeed(*live, liveHosts)
 		if err != nil {
 			return fmt.Errorf("live: %w", err)
 		}

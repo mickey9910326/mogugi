@@ -14,15 +14,15 @@ import (
 const goodSHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func goodFeed() Feed {
-	u := "https://cdn.elden-mogu.com/mogugi/v0.7.0/mogugi_0.7.0.exe"
+	u := "https://cdn.moguforge.com/mogugi/v0.7.0/mogugi_0.7.0.exe"
 	return Feed{
 		Schema: 1,
 		App: &AppRelease{Version: "0.7.0", Files: []File{
 			{Name: "mogugi_0.7.0.exe", URL: u, Size: 10, SHA256: goodSHA},
 		}},
 		Data: &DataRelease{Source: "tw-v173", BuildVersion: 9, Files: []File{
-			{Name: "mabi_tw.sqlite", URL: "https://cdn.elden-mogu.com/mogugi-data/0123456789abcdef/mabi_tw.sqlite", Size: 5, SHA256: goodSHA},
-			{Name: "icons.sqlite", URL: "https://cdn.elden-mogu.com/mogugi-data/0123456789abcdef/icons.sqlite", Size: 5, SHA256: strings.Repeat("b", 64)},
+			{Name: "mabi_tw.sqlite", URL: "https://cdn.moguforge.com/mogugi-data/0123456789abcdef/mabi_tw.sqlite", Size: 5, SHA256: goodSHA},
+			{Name: "icons.sqlite", URL: "https://cdn.moguforge.com/mogugi-data/0123456789abcdef/icons.sqlite", Size: 5, SHA256: strings.Repeat("b", 64)},
 		}},
 	}
 }
@@ -85,7 +85,7 @@ func TestParseSignedRejectsBadSig(t *testing.T) {
 func TestValidateRejectsForeignHostAndPaths(t *testing.T) {
 	cases := map[string]func(f *Feed){
 		"foreign host": func(f *Feed) { f.App.Files[0].URL = "https://evil.example/mogugi_0.7.0.exe" },
-		"http scheme":  func(f *Feed) { f.App.Files[0].URL = "http://cdn.elden-mogu.com/x.exe" },
+		"http scheme":  func(f *Feed) { f.App.Files[0].URL = "http://cdn.moguforge.com/x.exe" },
 		"dotdot name":  func(f *Feed) { f.App.Files[0].Name = "../x.exe" },
 		"slash name":   func(f *Feed) { f.App.Files[0].Name = "a/b" },
 		"backslash":    func(f *Feed) { f.Data.Files[0].Name = `a\b` },
@@ -111,17 +111,12 @@ func TestValidateRejectsForeignHostAndPaths(t *testing.T) {
 	if err := goodFeed().Validate(); err != nil {
 		t.Fatalf("good feed rejected: %v", err)
 	}
-	f := goodFeed()
-	f.App.Files[0].URL = "https://cdn.moguforge.com/mogugi/v0.7.0/mogugi_0.7.0.exe"
-	if err := f.Validate(); err != nil {
-		t.Fatalf("the new host is rejected: %v", err)
-	}
 }
 
 func TestValidateLoopbackOverride(t *testing.T) {
 	f := goodFeed()
 	f.App.Files[0].URL = "http://127.0.0.1:8080/mogugi_0.7.0.exe"
-	if err := f.validate([]string{"127.0.0.1", "cdn.elden-mogu.com"}); err != nil {
+	if err := f.validate([]string{"127.0.0.1", "cdn.moguforge.com"}); err != nil {
 		t.Fatalf("loopback http with override rejected: %v", err)
 	}
 	f.App.Files[0].URL = "http://evil.example/x.exe"

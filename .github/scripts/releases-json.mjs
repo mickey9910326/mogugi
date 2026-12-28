@@ -45,7 +45,7 @@ function main(argv) {
   const [ghFile, keysFile] = argv;
   const keys = new Set(readFileSync(keysFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
   const out = buildReleases(read(ghFile), keys, {
-    dlBase: process.env.DL_BASE || 'https://cdn.elden-mogu.com',
+    dlBase: process.env.DL_BASE || 'https://cdn.moguforge.com',
     prefix: process.env.R2_PREFIX || 'mogugi',
   });
   process.stdout.write(JSON.stringify(out) + '\n');

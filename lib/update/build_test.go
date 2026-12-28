@@ -55,7 +55,7 @@ func TestBuildFeedKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := f.App.Files[0]
-	if e.Name != "mogugi_0.7.0.exe" || e.URL != "https://cdn.elden-mogu.com/mogugi/v0.7.0/mogugi_0.7.0.exe" ||
+	if e.Name != "mogugi_0.7.0.exe" || e.URL != "https://cdn.moguforge.com/mogugi/v0.7.0/mogugi_0.7.0.exe" ||
 		e.Size != 11 || e.SHA256 != sum([]byte("MZ-fake-exe")) {
 		t.Fatalf("bad exe file %+v", e)
 	}
@@ -66,7 +66,7 @@ func TestBuildFeedKeys(t *testing.T) {
 	if d.Source != "tw-v173" || d.BuildVersion != 9 || len(d.Files) != 2 {
 		t.Fatalf("bad data %+v", d)
 	}
-	want := "https://cdn.elden-mogu.com/mogugi-data/" + sum(a)[:16] + "/mabi_tw.sqlite"
+	want := "https://cdn.moguforge.com/mogugi-data/" + sum(a)[:16] + "/mabi_tw.sqlite"
 	if d.Files[0].URL != want || d.Files[0].Size != 9 {
 		t.Fatalf("bad data file %+v want %s", d.Files[0], want)
 	}
