@@ -85,9 +85,10 @@ export function activeIcons(
     return out;
 }
 
+/** Drops the fraction, as the game's own condition list does, so both show the same number. */
 export function formatRemaining(sec: number): string {
-    const s = Math.ceil(sec);
+    const s = Math.floor(sec);
     if (s < 100) return String(s);
-    if (s < 6000) return `${Math.ceil(s / 60)}m`;
+    if (s < 6000) return `${Math.floor(s / 60)}m`;
     return '';
 }
