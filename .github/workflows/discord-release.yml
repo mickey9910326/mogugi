@@ -161,7 +161,7 @@ jobs:
              body: ($rel[0].body // ""), url: $rel[0].url}
             | if $action == "published" then . + {downloads: $dl} else . end' \
             | curl -sS --fail-with-body -m 30 -X POST \
-              https://mabinogi.elden-mogu.com/mogugi/release \
+              https://mabinogi.moguforge.com/mogugi/release \
               -H "X-Release-Key: $RELEASE_KEY" \
               -H 'Content-Type: application/json' --data-binary @-
 
@@ -175,7 +175,7 @@ jobs:
           [ -n "$ALERT_KEY" ] || { echo "MOGUGI_ALERT_KEY not set; skipping alert"; exit 0; }
           body=$(jq -n --arg tag "$TAG" --arg url "$RUN_URL" \
             '{title: "mogugi 公告發送失敗", description: ("Discord 公告沒有發出。版本：" + $tag), url: $url}')
-          curl -fsS -m 15 -X POST https://mabinogi.elden-mogu.com/mogugi/ops/alert \
+          curl -fsS -m 15 -X POST https://mabinogi.moguforge.com/mogugi/ops/alert \
             -H "X-Alert-Key: $ALERT_KEY" -H 'Content-Type: application/json' -d "$body" \
             || echo "::warning::alert endpoint unreachable"
 
@@ -201,7 +201,7 @@ jobs:
              name: (if ($rel[0].name // "") == "" then $tag else $rel[0].name end),
              body: ($rel[0].body // ""), url: $rel[0].url}' \
             | curl -sS --fail-with-body -m 30 -X POST \
-              https://mabinogi.elden-mogu.com/mogugi/release \
+              https://mabinogi.moguforge.com/mogugi/release \
               -H "X-Release-Key: $RELEASE_KEY" \
               -H 'Content-Type: application/json' --data-binary @-
 
@@ -215,7 +215,7 @@ jobs:
           [ -n "$ALERT_KEY" ] || { echo "MOGUGI_ALERT_KEY not set; skipping alert"; exit 0; }
           body=$(jq -n --arg tag "$TAG" --arg url "$RUN_URL" \
             '{title: "mogugi 公告發送失敗", description: ("Discord 公告沒有更新。版本：" + $tag), url: $url}')
-          curl -fsS -m 15 -X POST https://mabinogi.elden-mogu.com/mogugi/ops/alert \
+          curl -fsS -m 15 -X POST https://mabinogi.moguforge.com/mogugi/ops/alert \
             -H "X-Alert-Key: $ALERT_KEY" -H 'Content-Type: application/json' -d "$body" \
             || echo "::warning::alert endpoint unreachable"
 
@@ -309,7 +309,7 @@ jobs:
           [ -n "$ALERT_KEY" ] || { echo "MOGUGI_ALERT_KEY not set; skipping alert"; exit 0; }
           body=$(jq -n --arg tag "$TAG" --arg url "$RUN_URL" \
             '{title: "mogugi releases.json 更新失敗", description: ("發佈頁可能停在舊版。版本：" + $tag), url: $url}')
-          curl -fsS -m 15 -X POST https://mabinogi.elden-mogu.com/mogugi/ops/alert \
+          curl -fsS -m 15 -X POST https://mabinogi.moguforge.com/mogugi/ops/alert \
             -H "X-Alert-Key: $ALERT_KEY" -H 'Content-Type: application/json' -d "$body" \
             || echo "::warning::alert endpoint unreachable"
 
@@ -480,6 +480,6 @@ jobs:
           fi
           body=$(jq -n --arg tag "$TAG" --arg url "$RUN_URL" --arg msg "$msg" \
             '{title: "mogugi 更新檔發佈失敗", description: ($msg + $tag), url: $url}')
-          curl -fsS -m 15 -X POST https://mabinogi.elden-mogu.com/mogugi/ops/alert \
+          curl -fsS -m 15 -X POST https://mabinogi.moguforge.com/mogugi/ops/alert \
             -H "X-Alert-Key: $ALERT_KEY" -H 'Content-Type: application/json' -d "$body" \
             || echo "::warning::alert endpoint unreachable"
