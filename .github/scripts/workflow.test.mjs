@@ -6,8 +6,17 @@ const wf = readFileSync(new URL('../workflows/discord-release.yml', import.meta.
 const job = wf.slice(wf.indexOf('  releases-json:'));
 
 test('verify fetch sends the site Origin and requires the CORS header', () => {
-  assert.match(job, /-H 'Origin: https:\/\/mabinogi\.elden-mogu\.com'/);
+  assert.match(job, /-H 'Origin: https:\/\/mabinogi\.moguforge\.com'/);
   assert.match(job, /access-control-allow-origin/i);
+});
+
+test('releases.json and update.json are read back on both CDN hosts', () => {
+  assert.match(job, /for url in "\$JSON_URL" "\$DL_BASE\/\$R2_PREFIX\/releases\.json"/);
+  assert.match(job, /for url in "\$FEED_URL" "\$DL_BASE\/\$R2_PREFIX\/update\.json"/);
+});
+
+test('releases.json links stay on the host the site accepts', () => {
+  assert.match(job, /DL_BASE="\$OLD_DL_BASE" node "\$script" gh\.json keys\.txt/);
 });
 
 test('verify compares generatedAt, not just the newest tag', () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upload files to the Cloudflare R2 bucket behind cdn.elden-mogu.com.
+"""Upload files to the Cloudflare R2 bucket behind cdn.moguforge.com.
 
     pip install boto3
 
@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 BUCKET = "elden-mogu-public"
-BASE_URL = "https://cdn.elden-mogu.com"
+BASE_URL = "https://cdn.moguforge.com"
 
 # A versioned key never changes, so it caches forever; releases are published
 # only under mogugi/<tag>/ (no latest/ alias). Keep in sync with

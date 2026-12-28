@@ -57,7 +57,7 @@ MOGUGI 的 release note 是寫給**一般玩家**看的，不是給開發者。�
 3. `git tag vX.Y.Z` → `git push github master` → `git push github vX.Y.Z`。
 4. `gh release create vX.Y.Z <zip> dist/update.json --title "vX.Y.Z" --notes-file <note>`。
 5. GitHub release published 會觸發 Discord 公告 workflow（`discord-release.yml`），由 supermogugi bot 發到社群（每個版本只發一次）。
-   - 同一個 workflow 會把 zip 鏡像到 `cdn.elden-mogu.com/mogugi/<tag>/`（只有版本號路徑，不提供 latest），公告給的是鏡像連結，
+   - 同一個 workflow 會把 zip 鏡像到 `cdn.moguforge.com/mogugi/<tag>/`（只有版本號路徑，不提供 latest），公告給的是鏡像連結，
      GitHub release 當備用（GitHub 附件從台灣抓很慢）。
    - 公告不附檔，只放下載連結。
    - 發布後編輯 GitHub release（標題或內文），Discord 上的公告會跟著更新，不會再通知一次。
@@ -65,7 +65,7 @@ MOGUGI 的 release note 是寫給**一般玩家**看的，不是給開發者。�
 
 ## 自動更新
 
-程式啟動後會讀 `cdn.elden-mogu.com/mogugi/update.json`，有新版就提示玩家更新。這個檔案由本機簽章、CI 驗證後才上線。
+程式啟動後會讀 `cdn.moguforge.com/mogugi/update.json`，有新版就提示玩家更新（v0.8.0 以前的版本讀舊網域 `cdn.elden-mogu.com` 的同一個檔案，也只接受舊網域的下載連結，所以檔案連結維持舊網域）。這個檔案由本機簽章、CI 驗證後才上線。
 
 **release note 檔**
 - `release.ps1` 需要一份 note 檔，預設是 `dist/notes-<version>.md`，也可用 `-Notes <路徑>` 指定。內容就是發布用的 release note（格式見上），同一份會顯示在玩家的更新提示裡。

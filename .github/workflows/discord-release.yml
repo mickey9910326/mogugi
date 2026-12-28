@@ -27,7 +27,10 @@ permissions:
 env:
   R2_BUCKET: elden-mogu-public
   R2_PREFIX: mogugi
-  DL_BASE: https://cdn.elden-mogu.com
+  DL_BASE: https://cdn.moguforge.com
+  # The same bucket. Versions up to v0.8.0 read update.json and download here,
+  # for good, so the file links inside update.json also stay on this host.
+  OLD_DL_BASE: https://cdn.elden-mogu.com
 
 jobs:
   announce:
@@ -259,7 +262,8 @@ jobs:
           gh api --paginate "repos/${{ github.repository }}/releases" --jq '.[]' | jq -s . > gh.json
           aws s3api list-objects-v2 --endpoint-url "$ENDPOINT" --bucket "$R2_BUCKET" \
             --prefix "$R2_PREFIX/" --query 'Contents[].Key' --output text | tr '\t' '\n' > keys.txt
-          node "$script" gh.json keys.txt > releases.json
+          # The 魔古工坊 page drops download links that are not on the old host.
+          DL_BASE="$OLD_DL_BASE" node "$script" gh.json keys.txt > releases.json
           want=$(node "$script" --latest-gh gh.json)
           echo "newest published release: $want"
 
@@ -273,16 +277,18 @@ jobs:
               -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
               --data "{\"files\":[\"$JSON_URL\"]}" > purge.json || return 1
             [ "$(jq -r .success purge.json)" = "true" ] || { cat purge.json; return 1; }
-            # Fetch as the site does: with its Origin. If the CDN caches this
-            # copy, a reply without the CORS header would break the page.
-            curl -fsS -D headers.txt -H 'Cache-Control: no-cache' \
-              -H 'Origin: https://mabinogi.elden-mogu.com' "$JSON_URL" -o live.json || return 1
-            grep -qi '^access-control-allow-origin:' headers.txt || { echo "no CORS header"; return 1; }
-            got=$(node "$script" --latest live.json)
-            echo "live releases.json newest: $got"
-            [ "$got" = "$want" ] || return 1
-            # An edit keeps the same tag, so also require this run's copy.
-            [ "$(jq -r .generatedAt live.json)" = "$(jq -r .generatedAt releases.json)" ]
+            for url in "$JSON_URL" "$DL_BASE/$R2_PREFIX/releases.json"; do
+              # Fetch as the site does: with its Origin. If the CDN caches this
+              # copy, a reply without the CORS header would break the page.
+              curl -fsS -D headers.txt -H 'Cache-Control: no-cache' \
+                -H 'Origin: https://mabinogi.moguforge.com' "$url" -o live.json || return 1
+              grep -qi '^access-control-allow-origin:' headers.txt || { echo "no CORS header"; return 1; }
+              got=$(node "$script" --latest live.json)
+              echo "$url newest: $got"
+              [ "$got" = "$want" ] || return 1
+              # An edit keeps the same tag, so also require this run's copy.
+              [ "$(jq -r .generatedAt live.json)" = "$(jq -r .generatedAt releases.json)" ] || return 1
+            done
           }
 
           for i in 1 2 3; do
@@ -424,12 +430,13 @@ jobs:
             fi
           done < uploads.tsv
 
-          # Every file must be served by the CDN with the bytes we hold.
+          # Every file must be served with the bytes we hold, on the host that
+          # update.json links to.
           while IFS=$'\t' read -r file key; do
             [ -n "$key" ] || continue
             ok=0
             for i in 1 2 3; do
-              got=$(curl -fsS "$DL_BASE/$key" | sha256sum | cut -d' ' -f1) || got=
+              got=$(curl -fsS "$OLD_DL_BASE/$key" | sha256sum | cut -d' ' -f1) || got=
               if [ "$got" = "$(sha256sum "$file" | cut -d' ' -f1)" ]; then ok=1; break; fi
               sleep 5
             done
@@ -444,15 +451,18 @@ jobs:
             -H "Authorization: Bearer $CF_PURGE_TOKEN" -H 'Content-Type: application/json' \
             --data "{\"files\":[\"$FEED_URL\"]}" > purge.json
           [ "$(jq -r .success purge.json)" = "true" ] || { cat purge.json; exit 1; }
-          for i in 1 2 3; do
-            if curl -fsS -H 'Cache-Control: no-cache' "$FEED_URL" -o live-after.json \
-                && cmp -s live-after.json update.json; then
-              echo "update.json published"; exit 0
-            fi
-            sleep 10
+          # v0.8.1 and later read the feed on the new host.
+          for url in "$FEED_URL" "$DL_BASE/$R2_PREFIX/update.json"; do
+            ok=0
+            for i in 1 2 3; do
+              if curl -fsS -H 'Cache-Control: no-cache' "$url" -o live-after.json \
+                  && cmp -s live-after.json update.json; then
+                ok=1; echo "published $url"; break
+              fi
+              sleep 10
+            done
+            [ "$ok" = 1 ] || { echo "::error::$url does not match this release's feed"; exit 1; }
           done
-          echo "::error::live update.json does not match this release's feed"
-          exit 1
 
       - name: Alert the ops channel
         if: ${{ failure() }}
