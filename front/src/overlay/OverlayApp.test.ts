@@ -658,12 +658,87 @@ describe('OverlayApp', () => {
         expect(sets()[0].layout).toMatchObject({ anchor: 'tr', x: 24 + 300 - 200, y: 24 });
     });
 
-    it('frames have no width handle in edit mode', async () => {
-        await mountApp();
-        fire('overlay:state', state(false));
-        await nextTick();
-        expect(w!.find('[data-handle]').exists()).toBe(false);
-        expect(w!.find('.ov-handle').exists()).toBe(false);
+    describe('width handles', () => {
+        const grab = async (id: string, side: 'left' | 'right', from: number, to: number) => {
+            const c = comp(id);
+            await c.find(`[data-handle="${side}"]`).trigger('pointerdown', ptr(from, 70));
+            await c.trigger('pointermove', ptr(to, 70, { altKey: true }));
+            expect(sets()).toHaveLength(0);
+            await c.trigger('pointerup', ptr(to, 70, { altKey: true }));
+        };
+        const width = (id: string) => parseFloat((comp(id).element as HTMLElement).style.width);
+        beforeEach(async () => {
+            await mountApp();
+            fire('overlay:state', state(false));
+            await nextTick();
+        });
+
+        it('exist on both sides only in edit mode', async () => {
+            expect(comp('ccBoss').findAll('[data-handle]')).toHaveLength(2);
+            fire('overlay:state', state(true));
+            await nextTick();
+            expect(w!.find('[data-handle]').exists()).toBe(false);
+        });
+
+        it('the right handle keeps the left edge and the anchor', async () => {
+            await grab('ccBoss', 'right', 324, 374);
+            expect(sets()[0]).toMatchObject({ id: 'ccBoss', layout: { anchor: 'tl', x: 24, y: 24, width: 350 } });
+        });
+
+        it('the left handle keeps the right edge', async () => {
+            await grab('ccBoss', 'left', 24, 64);
+            expect(sets()[0].layout).toMatchObject({ anchor: 'tl', x: 64, y: 24, width: 260 });
+        });
+
+        it('a right-anchored frame grows from either side without its other edge moving', async () => {
+            await grab('dps', 'left', 996, 956);
+            expect(sets()[0].layout).toMatchObject({ anchor: 'tr', x: -24, width: 300 });
+        });
+
+        it('a centred frame keeps the edge that is not dragged', async () => {
+            const [l] = pos('burst');
+            await grab('burst', 'right', 700, 760);
+            await nextTick();
+            expect(sets()[0].layout).toMatchObject({ anchor: 'center', width: 180 });
+            expect(pos('burst')[0]).toBe(l);
+        });
+
+        it('width stays within 120-800 and inside the window', async () => {
+            await grab('ccBoss', 'right', 324, -900);
+            expect(sets()[0].layout.width).toBe(120);
+            bridge.emit.mockClear();
+            await grab('ccBoss', 'right', 144, 5000);
+            expect(sets()[0].layout.width).toBe(800);
+            bridge.emit.mockClear();
+            await grab('dps', 'right', 1256, 5000);
+            expect(sets()[0].layout).toMatchObject({ x: 0, width: 284 });
+        });
+
+        it('a docked frame stays docked', async () => {
+            await grab('ccSelf', 'left', 24, 44);
+            expect(sets()[0]).toMatchObject({ id: 'ccSelf', layout: { dock: 'ccBoss', x: 20, width: 280 } });
+        });
+
+        it('the frame follows the pointer; a cancel or a plain click saves nothing', async () => {
+            const c = comp('ccBoss');
+            await c.find('[data-handle="right"]').trigger('pointerdown', ptr(324, 70));
+            await c.trigger('pointermove', ptr(374, 70));
+            expect(width('ccBoss')).toBe(350);
+            expect(w!.find('[data-grid]').exists()).toBe(false);
+            await c.trigger('pointercancel', ptr(374, 70));
+            expect(width('ccBoss')).toBe(300);
+            await c.find('[data-handle="right"]').trigger('pointerdown', ptr(324, 70));
+            await c.trigger('pointerup', ptr(324, 70));
+            expect(sets()).toHaveLength(0);
+        });
+
+        it('resizing a unit over its group does not merge it back', async () => {
+            fire('overlay:state', state(false, { 'ccBoss-1166': { ...UNIT, x: 340, y: 24 } }));
+            await nextTick();
+            await grab('ccBoss-1166', 'left', 340, 200);
+            expect(removes()).toHaveLength(0);
+            expect(sets()[0]).toMatchObject({ id: 'ccBoss-1166', layout: { x: 200, width: 260 } });
+        });
     });
 
     it('a stored width is kept when the frame is moved', async () => {

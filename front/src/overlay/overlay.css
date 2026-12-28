@@ -23,6 +23,7 @@ html, html body, html #app {
     --ov-edit: var(--c-share);
     --ov-guide: var(--c-accent);
     --ov-badge: max(26px, calc(26px * var(--ov-inv, 1) * 0.85));
+    --ov-handle-w: max(12px, calc(12px * var(--ov-inv, 1) * 0.8));
 }
 
 .ov-frame {
@@ -160,6 +161,20 @@ html, html body, html #app {
     cursor: pointer;
     text-shadow: none;
 }
+
+.ov-handle {
+    position: absolute;
+    top: 50%;
+    width: var(--ov-handle-w);
+    height: min(60%, calc(var(--ov-handle-w) * 3));
+    transform: translateY(-50%);
+    border-radius: 4px;
+    background: var(--ov-edit);
+    cursor: ew-resize;
+}
+
+.ov-handle.left { left: calc(var(--ov-handle-w) / -2); }
+.ov-handle.right { right: calc(var(--ov-handle-w) / -2); }
 
 .ov-sample {
     position: absolute;
