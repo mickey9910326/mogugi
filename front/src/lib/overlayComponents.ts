@@ -24,7 +24,7 @@ export type ItemNamer = (section: SectionId, key: string, item: CcItem | Cooldow
 /** Draw order of the sections. */
 export const SECTION_ORDER: readonly SectionId[] = ['ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc'];
 export const COMPONENT_NAMES: Record<SectionId | 'dps' | 'alerts', string> = {
-    dps: '簡易戰鬥資訊', ccBoss: 'BOSS CC', ccSelf: '自己 CC', ccParty: '隊伍 CC',
+    dps: '簡易戰鬥資訊', ccBoss: 'BOSS CC', ccSelf: '自身 CC', ccParty: '隊伍 CC',
     cooldown: '技能冷卻', burst: '爆發提示', misc: '雜項', alerts: '提醒',
 };
 

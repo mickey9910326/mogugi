@@ -34,7 +34,7 @@ function timeText(at: number): string {
 
 const METHOD: Record<ReadItemId, string> = {
     character: '登入或換頻', extraSets: '登入或換頻', ticks: '重開遊戲登入', circles: '重開遊戲登入',
-    charts: '登入或換頻', cards: '登入或換頻', pets: '登入遊戲', dolls: '登入或換頻', farm: '進自己的農場',
+    charts: '登入或換頻', cards: '登入或換頻', pets: '登入遊戲', dolls: '登入或換頻', farm: '進個人農場',
 };
 
 /** Records of older versions have the data without the states. */

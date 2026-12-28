@@ -1155,7 +1155,7 @@ describe('EquipmentTab', () => {
             expect(qa('[data-read-guide] thead th').map(e => e.textContent)).toEqual(['', '項目', '偵測方式', '偵測時間', '備註']);
             const cells = (id: string) => qa(`[data-read-item="${id}"] td`).slice(1).map(e => e.textContent!.trim());
             expect(cells('character')).toEqual(['角色與裝備', '登入或換頻', '12/24 16:06', '']);
-            expect(cells('farm')).toEqual(['農場物品', '進自己的農場', '—', '還沒讀到']);
+            expect(cells('farm')).toEqual(['農場物品', '進個人農場', '—', '還沒讀到']);
             expect(cells('pets')).toEqual(['寵物列表', '登入遊戲', '—', '還沒讀到']);
             expect(summary()).toBe('讀到 5／9 項');
             expect(q('[data-read-how]').textContent).toContain('就關掉再登入');

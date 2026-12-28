@@ -19,7 +19,7 @@ import SoonChecks from './SoonChecks.vue';
 import { useFrameBlocks, useSectionLayout } from './sectionLayout';
 
 const WHO: { value: CooldownWho; label: string }[] = [
-    { value: 'self', label: '自己' }, { value: 'party', label: '隊伍' }, { value: 'all', label: '全部' },
+    { value: 'self', label: '自身' }, { value: 'party', label: '隊伍' }, { value: 'all', label: '全部' },
 ];
 const ARCANA_SKILLS = { lo: 59000, hi: 59199 };
 

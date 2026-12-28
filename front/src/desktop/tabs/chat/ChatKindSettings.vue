@@ -10,7 +10,7 @@ const emit = defineEmits<{ toggle: [id: string]; reset: [] }>();
 
 const badgeW = badgeWidth(CHAT_KINDS.filter(k => !k.unsupported));
 const vis = (id: string) => isKindVisible(id, props.visibility);
-const SENDER: Record<string, string> = { server: '伺服器', self: '自己', player: '玩家', npc: 'NPC、怪物' };
+const SENDER: Record<string, string> = { server: '伺服器', self: '自身', player: '玩家', npc: 'NPC、怪物' };
 const senders = (s?: string[]) => (s ?? []).map(x => SENDER[x]).join('、');
 </script>
 

@@ -11,7 +11,7 @@ export const REGIONS: readonly { id: RegionId; label: string; hasPosition: boole
     { id: 'general', label: '通用', hasPosition: false },
     { id: 'dps', label: '簡易戰鬥資訊', hasPosition: true },
     { id: 'ccBoss', label: 'BOSS CC', hasPosition: true },
-    { id: 'ccSelf', label: '自己 CC', hasPosition: true },
+    { id: 'ccSelf', label: '自身 CC', hasPosition: true },
     { id: 'ccParty', label: '隊伍 CC', hasPosition: true },
     { id: 'cooldown', label: '技能冷卻', hasPosition: true },
     { id: 'misc', label: '雜項', hasPosition: true },

@@ -109,7 +109,7 @@ describe('OverlayTab nav', () => {
 
     it('lists the nine pages in order', () => {
         mountTab();
-        expect(items().map(i => i.text())).toEqual(['通用', '簡易戰鬥資訊', 'BOSS CC', '自己 CC', '隊伍 CC', '技能冷卻', '雜項', '爆發提示（開發中）', '提醒（開發中）']);
+        expect(items().map(i => i.text())).toEqual(['通用', '簡易戰鬥資訊', 'BOSS CC', '自身 CC', '隊伍 CC', '技能冷卻', '雜項', '爆發提示（開發中）', '提醒（開發中）']);
     });
 
     it('each page opens its settings', async () => {

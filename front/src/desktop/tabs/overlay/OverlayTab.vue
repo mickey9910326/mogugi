@@ -16,7 +16,7 @@ import './settingsPage.css';
 type Page = 'general' | 'dps' | CcSectionId | 'cooldown' | 'alerts';
 const PAGES: { id: Page; label: string }[] = [
     { id: 'general', label: '通用' }, { id: 'dps', label: '簡易戰鬥資訊' }, { id: 'ccBoss', label: 'BOSS CC' },
-    { id: 'ccSelf', label: '自己 CC' }, { id: 'ccParty', label: '隊伍 CC' }, { id: 'cooldown', label: '技能冷卻' },
+    { id: 'ccSelf', label: '自身 CC' }, { id: 'ccParty', label: '隊伍 CC' }, { id: 'cooldown', label: '技能冷卻' },
     { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
 ];
 const isCc = (p: Page): p is CcSectionId => p === 'ccBoss' || p === 'ccSelf' || p === 'ccParty' || p === 'burst' || p === 'misc';

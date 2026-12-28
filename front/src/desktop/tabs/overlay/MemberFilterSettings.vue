@@ -37,7 +37,7 @@ function onDragOver(e: DragEvent, i: number) {
       <span v-for="c in COLS" :key="c.key" class="mf-cell">{{ c.label }}</span>
     </div>
     <div v-for="r in rows" :key="r.name" class="mf-grid" data-member-row>
-      <span class="mf-name">{{ r.name }}<template v-if="r.isSelf">（自己）</template></span>
+      <span class="mf-name">{{ r.name }}<template v-if="r.isSelf">（自身）</template></span>
       <span v-for="c in COLS" :key="c.key" class="mf-cell">
         <DCheckbox
           :model-value="stored(r.name)[c.key]" :disabled="disabled(r.name, c.key, r.isSelf)"

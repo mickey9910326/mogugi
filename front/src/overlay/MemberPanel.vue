@@ -27,7 +27,7 @@ function onChange(e: Event, name: string, key: MemberKey) {
       <span v-for="c in COLS" :key="c.key" class="mp-cell">{{ c.label }}</span>
     </div>
     <div v-for="r in rows" :key="r.name" class="mp-grid" data-member-row>
-      <span class="mp-name">{{ r.name }}<template v-if="r.isSelf">（自己）</template></span>
+      <span class="mp-name">{{ r.name }}<template v-if="r.isSelf">（自身）</template></span>
       <span v-for="c in COLS" :key="c.key" class="mp-cell">
         <input
           type="checkbox" :checked="storedMember(members, r.name)[c.key]"

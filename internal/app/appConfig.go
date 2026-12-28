@@ -254,7 +254,7 @@ func parseAppConfig(text string) (appConfig, string) {
 // appConfigTemplate is the whole file: comments are re-emitted on every save.
 const appConfigTemplate = `# mogugi 設定檔。手動修改後要重新啟動 mogugi 才會生效。
 # 也可以在 mogugi 的「設定」分頁修改，不必手動編輯。
-# 這個檔案由 mogugi 產生；每次儲存設定都會整份重寫，自己加的註解和不認得的選項不會保留。
+# 這個檔案由 mogugi 產生；每次儲存設定都會整份重寫，手動加的註解和不認得的選項不會保留。
 
 # 是否保存封包原始紀錄（logs/packet_capture_*.pcapng）。
 # 可以拿到其他家 DPS Meter 還原，但檔案會隨時間變大。true 或 false。

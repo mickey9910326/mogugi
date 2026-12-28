@@ -34,7 +34,7 @@ watch(settled, v => { open.value = !v; });
     </button>
     <div v-if="open" class="body">
       <p v-if="replay" class="note" data-read-replay>正在重播錄製，沒讀到的項目無法補上。</p>
-      <p v-else class="note" data-read-how>先開 mogugi，再開遊戲登入（遊戲已經開著就關掉再登入），然後進一次自己的農場，就會全部讀到。</p>
+      <p v-else class="note" data-read-how>先開 mogugi，再開遊戲登入（遊戲已經開著就關掉再登入），然後進一次個人農場，就會全部讀到。</p>
       <div class="wide">
         <table>
           <thead>

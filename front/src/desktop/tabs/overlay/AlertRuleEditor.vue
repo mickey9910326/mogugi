@@ -21,7 +21,7 @@ const KINDS: { value: AlertKind; label: string }[] = [
 const TARGETS: { value: AlertTarget; label: string }[] = [
     { value: 'boss', label: 'BOSS' },
     { value: 'self', label: '自身' },
-    { value: 'all', label: '全隊（包含自己）' },
+    { value: 'all', label: '全隊（包含自身）' },
     { value: 'party', label: '其他隊友' },
 ];
 const COND_MODES = [

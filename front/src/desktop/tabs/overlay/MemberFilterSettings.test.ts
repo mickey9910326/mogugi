@@ -46,7 +46,7 @@ describe('memberRows', () => {
 describe('MemberFilterSettings', () => {
     it('toggling B 隊伍CC remembers B; re-checking keeps the row; 刪除 removes it', async () => {
         w = mount(MemberFilterSettings);
-        expect(w.text()).toContain('（自己）');
+        expect(w.text()).toContain('（自身）');
         expect(filtered()).toHaveLength(0);
         await cell(memberRow('B'), 'ccParty').trigger('click');
         expect(settings.value.members).toEqual(flags(['B', true, false, true]));

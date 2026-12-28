@@ -480,7 +480,7 @@ describe('OverlayApp', () => {
             cc('me', 680, Date.now() / 1000 - 5, Date.now() / 1000 + 100);
         };
 
-        it('自己 CC only inside a dungeon, units included', async () => {
+        it('自身 CC only inside a dungeon, units included', async () => {
             await mountApp();
             fire('overlay:settings', { ccSelf: { items: [{ id: 680 }, { id: 192 }] } });
             fire('overlay:state', state(true, { 'ccSelf-192': UNIT }));

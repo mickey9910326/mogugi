@@ -23,7 +23,7 @@ describe('MemberPanel', () => {
     it('lists the current party, self first, with no delete or drag', () => {
         const w = mk([{ name: 'Gone', all: true, ccParty: true, cooldown: true }]);
         const rows = w.findAll('[data-member-row]');
-        expect(rows.map(r => r.find('.mp-name').text())).toEqual(['Me（自己）', 'Bob']);
+        expect(rows.map(r => r.find('.mp-name').text())).toEqual(['Me（自身）', 'Bob']);
         expect(w.find('[data-member-delete]').exists()).toBe(false);
         expect(w.find('[draggable="true"]').exists()).toBe(false);
     });

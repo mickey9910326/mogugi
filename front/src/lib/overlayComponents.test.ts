@@ -34,7 +34,7 @@ describe('componentsOf', () => {
 
     it('lists the fixed sections in order with their names', () => {
         expect(COMPONENTS.map(c => [c.id, c.name, c.kind])).toEqual([
-            ['dps', '簡易戰鬥資訊', 'dps'], ['ccBoss', 'BOSS CC', 'section'], ['ccSelf', '自己 CC', 'section'],
+            ['dps', '簡易戰鬥資訊', 'dps'], ['ccBoss', 'BOSS CC', 'section'], ['ccSelf', '自身 CC', 'section'],
             ['ccParty', '隊伍 CC', 'section'], ['cooldown', '技能冷卻', 'section'], ['burst', '爆發提示', 'section'],
             ['misc', '雜項', 'section'], ['alerts', '提醒', 'alerts'],
         ]);
