@@ -91,6 +91,8 @@ pub enum Kind {
     Damage(Damage),
     ConditionOn(u32),
     ConditionOff(u32),
+    /// The boss-invincible flag as older logs carry it.
+    Invincible(bool),
     MaxLife(f64),
     Life(f64),
     Down,
@@ -131,8 +133,7 @@ pub fn parse_event(text: &str) -> serde_json::Result<Option<Event>> {
         }
         26 => Kind::Life(fields()?.life),
         27 => Kind::Death(fields()?.dead),
-        28 if fields()?.on => Kind::ConditionOn(BOSS_INVINCIBLE_CC),
-        28 => Kind::ConditionOff(BOSS_INVINCIBLE_CC),
+        28 => Kind::Invincible(fields()?.on),
         46 => Kind::Party(serde_json::from_str::<Party>(text)?.members.unwrap_or_default()),
         -2 => match &*fields()?.reason {
             "replay" | "live" => Kind::Reset,

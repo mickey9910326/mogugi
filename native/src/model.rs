@@ -237,8 +237,8 @@ impl Model {
                 self.attackers.insert(attacker);
                 self.hits.push(Hit { attacker, target: d.target_id, damage: d.damage, at: at as u32, skill: d.skill_id, flags });
             }
-            // The flag arrives without an appear event on a mid-fight attach.
-            Kind::ConditionOn(BOSS_INVINCIBLE_CC) => self.get_or_add(id, at).condition(at, BOSS_INVINCIBLE_CC, true),
+            Kind::Invincible(on) => self.get_or_add(id, at).condition(at, BOSS_INVINCIBLE_CC, on),
+            // Like the web UI, a condition ahead of its entity's appear event is dropped.
             Kind::ConditionOn(cc) => {
                 if let Some(e) = self.get(id) {
                     e.condition(at, cc, true);
@@ -381,6 +381,16 @@ mod tests {
         feed(&mut m, &[hit(1, ME, 5.0)]);
         assert!(m.entity(ME.parse().unwrap()).unwrap().is_pc());
         assert_eq!(m.entity(MOB.parse().unwrap()).unwrap().race, UNKNOWN_RACE);
+    }
+
+    #[test]
+    fn a_condition_ahead_of_its_entity_is_dropped() {
+        let mut m = Model::default();
+        feed(&mut m, &[
+            format!(r#"{{"EventId":4,"At":1,"Id":"{MOB}","CCId":91000,"Params":{{}}}}"#),
+            appear(1, MOB, 7617, ""),
+        ]);
+        assert!(m.entity(MOB.parse().unwrap()).unwrap().invincible.is_empty());
     }
 
     #[test]
