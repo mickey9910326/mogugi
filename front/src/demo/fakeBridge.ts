@@ -81,6 +81,3 @@ export async function onDesktopEvent(name: string, cb: Cb): Promise<(() => void)
 export async function emitDesktop(name: string, data?: unknown): Promise<void> {
     if (!handle(name, data)) dispatch(name, data);
 }
-
-export async function desktopWindow() { return undefined; }
-export async function initDesktop(): Promise<void> { /* nothing to load */ }

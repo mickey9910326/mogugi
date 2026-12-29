@@ -8,8 +8,8 @@ const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
 g.self = globalThis;
 g.location = {
-    hostname: 'wails.localhost', host: `127.0.0.1:${__host.port}`, protocol: 'http:',
-    href: 'http://wails.localhost/', search: `?wsPort=${__host.port}`,
+    hostname: 'mogugi.native', host: `127.0.0.1:${__host.port}`, protocol: 'http:',
+    href: 'http://mogugi.native/', search: `?wsPort=${__host.port}`,
 };
 
 const text = (v: unknown): string => {

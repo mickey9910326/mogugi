@@ -16,5 +16,3 @@ export async function onDesktopEvent(name: string, cb: Handler): Promise<(() => 
 export async function emitDesktop(name: string, data?: unknown): Promise<void> {
     __host.emit(name, JSON.stringify(data) ?? '');
 }
-export async function desktopWindow() { return undefined; }
-export async function initDesktop(): Promise<void> {}

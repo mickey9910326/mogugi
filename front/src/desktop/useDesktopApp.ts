@@ -1,5 +1,4 @@
 import { onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
-import { initDesktop } from '@/lib/desktopBridge';
 import { createBackendSession, type BackendSession } from '@/lib/backendSession';
 import { loadNameMaps } from '@/lib/gameData';
 import { LicenseRequiredError } from '@/lib/configApi';
@@ -152,10 +151,7 @@ export function useDesktopApp(o: {
         }
     });
 
-    onMounted(async () => {
-        await initDesktop();
-        await checkLicense();
-    });
+    onMounted(() => { void checkLicense(); });
     onBeforeUnmount(() => {
         stopRecheck();
         stopHub();

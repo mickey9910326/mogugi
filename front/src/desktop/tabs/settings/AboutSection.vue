@@ -1,15 +1,9 @@
 <script setup lang="ts">
-import { isDesktop } from '@/lib/runtimeEnv';
+import { openExternal } from '@/lib/openExternal';
 import { NPCAP_URL, useCaptureChecks } from './useSettings';
 
 const props = defineProps<{ connected: boolean }>();
 const { checks } = useCaptureChecks(() => props.connected);
-
-// The Wails WebView cannot open external pages itself; hand the URL to the OS browser.
-function openNpcap() {
-    if (isDesktop()) void import('@wailsio/runtime').then(rt => rt.Browser.OpenURL(NPCAP_URL));
-    else window.open(NPCAP_URL, '_blank', 'noopener');
-}
 </script>
 
 <template>
@@ -17,7 +11,7 @@ function openNpcap() {
     <h2>封包擷取（Npcap）</h2>
     <p class="npcap">
       mogugi 需要 Npcap 才能讀取「瑪奇」的網路封包；若下方顯示未安裝，請到
-      <a href="#" data-npcap @click.prevent="openNpcap">{{ NPCAP_URL }}</a>
+      <a href="#" data-npcap @click.prevent="openExternal(NPCAP_URL)">{{ NPCAP_URL }}</a>
       下載安裝（預設選項即可），安裝後重新啟動 mogugi。
     </p>
     <ul class="checks">

@@ -87,9 +87,7 @@ export default defineConfig({
         rollupOptions: {
             input: {
                 main: path.resolve(__dirname, 'index.html'),
-                desktop: path.resolve(__dirname, 'desktop.html'),
                 chart: path.resolve(__dirname, 'chart.html'),
-                overlay: path.resolve(__dirname, 'overlay.html'),
             },
         },
     },

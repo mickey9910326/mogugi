@@ -3,11 +3,6 @@ vi.mock('@/lib/runtimeEnv', async o => ({ ...(await o<object>()), isDesktop: () 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils';
 
-vi.mock('@wailsio/runtime', () => ({
-    Window: { Minimise: vi.fn(), ToggleMaximise: vi.fn(), Close: vi.fn(), IsMaximised: vi.fn(async () => false) },
-    Events: { On: vi.fn(), Emit: vi.fn() },
-    Browser: { OpenURL: vi.fn() },
-}));
 type Handler = (data: unknown) => void;
 const bridge = vi.hoisted(() => ({ handlers: new Map<string, Handler[]>(), emitted: [] as { name: string; data: unknown }[] }));
 vi.mock('@/lib/desktopBridge', () => ({

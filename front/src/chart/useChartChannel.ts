@@ -1,6 +1,5 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { chartEmit, chartInstanceId, chartOn } from '@/lib/chartTransport';
-import { isDesktop } from '@/lib/runtimeEnv';
 import { EV, type ChartData, type ChartOpts, type ChartSpec } from '@/lib/chartProtocol';
 
 /**
@@ -8,8 +7,8 @@ import { EV, type ChartData, type ChartOpts, type ChartSpec } from '@/lib/chartP
  * on main-ready; keeps only chart:data addressed to this window's id.
  */
 export function useChartChannel(pageId: string, spec: ChartSpec) {
-    // Browser tabs register per instance; desktop windows keep their own id.
-    const id = (!isDesktop() && chartInstanceId) || pageId;
+    // Tabs register per instance, so closing a duplicate leaves its twin registered.
+    const id = chartInstanceId || pageId;
     const data = shallowRef<ChartData | null>(null);
     const range = shallowRef<{ min: number; max: number } | null>(null);
     const opts = ref<ChartOpts>({});
@@ -38,14 +37,12 @@ export function useChartChannel(pageId: string, spec: ChartSpec) {
         hello();
     }, { deep: true });
 
-    // Wails tells the hub when a chart window closes; a browser tab must say so itself.
+    // Nothing else tells the hub that a tab closed.
     const bye = () => chartEmit(EV.closed, { id });
     // A bfcache restore keeps the page alive after pagehide, so it must register again.
     const back = (e: PageTransitionEvent) => { if (e.persisted) hello(); };
-    if (!isDesktop()) {
-        window.addEventListener('pagehide', bye);
-        window.addEventListener('pageshow', back);
-    }
+    window.addEventListener('pagehide', bye);
+    window.addEventListener('pageshow', back);
 
     onBeforeUnmount(() => {
         alive = false;

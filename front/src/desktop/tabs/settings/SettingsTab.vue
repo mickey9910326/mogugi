@@ -14,9 +14,9 @@ import { useSettings } from './useSettings';
 
 const session = useSession();
 const {
-    desktop, cfgPath, file, draft, portText, memText, loadError, fetchError, saveError, savedHints,
+    cfgPath, file, draft, portText, memText, loadError, fetchError, saveError, savedHints,
     saving, portError, memError, canSave, showSaved, save, switching, switchError, switchDps,
-    effectiveLan, lanUrls, url, copy, urlCopied, copyUrl, openBrowser, openCfg, revealCfg, openLogs,
+    effectiveLan, lanUrls, url, copy, urlCopied, copyUrl,
     usage, armed, clearKind, chatConfirm, confirmChatClear, packing, pack, pathMenu, lanMenu, urlMenu,
 } = useSettings();
 </script>
@@ -27,10 +27,6 @@ const {
       <h2>應用程式</h2>
       <div class="meta cfg-row" data-path @contextmenu="pathMenu">
         <span class="cfg-text">設定檔：{{ cfgPath || '讀取中' }}</span>
-        <template v-if="desktop">
-          <DIconButton icon="mdi-file-cog-outline" title="開啟設定檔" @click="openCfg" />
-          <DIconButton icon="mdi-folder-open-outline" title="開啟設定檔資料夾" @click="revealCfg" />
-        </template>
       </div>
       <DAlert v-if="loadError" kind="warn">{{ loadError }}</DAlert>
       <DAlert v-if="fetchError" kind="error">{{ fetchError }}</DAlert>
@@ -95,7 +91,6 @@ const {
       <div class="label">網頁版 URL</div>
       <div class="row" @contextmenu="urlMenu">
         <span class="url" data-url>{{ url }}</span>
-        <DButton v-if="desktop" data-open @click="openBrowser">開啟</DButton>
         <DButton data-copy-url @click="copyUrl">{{ urlCopied ? '已複製' : '複製' }}</DButton>
       </div>
 
@@ -117,10 +112,6 @@ const {
 
     <section v-if="file" data-log-block>
       <h2>LOG 設定</h2>
-      <div class="row">
-        <DButton v-if="desktop" data-open-logs @click="openLogs">開啟LOG資料夾</DButton>
-      </div>
-
       <div class="opt">
         <DSwitch v-model="draft.savePcapng" data-pcap label="保存封包原始紀錄（pcapng）" />
         <div class="hint">pcapng 檔可用於其他家 DPS Meter 還原；會隨時間變大。重新啟動 mogugi 後生效。</div>

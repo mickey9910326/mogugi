@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { BackendSession } from '@/lib/backendSession';
-import TrayHint from './TrayHint.vue';
 import DButton from '../ui/DButton.vue';
 import DDialog from '../ui/DDialog.vue';
 import { useToast } from '../ui/useToast';
@@ -30,8 +29,6 @@ watch(() => props.session.messageBox.value, v => { if (v !== null) boxText.value
       <DButton variant="primary" @click="boxOpen = false">確定</DButton>
     </template>
   </DDialog>
-
-  <TrayHint />
 </template>
 
 <style scoped>

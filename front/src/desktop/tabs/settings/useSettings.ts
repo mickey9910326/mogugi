@@ -25,7 +25,7 @@ function loadNote(msg: string): string {
 }
 
 export function useSettings() {
-    // The "open in browser" section only makes sense inside the desktop shell.
+    // The native app has no page origin to show, so it builds the loopback URL.
     const desktop = isDesktop();
     const guard = useLicenseGuard();
     const ctx = useContextMenu();

@@ -3,11 +3,6 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils';
 
-vi.mock('@wailsio/runtime', () => ({
-    Window: { Minimise: vi.fn(), ToggleMaximise: vi.fn(), Close: vi.fn(), IsMaximised: vi.fn(async () => false) },
-    Events: { On: vi.fn(), Emit: vi.fn() },
-    Browser: { OpenURL: vi.fn() },
-}));
 vi.mock('@/lib/backendSession', () => ({
     createBackendSession: () => ({
         connected: ref(true), ownerName: ref(''), source: ref(null),

@@ -2,20 +2,14 @@
 import DiscordIcon from '../ui/DiscordIcon.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { createLicenseFlow } from '@/lib/licenseFlow';
-import { isDesktop } from '@/lib/runtimeEnv';
+import { openExternal } from '@/lib/openExternal';
 import DAlert from '../ui/DAlert.vue';
 import DButton from '../ui/DButton.vue';
 import DSpinner from '../ui/DSpinner.vue';
 
 const emit = defineEmits<{ activated: [] }>();
 
-// The Wails WebView cannot open external pages itself; hand the URL to the OS browser.
-function openUrl(u: string) {
-    if (isDesktop()) void import('@wailsio/runtime').then(rt => rt.Browser.OpenURL(u));
-    else window.open(u, '_blank', 'noopener');
-}
-
-const flow = createLicenseFlow({ fetch: (...a) => fetch(...a), openUrl });
+const flow = createLicenseFlow({ fetch: (...a) => fetch(...a), openUrl: openExternal });
 const state = ref(flow.state);
 const message = ref(flow.message);
 const remaining = ref(flow.remaining);

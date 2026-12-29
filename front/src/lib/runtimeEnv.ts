@@ -1,7 +1,7 @@
-// Desktop (Wails WebView2) pages are served from wails.localhost, so the
+// The native app (src/native/prelude.ts) reports mogugi.native as its host, so the
 // backend WebSocket must target the loopback TCP port passed in ?wsPort.
 export function isDesktop(loc: Pick<Location, 'hostname'> = location): boolean {
-  return loc.hostname === 'wails.localhost';
+  return loc.hostname === 'mogugi.native';
 }
 
 export function wsUrl(loc: Pick<Location, 'hostname' | 'host' | 'protocol' | 'search'> = location): string {

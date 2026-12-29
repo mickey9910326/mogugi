@@ -4,9 +4,6 @@ import { mount, flushPromises, VueWrapper } from '@vue/test-utils';
 import UpdateButton from './UpdateButton.vue';
 import { resetUpdateStatus } from '@/lib/updateStatus';
 
-vi.mock('@/lib/runtimeEnv', () => ({ isDesktop: () => true }));
-vi.mock('@/lib/desktopBridge', () => ({ desktopWindow: async () => null, emitDesktop: vi.fn(async () => {}) }));
-
 const base = { state: 'idle', current: { app: '0.6.1', dataSource: 'tw-v173', dataBuild: 1 }, available: null, progress: { done: 0, total: 0 }, error: '' };
 let w: VueWrapper | null = null;
 let current: object = base;
@@ -84,15 +81,12 @@ describe('UpdateButton', () => {
 });
 
 describe('UpdateButton in the title bar', () => {
-    it('sits to the left of the import menu', async () => {
+    it('sits on the right side', async () => {
         current = { ...base, state: 'downloading', progress: { done: 3, total: 4 }, available: avail };
         vi.stubGlobal('fetch', f);
         const { default: TitleBar } = await import('./TitleBar.vue');
         w = mount(TitleBar, { props: { variant: 'main' }, attachTo: document.body });
         await flushPromises();
-        const right = q('.titlebar .right')!;
-        expect(right.querySelector('[data-update-msg]')!.textContent).toContain('下載中 75%');
-        const imp = right.querySelector('[data-import]')!;
-        expect(right.querySelector('[data-update]')!.compareDocumentPosition(imp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(q('.titlebar .right [data-update-msg]')!.textContent).toContain('下載中 75%');
     });
 });

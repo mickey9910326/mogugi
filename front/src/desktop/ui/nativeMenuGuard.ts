@@ -1,4 +1,4 @@
-// The WebView's own menu (back, reload, inspect) is noise in a desktop app. Custom menus
+// The browser's own menu (back, reload, inspect) is noise on an app-like page. Custom menus
 // call preventDefault first; anything left unhandled is swallowed, except editable fields.
 export function installNativeMenuGuard(doc: Document = document): () => void {
     const onMenu = (e: Event) => {
