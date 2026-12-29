@@ -108,6 +108,15 @@ impl App {
                 });
             }
             "host:copy" => win::copy_text(&serde_json::from_str::<String>(json).unwrap_or_default()),
+            "host:shot" => {
+                let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+                let text = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+                let done = tabs::battle::picture(&self.ui, &text("context"), &text("note")).map_err(Into::into).and_then(|p| win::copy_picture(&p));
+                if let Err(e) = &done {
+                    eprintln!("picture: {e}");
+                }
+                self.engine.call("battle.shotDone", done.is_ok());
+            }
             "host:open-url" => win::open_url(&serde_json::from_str::<String>(json).unwrap_or_default()),
             "host:left" => {
                 let _ = slint::quit_event_loop();
@@ -253,6 +262,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let _snapshots = snapshot::serve(|name| {
         APP.with(|a| {
             let a = a.get()?;
+            if name == "picture" {
+                return tabs::battle::picture(&a.ui, "context", "note").ok();
+            }
             if name.starts_with("overlay") { a.overlay.borrow().as_ref()?.snapshot(name) } else { a.ui.window().take_snapshot().ok() }
         })
     });

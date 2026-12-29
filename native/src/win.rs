@@ -11,7 +11,7 @@ use windows_sys::Win32::{
 
 thread_local! {
     /// Windows made while this is set take no focus and no place on the taskbar.
-    pub static QUIET: Cell<bool> = const { Cell::new(false) };
+    static QUIET: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Picks the window system; call it before the first window.
@@ -23,6 +23,14 @@ pub fn start() -> Result<(), slint::PlatformError> {
     slint::BackendSelector::new()
         .with_winit_window_attributes_hook(|a| if QUIET.get() { a.with_active(false).with_skip_taskbar(true) } else { a })
         .select()
+}
+
+/// Makes a window that is not activated and has no taskbar button.
+pub fn quiet<T>(new: impl FnOnce() -> Result<T, slint::PlatformError>) -> Result<T, slint::PlatformError> {
+    QUIET.set(true);
+    let ui = new();
+    QUIET.set(false);
+    ui
 }
 
 fn hwnd(w: &slint::Window) -> Option<HWND> {
@@ -136,5 +144,52 @@ pub fn open_url(url: &str) {
 pub fn copy_text(text: &str) {
     if let Err(e) = clipboard_win::set_clipboard_string(text) {
         eprintln!("copy: {e}");
+    }
+}
+
+/// Puts a picture on the clipboard: as PNG, and as the bitmap older programs read.
+pub fn copy_picture(p: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) -> Result<(), Box<dyn std::error::Error>> {
+    use clipboard_win::{Clipboard, formats, raw, register_format};
+    use image::ImageEncoder;
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png).write_image(p.as_bytes(), p.width(), p.height(), image::ExtendedColorType::Rgba8)?;
+    // A BITMAPINFOHEADER, then the rows from the bottom up as BGRA.
+    let mut dib = Vec::with_capacity(40 + p.as_bytes().len());
+    for v in [40, p.width(), p.height(), 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
+        dib.extend_from_slice(&v.to_le_bytes());
+    }
+    for row in p.as_slice().chunks(p.width() as usize).rev() {
+        dib.extend(row.iter().flat_map(|c| [c.b, c.g, c.r, 255]));
+    }
+    let _open = Clipboard::new_attempts(10).map_err(|e| e.to_string())?;
+    raw::empty().map_err(|e| e.to_string())?;
+    raw::set_without_clear(formats::CF_DIB, &dib).map_err(|e| e.to_string())?;
+    let format = register_format("PNG").ok_or("no PNG format")?;
+    raw::set_without_clear(format.get(), &png).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use windows_sys::Win32::System::StationsAndDesktops::{CreateWindowStationW, SetProcessWindowStation};
+
+    #[test]
+    fn a_picture_is_copied_in_both_formats() {
+        // A window station of its own has its own clipboard, so the user's stays as it is.
+        // SAFETY: no name and no attributes; the handle lives as long as the test process.
+        unsafe { assert_ne!(SetProcessWindowStation(CreateWindowStationW(std::ptr::null(), 0, 0x10000000, std::ptr::null())), 0) };
+        let mut p = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(2, 2);
+        p.make_mut_slice()[0] = slint::Rgba8Pixel { r: 1, g: 2, b: 3, a: 255 };
+        super::copy_picture(&p).unwrap();
+        let _open = clipboard_win::Clipboard::new().unwrap();
+        let read = |f| {
+            let mut v = Vec::new();
+            clipboard_win::raw::get_vec(f, &mut v).unwrap();
+            v
+        };
+        let png = read(clipboard_win::register_format("PNG").unwrap().get());
+        assert_eq!(image::load_from_memory(&png).unwrap().to_rgba8().get_pixel(0, 0).0, [1, 2, 3, 255]);
+        let dib = read(clipboard_win::formats::CF_DIB);
+        assert_eq!((dib.len(), &dib[48..52]), (56, &[3, 2, 1, 255][..]));
     }
 }

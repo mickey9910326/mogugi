@@ -1,7 +1,7 @@
 //! One module per tab: `apply` puts the views of its scripts (front/src/native/tabs) on screen.
 
 mod about;
-mod battle;
+pub mod battle;
 mod characters;
 mod chat;
 mod drops;

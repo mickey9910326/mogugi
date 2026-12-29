@@ -1,4 +1,5 @@
 import { Act, Alert, Btn, Cell, CellGrid, Check, Dialog, Dim, Empty, Field, GameIcon, GameIcons, Icon, IconBtn, Label, ListView, Mdi, Panel, Plot, ScrollView, Theme, Tick, TipArea } from "../widgets.slint";
+import { BattleSet, BattleSettings } from "battle-settings.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct BattleBar {
@@ -43,7 +44,7 @@ export struct PlayerRowVm {
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct ColumnVm { label: string, tip: string, w: float }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct PlayersVm { columns: [ColumnVm], rows: [PlayerRowVm] }
+export struct PlayersVm { /* px of the extra columns of an open skill table, 0 when none is open */ extra: float, columns: [ColumnVm], rows: [PlayerRowVm] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct DropVm { id: int, count: string, tip: string, name: string, winner: string, won: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -67,6 +68,8 @@ export global Battle {
     in property <PopVm> pop;
     /// Drawing for a picture: no buttons, everything at full height.
     in property <bool> shot;
+    /// What an open skill table needs; a narrower tab scrolls sideways.
+    out property <length> table-w: root.players.extra == 0 ? 0px : root.players.extra * 1px + root.w-total + 2 * root.w-dps + root.w-share + 230px;
 
     // The chart's fixed places (dpsTimelineOption.ts).
     out property <length> left: 50px;
@@ -610,6 +613,7 @@ component PlayerHead inherits HorizontalLayout {
         value: root.p.name;
         init => { self.grab(); }
         committed(t) => { Act.pair("battle.renamed", root.p.id, t); }
+        cancelled => { Act.run("battle.renameCancel"); }
     }
     if !root.p.editing: Label { width: 92px; text: root.p.name; font-weight: 600; }
     if !root.p.editing: HorizontalLayout {
@@ -903,6 +907,29 @@ component PopBox inherits Rectangle {
     }
 }
 
+/// What the camera button puts on the clipboard, never shown as a window.
+export component BattleShot inherits Window {
+    in property <string> context;
+    in property <string> note;
+    out property <length> full-height: page.preferred-height;
+    out property <length> full-width: max(960px, Battle.table-w);
+    width: self.full-width;
+    height: page.preferred-height;
+    background: Theme.bg;
+    default-font-family: "Microsoft JhengHei";
+    default-font-size: 13px;
+    page := VerticalLayout {
+        BattleSheet { available: root.width; }
+        HorizontalLayout {
+            height: 20px;
+            padding-left: 8px;
+            padding-right: 8px;
+            Label { text: root.context; font-size: Theme.xs; horizontal-stretch: 1; }
+            Dim { text: root.note; font-size: Theme.xs; }
+        }
+    }
+}
+
 export component BattleTab inherits Rectangle {
     VerticalLayout {
         padding: 6px;
@@ -927,8 +954,8 @@ export component BattleTab inherits Rectangle {
         }
         view := ScrollView {
             vertical-stretch: 1;
-            content-width: self.visible-width;
-            BattleSheet { width: view.visible-width; available: view.visible-width; }
+            content-width: max(self.visible-width, Battle.table-w);
+            BattleSheet { width: view.content-width; available: view.visible-width; }
         }
     }
     if Battle.players.rows.length == 0 && !Battle.chart.shown: Empty { y: 60px; height: 200px; text: "尚無戰鬥資料"; }
@@ -937,6 +964,20 @@ export component BattleTab inherits Rectangle {
         TargetList { x: 6px; y: 38px; width: min(560px, root.width - 12px); height: min(420px, root.height - 60px); }
     }
     if Battle.pop.shown: PopBox {}
+    if BattleSet.view.open: BattleSettings {}
+    if BattleSet.reset: Dialog {
+        title: "CC 預設已更新";
+        box-width: 460px;
+        closed => { Act.run("battleSet.defaultsKeep"); }
+        Text { text: "這一版更新了 CC 的預設清單，你目前的 BOSS、自身或技能圖表 CC 與新的預設不同。要換成新的預設嗎？"; color: Theme.text; wrap: word-wrap; }
+        Dim { text: "（會覆蓋你目前的這三份清單）"; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Btn { text: "保留目前的"; clicked => { Act.run("battleSet.defaultsKeep"); } }
+            Btn { primary: true; text: "換成新預設"; clicked => { Act.run("battleSet.defaultsTake"); } }
+        }
+    }
     if Battle.bar.clearing: Dialog {
         title: "清除資料";
         closed => { Act.run("battle.clearCancel"); }

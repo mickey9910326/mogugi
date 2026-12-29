@@ -14,6 +14,9 @@ import { useBattleTab } from '@/desktop/tabs/battle/useBattleTab';
 import { HELP, useDpsTimeline } from '@/desktop/tabs/battle/useDpsTimeline';
 import { useRewards } from '@/desktop/tabs/battle/useRewards';
 import { fmtAxisCompact, fmtMmSs, INVINCIBLE_NAME, LANE_COLOR_COUNT, PARTY_NAME, SERIES_COUNT } from '@/desktop/charts/dpsTimelineOption';
+import { SHOT_TEXT, shotFooterText } from '@/desktop/tabs/battle/screenshot';
+import { useToast } from '@/desktop/ui/useToast';
+import { emitDesktop } from '@/lib/desktopBridge';
 import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import { arcanaTitle } from '@/lib/arcana';
 import { BREAK_BOX, boxValueText } from '@/lib/ccParamSpecs';
@@ -30,6 +33,8 @@ import { at } from '../menus';
 import { tipSource } from '../tips';
 import { onActions, publish } from '../view';
 import type { TabSetup } from './index';
+import { useSession } from '@/desktop/session';
+import { battleSettings } from './battleSettings';
 
 const BARD_ARCANA = 2;
 // Coprime with LANE_COLOR_COUNT, as in the web chart.
@@ -54,6 +59,7 @@ export const battle: TabSetup = (active, needed) => {
     const m = useBattleTab({ active: needed });
     const ctx = useContextMenu();
     const o = { active };
+    battleSettings(m, active);
     const tl = useDpsTimeline({
         get entities() { return m.chartEntities.value; },
         get target() { return m.chartTarget.value; },
@@ -219,6 +225,7 @@ export const battle: TabSetup = (active, needed) => {
         chips.clear();
         const colors = new Map(m.chartEntities.value.map((e, k) => [e.id, k % SERIES_COUNT]));
         return {
+            extra: m.players.value.some(p => m.isOpen(p.realName)) ? m.columns.value.reduce((n, c) => n + c.width + 6, 1) : 0,
             columns: m.columns.value.map(c => ({ label: c.label, tip: c.full ?? c.label, w: c.width })),
             rows: m.players.value.map(p => {
                 const open = m.isOpen(p.realName), c = p.music;
@@ -352,6 +359,11 @@ export const battle: TabSetup = (active, needed) => {
                 if (items.length) ctx.open(at(e), items);
             });
         },
+        shot: () => {
+            const client = useSession().source.value?.ClientVersion;
+            void emitDesktop('host:shot', { context: m.shotContext.value, note: shotFooterText(__APP_VERSION__, new Date(), client) });
+        },
+        shotDone: (ok: boolean) => useToast().show(ok ? SHOT_TEXT.clipboard : SHOT_TEXT.failed),
         rewards: () => { rewardsOpen.value = !rewardsOpen.value; },
     });
     return m;

@@ -206,7 +206,7 @@ impl Overlay {
     fn show_editor(&self, s: Stage) {
         let mut editor = self.editor.borrow_mut();
         if editor.is_none() {
-            let ui = match overlay_window(OverlayEditor::new) {
+            let ui = match win::quiet(OverlayEditor::new) {
                 Ok(ui) => ui,
                 Err(e) => return eprintln!("overlay editor: {e}"),
             };
@@ -269,17 +269,9 @@ fn place(w: &slint::Window, (x, y, width, height): (i32, i32, u32, u32)) {
     w.set_size(PhysicalSize::new(width, height));
 }
 
-/// Makes a window that is not activated and has no taskbar button.
-fn overlay_window<T>(new: impl FnOnce() -> Result<T, slint::PlatformError>) -> Result<T, slint::PlatformError> {
-    win::QUIET.set(true);
-    let ui = new();
-    win::QUIET.set(false);
-    ui
-}
-
 impl Frame {
     fn new(area: (i32, i32, u32, u32), layer: &OvLayer) -> Result<Frame, slint::PlatformError> {
-        let ui = overlay_window(OverlayWindow::new)?;
+        let ui = win::quiet(OverlayWindow::new)?;
         icons::wire(&ui.global::<GameIcons>());
         let f = Frame { ui, area: Cell::new(area), used: Cell::new(Instant::now()) };
         f.fill(layer);
