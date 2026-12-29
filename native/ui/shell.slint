@@ -1,4 +1,4 @@
-import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel } from "widgets.slint";
+import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel, TipArea, DiscordMark, ScrollView } from "widgets.slint";
 
 // serde: each struct is filled from the JSON of the view with the same shape (front/src/native).
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -53,16 +53,33 @@ component StatusBar inherits Rectangle {
         if Shell.app.owner != "": Label { text: Shell.app.owner; font-size: Theme.sm; overflow: clip; }
         if Shell.app.user != "": Dim { text: Shell.app.user; overflow: clip; }
         if Shell.app.replay != "": Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
-        Label { text: Shell.app.replay; color: Theme.accent; font-size: Theme.sm; horizontal-stretch: 1; }
+        Label {
+            text: Shell.app.replay;
+            color: Theme.accent;
+            font-size: Theme.sm;
+            horizontal-stretch: 1;
+            TipArea { tip: Shell.app.replay; }
+        }
         if Shell.app.replaying: VerticalLayout {
             alignment: center;
             Btn { small: true; danger: true; text: "結束重播"; clicked => { Act.run("app.stopReplay"); } }
         }
         if Shell.update.kind != "": HorizontalLayout {
             spacing: 6px;
+            if Shell.update.kind == "downloading": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 64px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.line;
+                    Rectangle { x: 0; width: parent.width * Shell.update.percent / 100; border-radius: 2px; background: Theme.accent; }
+                }
+            }
             Label {
                 font-size: Theme.sm;
-                overflow: clip;
+                max-width: 280px;
+                TipArea { tip: Shell.update.kind == "error" ? Shell.update.error : ""; }
                 color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
                 text: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
                     : Shell.update.kind == "applying" ? "正在重新啟動…" : Shell.update.error;
@@ -128,7 +145,11 @@ component TabButton inherits Rectangle {
         if !root.icon-only && Shell.app.labels != "icon": Label { text: root.def.label; color: root.current ? Theme.accent : Theme.text; overflow: clip; }
     }
     if root.current: Rectangle { y: parent.height - 2px; height: 2px; background: Theme.accent; }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { Act.text("app.tab", root.def.id); } }
+    hit := TipArea {
+        tip: root.icon-only || Shell.app.labels == "icon" ? root.def.label : "";
+        mouse-cursor: pointer;
+        clicked => { Act.text("app.tab", root.def.id); }
+    }
 }
 
 component TabBar inherits Rectangle {
@@ -152,6 +173,35 @@ component TabBar inherits Rectangle {
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }
 
+/// Btn has no drawn icon, so the primary button with the Discord logo is its own.
+component LoginButton inherits Rectangle {
+    height: 28px;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.text;
+    background: hit.has-hover && !Shell.license.busy ? Theme.accent.brighter(12%) : Theme.accent;
+    opacity: Shell.license.busy ? 0.45 : 1;
+    accessible-role: button;
+    accessible-label: "用 Discord 登入";
+    accessible-action-default => { Act.run("license.start"); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if Shell.license.busy: VerticalLayout { alignment: center; Spinner { width: 14px; height: 14px; } }
+        VerticalLayout { alignment: center; DiscordMark { fill: #16181d; } }
+        Label { text: "用 Discord 登入"; color: #16181d; overflow: clip; }
+    }
+    focus := FocusScope {
+        enabled: !Shell.license.busy;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { Act.run("license.start"); return accept; }
+            reject
+        }
+    }
+    hit := TouchArea { enabled: !Shell.license.busy; mouse-cursor: pointer; clicked => { Act.run("license.start"); } }
+}
+
 component LicenseScreen inherits VerticalLayout {
     alignment: center;
     HorizontalLayout {
@@ -172,7 +222,7 @@ component LicenseScreen inherits VerticalLayout {
                 if Shell.license.state != "waiting": VerticalLayout {
                     spacing: 14px;
                     Dim { text: "用 Discord 登入即可啟用。"; horizontal-alignment: center; }
-                    Btn { primary: true; text: "用 Discord 登入"; horizontal-stretch: 1; enabled: !Shell.license.busy; clicked => { Act.run("license.start"); } }
+                    LoginButton {}
                     if Shell.license.message != "": Alert { kind: Shell.license.state == "error" ? "error" : "info"; text: Shell.license.message; }
                 }
             }
@@ -184,6 +234,11 @@ component MenuBox inherits Rectangle {
     TouchArea {
         clicked => { Act.run("menu.close"); }
         pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Act.run("menu.close"); } }
+    }
+    FocusScope {
+        width: 0;
+        init => { self.focus(); }
+        key-pressed(e) => { if (e.text == Key.Escape) { Act.run("menu.close"); return accept; } reject }
     }
     box := Rectangle {
         x: max(4px, min(Shell.menu.x * 1px, root.width - self.width - 4px));
@@ -239,25 +294,8 @@ export component ShellFrame inherits Rectangle {
     }
 }
 
-/// Drawn after the tabs: message box, menu, tooltip and toasts.
-export component ShellOverlays inherits Rectangle {
-    if Shell.app.message != "": Dialog {
-        width: parent.width;
-        height: parent.height;
-        title: "訊息";
-        closed => { Act.run("app.closeMessage"); }
-        Text { text: Shell.app.message; color: Theme.text; wrap: word-wrap; }
-        HorizontalLayout { alignment: end; Btn { primary: true; text: "確定"; clicked => { Act.run("app.closeMessage"); } } }
-    }
-    if Shell.tray-hint: Dialog {
-        width: parent.width;
-        height: parent.height;
-        title: "mogugi 仍在執行";
-        closed => { Shell.tray-hint-read(); }
-        Text { text: "mogugi 會繼續在背景執行，可從右下角系統匣圖示叫出或結束。"; color: Theme.text; wrap: word-wrap; }
-        HorizontalLayout { alignment: end; Btn { primary: true; text: "知道了"; clicked => { Shell.tray-hint-read(); } } }
-    }
-    if Shell.menu.items.length > 0: MenuBox { width: parent.width; height: parent.height; }
+/// The one tooltip of a window; put it last.
+export component TipBox inherits Rectangle {
     if Tips.shown != "": Rectangle {
         x: max(4px, min(Tips.x, root.width - self.width - 4px));
         y: Tips.y + self.height + 6px > root.height ? max(4px, Tips.y - self.height - 34px) : Tips.y + 4px;
@@ -269,12 +307,46 @@ export component ShellOverlays inherits Rectangle {
         border-radius: Theme.radius;
         tip := Text { x: 8px; y: 5px; width: min(self.preferred-width, 360px); text: Tips.shown; color: Theme.text; font-size: Theme.sm; wrap: word-wrap; }
     }
+}
+
+/// Drawn after the tabs: message box, menu, tooltip and toasts.
+export component ShellOverlays inherits Rectangle {
+    if Shell.app.message != "": Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "訊息";
+        closed => { Act.run("app.closeMessage"); }
+        // The lines add up, so a long box scrolls and keeps its button.
+        Rectangle {
+            height: min(lines.preferred-height, root.height - 180px);
+            scroll := ScrollView {
+                content-width: self.visible-width;
+                content-height: lines.preferred-height;
+                lines := VerticalLayout {
+                    width: scroll.visible-width;
+                    Text { text: Shell.app.message; color: Theme.text; wrap: word-wrap; }
+                }
+            }
+        }
+        HorizontalLayout { alignment: end; Btn { primary: true; text: "確定"; clicked => { Act.run("app.closeMessage"); } } }
+    }
+    if Shell.tray-hint: Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "mogugi 仍在執行";
+        closed => { Shell.tray-hint-read(); }
+        Text { text: "mogugi 會繼續在背景執行，可從右下角系統匣圖示叫出或結束。"; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; Btn { primary: true; text: "知道了"; clicked => { Shell.tray-hint-read(); } } }
+    }
+    if Shell.menu.items.length > 0: MenuBox { width: parent.width; height: parent.height; }
+    TipBox { width: parent.width; height: parent.height; }
     VerticalLayout {
         y: parent.height - self.preferred-height - 20px;
         height: self.preferred-height;
         spacing: 6px;
         for t in Shell.toasts: HorizontalLayout {
-            alignment: center;
+            alignment: end;
+            padding-right: 16px;
             Rectangle {
                 background: Theme.surface-2;
                 border-width: 1px;
