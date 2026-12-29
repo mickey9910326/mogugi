@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7
 # Release script for MOGUGI
 #
-# Builds frontend, backend (with version embedded via -ldflags),
+# Builds frontend, native UI and backend (with version embedded via -ldflags),
 # and packages the result into dist/mogugi_<version>.zip.
 #
 # Usage:
@@ -24,7 +24,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
 # Steps are numbered for the operator; the Go test step disappears under
 # -SkipTest, so the total is computed rather than hard-coded.
-$stepTotal = if ($SkipTest) { 4 } else { 5 }
+$stepTotal = if ($SkipTest) { 5 } else { 6 }
 $stepNo = 0
 function Write-Step($name) {
     $script:stepNo++
@@ -237,6 +237,17 @@ try {
 
 if ($frontendError) {
     Write-Host $frontendError -ForegroundColor Red
+    exit 1
+}
+
+# ── Native UI ────────────────────────────────────────────────────────────────
+# After the version sync: the scripts of the UI carry the version too.
+Write-Step "Native UI$(if (-not $SkipTest) { ': tests and build' })"
+. (Join-Path $PSScriptRoot 'ui-lib.ps1')
+try {
+    Build-NativeUI -Test:(-not $SkipTest)
+} catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
 }
 

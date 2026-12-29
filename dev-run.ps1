@@ -46,4 +46,10 @@ if (Test-Path $licenseFile) {
     Write-Host "license: none at $licenseFile - activate once in the UI and it will persist" -ForegroundColor Yellow
 }
 
+# `go run` would unpack the embedded UI into its temp directory on every run.
+$ui = Join-Path $PSScriptRoot 'native\target\i686-pc-windows-msvc\release\mogugi-ui.exe'
+if (-not $env:MOGUGI_UI -and (Test-Path $ui)) {
+    $env:MOGUGI_UI = $ui
+}
+
 go run -ldflags $ldflags ./cmd/mogugi @args

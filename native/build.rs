@@ -15,6 +15,18 @@ fn arcana_icons() {
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("arcana.rs"), code).unwrap();
 }
 
+/// What Task Manager and the taskbar show; tools/build-icons.ps1 makes the icon.
+fn exe_resource() {
+    let icon = "../assets/out/mogugi.ico";
+    println!("cargo:rerun-if-changed={icon}");
+    let mut r = winresource::WindowsResource::new();
+    r.set("ProductName", "mogugi").set("FileDescription", "mogugi");
+    if Path::new(icon).exists() {
+        r.set_icon(icon);
+    }
+    r.compile().expect("the Windows SDK has rc.exe");
+}
+
 fn main() {
     // The Slint compiler recurses deeply; a debug build overflows the default stack.
     std::thread::Builder::new().stack_size(64 << 20).spawn(run).expect("start a thread").join().expect("build script");
@@ -22,6 +34,7 @@ fn main() {
 
 fn run() {
     arcana_icons();
+    exe_resource();
     let config = slint_build::CompilerConfiguration::new().with_style("fluent-dark".into());
     slint_build::compile_with_config("ui/app.slint", config).expect("the UI compiles");
 }

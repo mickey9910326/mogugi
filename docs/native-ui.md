@@ -1,6 +1,6 @@
 # The native UI
 
-mogugi has two programs: the backend (Go, `cmd/mogugislint`) and the UI (Rust with
+mogugi has two programs: the backend (Go, `cmd/mogugi`) and the UI (Rust with
 [Slint](https://slint.dev), `native/`). The backend starts the UI and restarts it after a crash.
 Everything the UI shows is worked out by the TypeScript of the web UI, run by a small
 interpreter (QuickJS) inside the UI program. Rust and Slint only draw.
@@ -21,7 +21,28 @@ Why: the rules exist once, their vitest tests hold for both UIs, and no browser 
 | `native/ui/widgets.slint` | shared widgets; look here before drawing something new |
 | `native/ui/tabs/<id>.slint`, `native/src/tabs/<id>.rs` | one tab |
 
-Build with `./build-slint.ps1`. The UI is a 32-bit program because the scripts' data then takes half the memory.
+Build with `./build.ps1`, or `-UIOnly` without the web page. The UI is a 32-bit program because the scripts' data then takes half the memory.
+
+A release is still one exe: `ui-lib.ps1` packs the UI into `internal/shell/ui/` for `go:embed`, and the
+backend writes it beside itself when it differs (`extract.go`). `MOGUGI_UI` names another UI program.
+
+## Backend and UI
+
+Besides HTTP and the socket they talk in lines, `name`, a tab, then JSON: the backend writes to the UI's
+stdin, the UI to its stdout (its stderr goes to the log). The closed pipe ends the UI.
+
+| From | Messages |
+|---|---|
+| backend | `win:show-main`, `win:quit`, `win:overlay-open/close/show/hide/raise`, `win:overlay-bounds [x,y,w,h]`, `win:overlay-through bool`, `overlay:state`, `config:changed` |
+| UI | `overlay:*` (as in `overlayProtocol.ts`), `replay:start`, `replay:stop`, `win:bounds`, `desktop:tray-hint-ack`, `control:open-browser` |
+
+The backend follows the game window, owns the hotkeys and saves the settings (`internal/shell/`).
+
+## Overlay
+
+A second interpreter runs `front/src/native/overlay.ts`. Locked, `clusters()` joins overlapping frames and
+each group gets a window of its own size (`native/src/overlay.rs`); while the layout is edited there is one
+window over the whole game. `overlayDraw.ts` works out every position, Slint only draws them.
 
 ## Adding or changing a tab
 
