@@ -1,7 +1,12 @@
 use crate::*;
 
-adopt! {}
+adopt! {
+    CharChip {};
+    CharEquip { chips };
+    CharRow { equips };
+    CharListVm { rows };
+}
 
-pub fn apply(_ui: &MainWindow, _channel: &str, _json: &str) -> bool {
-    false
+pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
+    views!(ui, channel, json; "characters.list" => Characters.list)
 }
