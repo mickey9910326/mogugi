@@ -1,22 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { statRows, type GearStatKey } from '@/lib/gearStats';
-import { loadSetting, saveSetting } from '@/lib/settingsStorage';
+import type { GearStatKey } from '@/lib/gearStats';
 import StatLines from './StatLines.vue';
+import { useFoldedList } from './useFoldedList';
 
 // The single items of a source behind a button, with the sum always in sight. The choice is remembered per source.
 const props = defineProps<{ id: string; count: number; sum: Partial<Record<GearStatKey, number>>; critCap?: number | null }>();
-
-const KEY = 'equipmentOpenLists';
-const stored = () => loadSetting<string[]>(KEY, [], (v): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string'));
-const open = ref(false);
-watch(() => props.id, id => { open.value = stored().includes(id); }, { immediate: true });
-function toggle() {
-    open.value = !open.value;
-    // Read again: another list may have been switched since.
-    saveSetting(KEY, [...stored().filter(id => id !== props.id), ...(open.value ? [props.id] : [])]);
-}
-const sumRows = computed(() => statRows(props.sum, props.critCap));
+const { open, toggle, sumRows } = useFoldedList(props);
 </script>
 
 <template>

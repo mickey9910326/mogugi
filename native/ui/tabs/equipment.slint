@@ -1,8 +1,973 @@
-import { Act, Empty, Theme } from "../widgets.slint";
+import { Act, Btn, Check, Dim, GameIcon, GameIcons, Icon, Label, ListView, Mdi, Panel, ScrollView, Segmented, Theme, TipArea } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqTop { auto-fetch: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqRead { state: string, label: string, method: string, time: string, note: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqGuide { open: bool, summary: string, all: bool, replay: bool, items: [EqRead] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqCode { has: bool, preview: string, lacking: string, long: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqFolds { info: bool, stats: bool, board: bool, detail: bool, table: bool, extra: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqInfo { label: string, value: string, state: string, missing: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqStat { key: string, label: string, value: string, partial: string, cap: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqStatGroup { rows: [EqStat] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqStats { warning: string, loading: bool, groups: [EqStatGroup], others-count: int, others-open: bool, others: [EqStat], note: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqSlot { pocket: int, label: string, has: bool, id: int, name: string, brief: string, none: string, tall: bool, compact: bool, empty: bool, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqSlotRow { label: string, cells: [EqSlot] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqSource { key: string, label: string, value: string, extra: string, tone: string, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqBoard { set: int, main: [EqSlot], rows: [EqSlotRow], runes: [EqSource], lines: [EqSource] }
+/// A line of the detail or of an item tooltip.
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqLine { kind: string, left: string, right: string, key: string, tone: string, on: bool, swatch: int }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqDetail { key: string, lines: [EqLine] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqColumn { label: string, w: float }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqRow { key: string, level: int, group: bool, toggle: int, slot: string, name: string, extra: string, under: string, dim: bool, cells: [string] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqTable { warning: string, other-button: string, expand-button: string, columns: [EqColumn], rows: [EqRow], foot: [string] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqPart { id: string, title: string, summary: string, has: bool, open: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqEffect { icon: int, name: string, text: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqChart { skill: int, name: string, effects: [EqEffect] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqCard { blank: bool, icon: int, name: string, level: string, type: string, text: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqCardGroup { type: int, name: string, cards: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqTrait { trait: bool, icon: int, category: int, name: string, level: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqName { a: string, b: string, c: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct EqExtra {
+    parts: [EqPart], tabs: [string], tab: int, chart: [EqChart], chart-note: string, deck-note: string, deck: [EqCard],
+    bonuses: [string], deck-open: bool, rest-title: string, rest-note: string, rest: [EqCardGroup],
+    traits: [EqTrait], pets: [EqName], dolls: [EqName],
+}
 
 export global Equipment {
+    in property <EqTop> top;
+    in property <EqGuide> guide;
+    in property <EqCode> code;
+    in property <EqFolds> folds;
+    in property <[EqInfo]> info;
+    in property <EqStats> stats;
+    in property <EqBoard> board;
+    in property <EqDetail> detail;
+    in property <[EqLine]> tip;
+    in property <EqTable> table;
+    in property <EqExtra> extra;
+}
+
+/// Where the hovered slot is, for its tooltip.
+global Hovered {
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+}
+
+/// Text that wraps in the width it gets.
+component Wrap inherits Text {
+    color: Theme.text;
+    font-size: Theme.md;
+    wrap: word-wrap;
+    horizontal-stretch: 1;
+}
+
+component Head4 inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 8px;
+    padding-bottom: 2px;
+    Dim { text: root.text; }
+}
+
+component Fold inherits HorizontalLayout {
+    in property <bool> open;
+    in property <string> text;
+    in property <string> note;
+    in property <bool> strong;
+    callback clicked;
+    TouchArea {
+        width: row.preferred-width;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        row := HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Icon { glyph: root.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+            Label { text: root.text; font-weight: root.strong ? 700 : 400; overflow: clip; }
+            if root.note != "": Dim { text: root.note; overflow: clip; }
+        }
+    }
+    Rectangle {}
+}
+
+/// A titled block that folds.
+component Block inherits Panel {
+    in property <string> title;
+    in property <bool> open;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        alignment: start;
+        Fold { open: root.open; text: root.title; strong: true; clicked => { Act.text("equipment.fold", root.title); } }
+        @children
+    }
+}
+
+export component LineView inherits Rectangle {
+    in property <EqLine> line;
+    property <bool> tip: root.line.kind == "tip-title" || root.line.kind == "tip-section" || root.line.kind == "tip-line"
+        || root.line.kind == "tip-desc" || root.line.kind == "tip-roll" || root.line.kind == "tip-color" || root.line.kind == "tip-gap";
+    property <color> ink: root.line.tone == "dim" ? Theme.dim : root.line.tone == "warn" ? Theme.warn : Theme.text;
+    background: root.tip ? #0c0c0ef5 : transparent;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        padding-left: root.tip ? 10px : 0px;
+        padding-right: self.padding-left;
+        if root.line.kind == "title": VerticalLayout {
+            padding-bottom: 6px;
+            Wrap { text: root.line.left; font-size: Theme.lg; font-weight: 700; }
+        }
+        if root.line.kind == "head": Head4 { text: root.line.left; }
+        if root.line.kind == "gap": Rectangle { height: 5px; }
+        if root.line.kind == "line": HorizontalLayout {
+            padding-top: 2px;
+            padding-bottom: 2px;
+            spacing: 8px;
+            Wrap { text: root.line.left; color: root.ink; }
+            if root.line.right != "": Text { text: root.line.right; color: root.ink; font-size: Theme.md; horizontal-alignment: right; }
+        }
+        if root.line.kind == "stat": HorizontalLayout {
+            padding-left: 12px;
+            padding-top: 1px;
+            padding-bottom: 1px;
+            spacing: 8px;
+            Wrap { text: root.line.left; color: Theme.dim; }
+            Text { text: root.line.right; color: root.line.tone == "dim" ? Theme.dim : Theme.text; font-family: Theme.num-font; font-size: Theme.md; horizontal-alignment: right; }
+        }
+        if root.line.kind == "text": Wrap { text: root.line.left; color: root.ink; }
+        if root.line.kind == "toggle": Fold { height: 24px; open: root.line.on; text: root.line.left; clicked => { Act.run("equipment.toggleList"); } }
+        if root.line.kind == "open": HorizontalLayout {
+            spacing: 4px;
+            VerticalLayout { alignment: start; Icon { glyph: root.line.on ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; } }
+            Wrap { text: root.line.left; color: root.ink; }
+            if root.line.right != "": Dim { text: root.line.right; }
+        }
+        if root.line.kind == "tip-gap": Rectangle { height: 6px; }
+        if root.line.kind == "tip-title": Wrap { text: root.line.left; color: #f8e9a1; font-weight: 700; horizontal-alignment: center; }
+        if root.line.kind == "tip-section": HorizontalLayout {
+            padding-top: 5px;
+            padding-bottom: 2px;
+            alignment: start;
+            Rectangle {
+                background: #3a3a44;
+                border-radius: 2px;
+                HorizontalLayout { padding-left: 8px; padding-right: 8px; Label { text: root.line.left; font-weight: 700; overflow: clip; } }
+            }
+        }
+        if root.line.kind == "tip-line": HorizontalLayout {
+            alignment: root.line.right != "" ? start : stretch;
+            Wrap { text: root.line.left; color: root.line.tone == "mw" ? #8fb7ff : #dddddd; }
+            if root.line.right != "": Text { text: root.line.right; color: #8fb7ff; font-size: Theme.md; }
+        }
+        if root.line.kind == "tip-desc" || root.line.kind == "tip-roll": HorizontalLayout {
+            padding-left: 10px;
+            Wrap { text: root.line.left; color: root.line.kind == "tip-roll" ? #ffcf70 : #a8a8b0; }
+        }
+        if root.line.kind == "tip-color": HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Rectangle { width: 10px; height: 10px; background: Theme.rgb(root.line.swatch); border-width: 1px; border-color: #777; }
+            }
+            Label { text: root.line.left; overflow: clip; }
+            Label { text: root.line.right; color: #a8a8b0; overflow: clip; }
+        }
+    }
+    if root.line.kind == "open": TouchArea { mouse-cursor: pointer; clicked => { Act.text("equipment.toggleTip", root.line.key); } }
+}
+
+component Guide inherits Panel {
+    VerticalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        TouchArea {
+            height: 22px;
+            mouse-cursor: pointer;
+            clicked => { Act.run("equipment.guide"); }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Icon { glyph: Equipment.guide.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                Label { text: "裝備讀取流程"; font-weight: 700; overflow: clip; }
+                Label { text: Equipment.guide.summary; color: Equipment.guide.all ? Theme.ok : Theme.warn; overflow: clip; }
+            }
+        }
+        if Equipment.guide.open: VerticalLayout {
+            spacing: 2px;
+            Wrap {
+                text: Equipment.guide.replay ? "正在重播錄製，沒讀到的項目無法補上。" : "先開 mogugi，再開遊戲登入（遊戲已經開著就關掉再登入），然後進一次個人農場，就會全部讀到。";
+                color: Theme.dim;
+                font-size: Theme.sm;
+            }
+            HorizontalLayout {
+                height: 22px;
+                spacing: 12px;
+                Rectangle { width: 16px; }
+                Dim { width: 120px; text: "項目"; }
+                if !Equipment.guide.replay: Dim { width: 110px; text: "偵測方式"; }
+                Dim { width: 90px; text: "偵測時間"; }
+                Dim { text: "備註"; horizontal-stretch: 1; }
+            }
+            for it in Equipment.guide.items: VerticalLayout {
+                Rectangle { height: 1px; background: Theme.line; }
+                entry := HorizontalLayout {
+                    padding-top: 3px;
+                    padding-bottom: 3px;
+                    spacing: 12px;
+                    property <bool> good: it.state == "read" || it.state == "none";
+                    Icon { width: 16px; glyph: entry.good ? Mdi.check : it.state == "failed" ? Mdi.alert-outline : Mdi.circle-outline; color: entry.good ? Theme.ok : Theme.warn; }
+                    Label { width: 120px; text: it.label; }
+                    if !Equipment.guide.replay: Dim { width: 110px; text: it.method; font-size: Theme.md; }
+                    Label { width: 90px; text: it.time; }
+                    Wrap { text: it.note; color: entry.good ? Theme.dim : Theme.warn; }
+                }
+            }
+        }
+    }
+}
+
+component CodeBar inherits VerticalLayout {
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "裝備代碼"; color: Theme.dim; overflow: clip; }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 100px;
+            height: 28px;
+            border-width: 1px;
+            border-radius: Theme.radius;
+            border-color: Theme.line;
+            background: Theme.bg-deep;
+            clip: true;
+            Label {
+                x: 7px;
+                width: parent.width - 14px;
+                height: parent.height;
+                text: Equipment.code.preview != "" ? Equipment.code.preview : Equipment.code.has ? "" : "讀到角色與裝備後會出現";
+                color: Equipment.code.preview != "" ? Theme.text : Theme.dim;
+            }
+            TipArea {
+                enabled: Equipment.code.preview != "";
+                tip: Equipment.code.preview != "" ? "點一下複製完整代碼" : "";
+                mouse-cursor: pointer;
+                clicked => { Act.run("equipment.copyCode"); }
+            }
+        }
+        Btn { text: "複製"; enabled: Equipment.code.preview != ""; clicked => { Act.run("equipment.copyCode"); } }
+        Btn { text: "在網頁開啟"; enabled: Equipment.code.preview != ""; clicked => { Act.run("equipment.openCode"); } }
+    }
+    if Equipment.code.lacking != "": Wrap { text: Equipment.code.lacking; color: Theme.warn; font-size: Theme.sm; }
+    if Equipment.code.long: Wrap { text: "代碼太長，「在網頁開啟」可能打不開。請按「複製」後到網頁貼上。"; color: Theme.warn; font-size: Theme.sm; }
+}
+
+component InfoView inherits VerticalLayout {
+    if Equipment.info.length == 0: Dim { text: "還沒讀到"; }
+    for r in Equipment.info: VerticalLayout {
+        HorizontalLayout {
+            padding: 4px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            Label { text: r.label; color: Theme.dim; overflow: clip; }
+            Text {
+                text: r.value;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                font-size: Theme.md;
+                color: r.state == "ok" ? Theme.ok : r.state == "short" ? Theme.accent : Theme.text;
+                wrap: word-wrap;
+            }
+        }
+        if r.missing != "": HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-bottom: 3px;
+            Wrap { text: r.missing; color: Theme.dim; font-size: Theme.sm; horizontal-alignment: right; }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+    }
+}
+
+component StatRow inherits Rectangle {
+    in property <EqStat> s;
+    height: max(22px, row.preferred-height);
+    background: area.has-hover ? Theme.surface-2 : transparent;
+    row := HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 6px;
+        Wrap { text: root.s.label; color: Theme.dim; vertical-alignment: center; }
+        if root.s.cap != "": Dim { text: root.s.cap; font-size: Theme.xs; }
+        if root.s.partial != "": Dim { text: root.s.partial; font-size: Theme.xs; }
+        Label { text: root.s.value; font-family: Theme.num-font; horizontal-alignment: right; overflow: clip; }
+    }
+    area := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Act.at("equipment.statMenu", root.s.key, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component StatsView inherits VerticalLayout {
+    spacing: 4px;
+    if Equipment.stats.warning != "": Wrap { text: Equipment.stats.warning; color: Theme.warn; font-size: Theme.sm; }
+    if Equipment.stats.loading: Dim { text: "讀取遊戲資料中"; }
+    for g[i] in Equipment.stats.groups: VerticalLayout {
+        if i > 0: Rectangle { height: 1px; background: Theme.line; }
+        for s in g.rows: StatRow { s: s; }
+    }
+    if Equipment.stats.others-count > 0: VerticalLayout {
+        Rectangle { height: 1px; background: Theme.line; }
+        Fold {
+            height: 24px;
+            open: Equipment.stats.others-open;
+            text: "其他素質（" + Equipment.stats.others-count + " 項）";
+            clicked => { Act.run("equipment.otherStats"); }
+        }
+        for s in Equipment.stats.others: StatRow { s: s; }
+    }
+    Wrap { text: Equipment.stats.note; color: Theme.dim; font-size: Theme.sm; }
+}
+
+/// One worn-gear cell, selectable as a stat source.
+component Slot inherits Rectangle {
+    in property <EqSlot> c;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: root.c.on ? Theme.accent : area.has-hover ? Theme.dim : Theme.line;
+    background: root.c.on ? Theme.surface-2 : Theme.surface;
+    clip: true;
+    height: root.c.compact ? 84px : root.c.tall ? 180px : 132px;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 2px;
+        Dim { text: root.c.label; horizontal-alignment: left; }
+        if root.c.has && !root.c.compact: HorizontalLayout {
+            alignment: center;
+            GameIcon { kind: "item"; id: root.c.id; width: 48px; }
+        }
+        if root.c.has: Text {
+            text: root.c.name;
+            color: Theme.text;
+            font-size: Theme.md;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 34px;
+        }
+        if root.c.has: Text {
+            text: root.c.brief;
+            color: Theme.dim;
+            font-size: Theme.xs;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-stretch: 1;
+            vertical-alignment: top;
+        }
+        if !root.c.has: Text { text: root.c.none; color: Theme.dim; vertical-stretch: 1; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Act.text("equipment.select", "p:" + root.c.pocket); }
+        changed has-hover => {
+            if (self.has-hover && root.c.has) {
+                Hovered.x = self.absolute-position.x;
+                Hovered.y = self.absolute-position.y;
+                Hovered.w = self.width;
+                Act.int("equipment.hover", root.c.pocket);
+            } else {
+                Act.int("equipment.hover", 0);
+            }
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Act.int("equipment.hover", 0);
+                Act.at("equipment.slotMenu", root.c.pocket, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component SourceBtn inherits Rectangle {
+    in property <bool> on;
+    in property <string> key;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: root.on ? Theme.accent : area.has-hover ? Theme.dim : Theme.line;
+    background: root.on ? Theme.surface-2 : Theme.surface;
+    area := TouchArea { mouse-cursor: pointer; clicked => { Act.text("equipment.select", root.key); } }
+    @children
+}
+
+component BoardView inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        Dim { text: "裝備"; horizontal-stretch: 1; }
+        Segmented { options: ["I", "II"]; index: Equipment.board.set; picked(i) => { Act.int("equipment.set", i); } }
+    }
+    // 3x3; only the middle row is tall.
+    main := Rectangle {
+        property <length> cell: (root.width - 12px) / 3;
+        height: 456px;
+        for c[i] in Equipment.board.main: Slot {
+            x: mod(i, 3) * (main.cell + 6px);
+            y: i < 3 ? 0px : i < 6 ? 138px : 324px;
+            width: main.cell;
+            c: c;
+        }
+    }
+    for row in Equipment.board.rows: VerticalLayout {
+        spacing: 4px;
+        Head4 { text: row.label; }
+        grid := Rectangle {
+            property <int> columns: max(1, floor((root.width + 6px) / 102px));
+            property <length> cell: (root.width - (self.columns - 1) * 6px) / self.columns;
+            height: ceil(row.cells.length / self.columns) * 90px - 6px;
+            for c[i] in row.cells: Slot {
+                x: mod(i, grid.columns) * (grid.cell + 6px);
+                y: floor(i / grid.columns) * 90px;
+                width: grid.cell;
+                c: c;
+            }
+        }
+    }
+    Head4 { text: "歐甘符文"; }
+    runes := Rectangle {
+        property <int> columns: max(1, floor((root.width + 6px) / 102px));
+        property <length> cell: (root.width - (self.columns - 1) * 6px) / self.columns;
+        height: ceil(Equipment.board.runes.length / self.columns) * 74px - 6px;
+        for s[i] in Equipment.board.runes: SourceBtn {
+            x: mod(i, runes.columns) * (runes.cell + 6px);
+            y: floor(i / runes.columns) * 74px;
+            width: runes.cell;
+            height: 68px;
+            key: s.key;
+            on: s.on;
+            VerticalLayout {
+                padding: 6px;
+                alignment: center;
+                spacing: 2px;
+                Dim { text: s.label; horizontal-alignment: center; }
+                Label { text: s.value; horizontal-alignment: center; }
+                if s.extra != "": Dim { text: s.extra; horizontal-alignment: center; }
+            }
+        }
+    }
+    Head4 { text: "其他加成"; }
+    for s in Equipment.board.lines: SourceBtn {
+        key: s.key;
+        on: s.on;
+        height: body.preferred-height;
+        body := HorizontalLayout {
+            padding: 8px;
+            spacing: 8px;
+            Label { text: s.label; overflow: clip; }
+            // The farm summary goes under the state where both do not fit.
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Wrap {
+                    text: s.value;
+                    horizontal-alignment: right;
+                    color: s.tone == "none" ? Theme.dim : s.tone == "ok" ? Theme.ok : s.tone == "short" ? Theme.accent : Theme.text;
+                    font-size: s.tone == "none" ? Theme.sm : Theme.md;
+                }
+                if s.extra != "": Wrap { text: s.extra; horizontal-alignment: right; color: Theme.dim; font-size: Theme.sm; }
+            }
+        }
+    }
+}
+
+component DetailLines inherits VerticalLayout {
+    alignment: start;
+    for l in Equipment.detail.lines: LineView { line: l; }
+}
+
+component TableView inherits VerticalLayout {
+    property <length> name-w: 216px;
+    property <length> cols-w: self.part(0) + self.part(8) + self.part(16) + self.part(24);
+    property <length> view-w: root.width - self.name-w - 2px;
+    property <length> scroll: 0px;
+    property <length> offset: max(0px, min(self.scroll, self.cols-w - self.view-w));
+    property <length> spare: max(0px, self.view-w - self.cols-w) / max(1, Equipment.table.columns.length);
+    // No loops in Slint: there are at most 32 columns.
+    pure function w(i: int) -> length { return i < Equipment.table.columns.length ? Equipment.table.columns[i].w * 1px : 0px; }
+    pure function part(i: int) -> length {
+        return root.w(i) + root.w(i + 1) + root.w(i + 2) + root.w(i + 3) + root.w(i + 4) + root.w(i + 5) + root.w(i + 6) + root.w(i + 7);
+    }
+    spacing: 6px;
+    if Equipment.table.warning != "": Wrap { text: Equipment.table.warning; color: Theme.warn; font-size: Theme.sm; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        if Equipment.table.other-button != "": Btn { small: true; text: Equipment.table.other-button; clicked => { Act.run("equipment.otherColumns"); } }
+        Btn { small: true; text: Equipment.table.expand-button; clicked => { Act.run("equipment.expandAll"); } }
+    }
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        clip: true;
+        height: frame.preferred-height + 2px;
+        TouchArea {
+            scroll-event(e) => {
+                if (e.delta-x == 0px || root.cols-w <= root.view-w) { return reject; }
+                root.scroll = max(0px, min(root.cols-w - root.view-w, root.offset - e.delta-x));
+                accept
+            }
+            frame := VerticalLayout {
+                padding: 1px;
+                HorizontalLayout {
+                    height: 26px;
+                    Rectangle { width: root.name-w; Dim { x: 8px; text: "來源"; } }
+                    Rectangle {
+                        clip: true;
+                        HorizontalLayout {
+                            x: -root.offset;
+                            width: max(root.cols-w, root.view-w);
+                            for c in Equipment.table.columns: Dim { width: c.w * 1px + root.spare; text: c.label + " "; horizontal-alignment: right; overflow: clip; }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                ListView {
+                    height: min(Equipment.table.rows.length * 27px, 360px);
+                    for r in Equipment.table.rows: Rectangle {
+                        height: line.preferred-height + 1px;
+                        background: r.group ? Theme.surface-2 : Theme.surface;
+                        line := HorizontalLayout {
+                            Rectangle {
+                                width: root.name-w;
+                                height: max(26px, label.preferred-height);
+                                label := HorizontalLayout {
+                                    padding: 4px;
+                                    padding-left: 8px + r.level * 16px;
+                                    spacing: 5px;
+                                    if r.toggle > 0: VerticalLayout {
+                                        alignment: start;
+                                        Icon { glyph: r.toggle == 2 ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                                    }
+                                    if r.slot != "": VerticalLayout { alignment: start; Dim { text: r.slot; font-size: Theme.md; overflow: clip; } }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Wrap { text: r.name; color: r.dim ? Theme.dim : Theme.text; }
+                                        if r.extra != "": Wrap { text: r.extra; color: Theme.dim; font-size: Theme.xs; }
+                                        if r.under != "": Wrap { text: r.under; color: Theme.dim; font-size: Theme.xs; }
+                                    }
+                                }
+                                TouchArea {
+                                    mouse-cursor: r.toggle > 0 ? pointer : default;
+                                    clicked => { if (r.toggle > 0) { Act.text("equipment.toggleRow", r.key); } }
+                                    pointer-event(e) => {
+                                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && r.level == 1) {
+                                            Act.at("equipment.rowMenu", r.key, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { width: 1px; background: Theme.line; }
+                            Rectangle {
+                                clip: true;
+                                HorizontalLayout {
+                                    x: -root.offset;
+                                    width: max(root.cols-w, root.view-w);
+                                    for c[i] in r.cells: Text {
+                                        width: Equipment.table.columns[i].w * 1px + root.spare;
+                                        text: c + " ";
+                                        color: r.dim ? Theme.dim : Theme.text;
+                                        font-family: Theme.num-font;
+                                        font-size: Theme.md;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                Rectangle {
+                    height: 26px;
+                    background: Theme.surface-2;
+                    HorizontalLayout {
+                        Rectangle { width: root.name-w + 1px; Label { x: 8px; text: "素質資訊"; } }
+                        Rectangle {
+                            clip: true;
+                            HorizontalLayout {
+                                x: -root.offset;
+                                width: max(root.cols-w, root.view-w);
+                                for c[i] in Equipment.table.foot: Text {
+                                    width: Equipment.table.columns[i].w * 1px + root.spare;
+                                    text: c + " ";
+                                    color: Theme.text;
+                                    font-family: Theme.num-font;
+                                    font-size: Theme.md;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.cols-w > root.view-w: Rectangle {
+        height: 10px;
+        background: Theme.bg-deep;
+        border-radius: 5px;
+        property <length> thumb: max(30px, self.width * (root.view-w / root.cols-w));
+        Rectangle {
+            x: (parent.width - self.width) * (root.offset / (root.cols-w - root.view-w));
+            width: parent.thumb;
+            height: parent.height;
+            border-radius: 5px;
+            background: drag.has-hover || drag.pressed ? Theme.dim : Theme.line;
+        }
+        drag := TouchArea {
+            function seek() {
+                root.scroll = max(0.0, min(1.0, (self.mouse-x - parent.thumb / 2) / (parent.width - parent.thumb))) * (root.cols-w - root.view-w);
+            }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.seek(); } }
+            moved => { if (self.pressed) { self.seek(); } }
+        }
+    }
+}
+
+component PartBody inherits VerticalLayout {
+    in property <string> id;
+    in property <length> room;
+    padding-left: 16px;
+    padding-bottom: 8px;
+    spacing: 4px;
+    if root.id == "astrology": VerticalLayout {
+        spacing: 4px;
+        if Equipment.extra.tabs.length > 0: HorizontalLayout {
+            alignment: start;
+            Segmented { options: Equipment.extra.tabs; index: Equipment.extra.tab; picked(i) => { Act.int("equipment.chartTab", i); } }
+        }
+        if Equipment.extra.chart-note != "": Dim { text: Equipment.extra.chart-note; }
+        columns := HorizontalLayout {
+            property <int> n: max(1, min(4, floor((root.room + 12px) / 252px)));
+            spacing: 12px;
+            for col in self.n: VerticalLayout {
+                width: (root.room - (columns.n - 1) * 12px) / columns.n;
+                alignment: start;
+                for s[i] in Equipment.extra.chart: VerticalLayout {
+                    visible: mod(i, columns.n) == col;
+                    height: mod(i, columns.n) == col ? self.preferred-height : 0px;
+                    if mod(i, columns.n) == col: VerticalLayout {
+                        padding-bottom: 8px;
+                        spacing: 3px;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            GameIcon { kind: "skill"; id: s.skill; }
+                            Label { text: s.name; overflow: clip; }
+                        }
+                        for e in s.effects: HorizontalLayout {
+                            spacing: 5px;
+                            VerticalLayout { alignment: start; GameIcon { kind: "astro_effect"; id: e.icon; } }
+                            VerticalLayout {
+                                Wrap { text: e.name; }
+                                Wrap { text: e.text; color: Theme.dim; font-size: Theme.sm; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Head4 { text: "牌組"; }
+        if Equipment.extra.deck-note != "": Dim { text: Equipment.extra.deck-note; }
+        deck := HorizontalLayout {
+            property <int> n: max(1, min(Equipment.extra.deck.length, floor((root.room + 4px) / 214px)));
+            spacing: 4px;
+            for col in Equipment.extra.deck.length > 0 ? self.n : 0: VerticalLayout {
+                width: (root.room - (deck.n - 1) * 4px) / deck.n;
+                alignment: start;
+                for c[i] in Equipment.extra.deck: VerticalLayout {
+                    visible: mod(i, deck.n) == col;
+                    height: mod(i, deck.n) == col ? self.preferred-height : 0px;
+                    if mod(i, deck.n) == col: VerticalLayout { padding-bottom: 4px; Panel {
+                        HorizontalLayout {
+                            padding: 5px;
+                            spacing: 5px;
+                            if c.blank: Dim { text: "空"; }
+                            if !c.blank: VerticalLayout { alignment: start; Image { source: GameIcons.get(c.icon > 0 ? "astro_card" : "", c.icon); width: 36px; height: 61px; image-fit: contain; } }
+                            if !c.blank: VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: start;
+                                Wrap { text: c.name + " " + c.level + c.type; }
+                                Wrap { text: c.text; color: Theme.dim; font-size: Theme.sm; }
+                            }
+                        }
+                    } }
+                }
+            }
+        }
+        for b in Equipment.extra.bonuses: Wrap { text: b; }
+        if Equipment.extra.deck-open: Wrap { text: "有重複的卡片，同類型加成是否成立還沒確認。"; color: Theme.dim; font-size: Theme.sm; }
+        if Equipment.extra.rest-title != "": Head4 { text: Equipment.extra.rest-title; }
+        if Equipment.extra.rest-note != "": Dim { text: Equipment.extra.rest-note; }
+        for g in Equipment.extra.rest: HorizontalLayout {
+            spacing: 5px;
+            if g.name != "": HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                width: 76px;
+                VerticalLayout { alignment: start; GameIcon { kind: "astro_card_type"; id: g.type; } }
+                Dim { text: g.name; vertical-alignment: top; }
+            }
+            Wrap { text: g.cards; }
+        }
+    }
+    if root.id == "traits": traits := Rectangle {
+        property <int> n: max(1, floor((root.room + 16px) / 236px));
+        height: ceil(Equipment.extra.traits.length / self.n) * 24px;
+        for t[i] in Equipment.extra.traits: Rectangle {
+            x: mod(i, traits.n) * 236px;
+            y: floor(i / traits.n) * 24px;
+            width: 220px;
+            height: 22px;
+            HorizontalLayout {
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    // The middle of the 80x150 card, framed in the colour of its kind.
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-width: t.trait ? 1px : 0px;
+                        border-color: t.category == 1 ? #d8433f : t.category == 2 ? #3fc060 : #3f9fe0;
+                        if t.trait: Image {
+                            source: GameIcons.get("trait_card", t.icon);
+                            source-clip-x: 8;
+                            source-clip-y: 40;
+                            source-clip-width: 64;
+                            source-clip-height: 64;
+                            width: 18px;
+                            height: 18px;
+                        }
+                        if !t.trait && t.icon > 0: GameIcon { kind: "skill"; id: t.icon; }
+                    }
+                }
+                Label { text: t.name; horizontal-stretch: 1; }
+                Label { text: t.level; font-family: Theme.num-font; overflow: clip; }
+            }
+        }
+    }
+    if root.id == "pets" || root.id == "dolls": lists := Rectangle {
+        property <[EqName]> names: root.id == "pets" ? Equipment.extra.pets : Equipment.extra.dolls;
+        property <int> fit: max(1, floor((root.room + 24px) / 274px));
+        property <int> rows: max(5, ceil(self.names.length / self.fit));
+        property <int> n: ceil(self.names.length / self.rows);
+        property <length> w: min(320px, (root.room - (self.n - 1) * 24px) / max(1, self.n));
+        property <bool> pets: root.id == "pets";
+        height: 20px + min(self.rows, self.names.length) * 19px;
+        for c in self.n: HorizontalLayout {
+            x: c * (lists.w + 24px);
+            y: 0;
+            width: lists.w;
+            height: 18px;
+            spacing: 4px;
+            Dim { text: "名稱"; horizontal-stretch: 1; }
+            Dim { width: lists.pets ? 40px : 60px; text: lists.pets ? "目前" : "狀態"; horizontal-alignment: right; }
+            if lists.pets: Dim { width: 56px; text: "累積"; horizontal-alignment: right; }
+        }
+        for r[i] in self.names: HorizontalLayout {
+            x: floor(i / lists.rows) * (lists.w + 24px);
+            y: 20px + mod(i, lists.rows) * 19px;
+            width: lists.w;
+            height: 18px;
+            spacing: 4px;
+            Rectangle {
+                horizontal-stretch: 1;
+                Label { x: 0; width: 100%; height: 100%; text: r.a; }
+                TipArea { tip: r.a; }
+            }
+            Label { width: lists.pets ? 40px : 60px; text: r.b; horizontal-alignment: right; }
+            if lists.pets: Label { width: 56px; text: r.c; font-family: Theme.num-font; horizontal-alignment: right; }
+        }
+    }
+    if root.id == "pets": Wrap { text: "這是登入時的資料，寵物升級或增加後，要重新登入才會更新。"; color: Theme.dim; font-size: Theme.sm; }
+}
+
+component ExtraView inherits VerticalLayout {
+    in property <length> room;
+    for p[i] in Equipment.extra.parts: VerticalLayout {
+        if i > 0: Rectangle { height: 1px; background: Theme.line; }
+        Rectangle {
+            height: 26px;
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                Icon { width: 16px; glyph: !p.has ? "" : p.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                Label { text: p.title; overflow: clip; }
+                Dim { text: p.summary; overflow: clip; }
+            }
+            TouchArea { enabled: p.has; mouse-cursor: p.has ? pointer : default; clicked => { Act.text("equipment.part", p.id); } }
+        }
+        if p.open: PartBody { id: p.id; room: root.room - 16px; }
+    }
 }
 
 export component EquipmentTab inherits Rectangle {
-    Empty { text: "尚未完成"; }
+    property <length> inner: view.visible-width - 24px;
+    property <bool> wide: self.inner >= 812px;
+    property <length> half: (self.inner - 12px) / 2;
+    view := ScrollView {
+        content-width: self.visible-width;
+        content := VerticalLayout {
+            width: view.visible-width;
+            padding: 12px;
+            spacing: 12px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        border-width: 1px;
+                        border-color: Theme.warn;
+                        border-radius: Theme.radius;
+                        HorizontalLayout { padding-left: 4px; padding-right: 4px; Label { text: "開發中"; color: Theme.warn; font-size: Theme.sm; overflow: clip; } }
+                    }
+                }
+                Check { text: "自動更新"; checked: Equipment.top.auto-fetch; toggled(v) => { Act.flag("equipment.autoFetch", v); } }
+                Btn { small: true; text: "重新整理"; enabled: !Equipment.top.auto-fetch; clicked => { Act.run("equipment.refresh"); } }
+            }
+            Guide {}
+            CodeBar {}
+
+            // Two columns when both fit, never more.
+            if root.wide: HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    width: root.half;
+                    alignment: Equipment.folds.info ? stretch : start;
+                    Block { title: "基本資訊"; open: Equipment.folds.info; if Equipment.folds.info: InfoView {} }
+                }
+                VerticalLayout {
+                    width: root.half;
+                    alignment: Equipment.folds.stats ? stretch : start;
+                    Block { title: "素質資訊"; open: Equipment.folds.stats; if Equipment.folds.stats: StatsView {} }
+                }
+            }
+            if root.wide: pair := Rectangle {
+                height: max(board-box.preferred-height, detail-box.height);
+                board-box := VerticalLayout {
+                    x: 0;
+                    y: 0;
+                    width: root.half;
+                    height: self.preferred-height;
+                    Block { title: "素質來源"; open: Equipment.folds.board; if Equipment.folds.board: BoardView {} }
+                }
+                // The board is far taller than the window, so the detail beside it follows the scrolling.
+                detail-box := Panel {
+                    x: root.half + 12px;
+                    y: max(0px, min(parent.height - self.height, -view.content-y - pair.y));
+                    width: root.half;
+                    height: min(detail-head.preferred-height + (Equipment.folds.detail ? lines.preferred-height + 8px : 0px) + 24px, view.visible-height);
+                    detail-head := Fold {
+                        x: 12px;
+                        y: 12px;
+                        width: parent.width - 24px;
+                        height: 18px;
+                        open: Equipment.folds.detail;
+                        text: "明細";
+                        strong: true;
+                        clicked => { Act.text("equipment.fold", "明細"); }
+                    }
+                    if Equipment.folds.detail: detail-scroll := ScrollView {
+                        x: 12px;
+                        y: 38px;
+                        width: parent.width - 20px;
+                        height: parent.height - 46px;
+                        content-width: self.visible-width;
+                        content-height: lines.preferred-height;
+                        property <string> key: Equipment.detail.key;
+                        changed key => { self.content-y = 0; }
+                        VerticalLayout {
+                            y: 0;
+                            width: detail-scroll.visible-width - 4px;
+                            height: self.preferred-height;
+                            DetailLines {}
+                        }
+                    }
+                    // Measured here, where it exists even while the list above is scrolled.
+                    lines := VerticalLayout {
+                        visible: false;
+                        width: root.half - 32px;
+                        height: self.preferred-height;
+                        DetailLines {}
+                    }
+                }
+            }
+            if !root.wide: Block { title: "基本資訊"; open: Equipment.folds.info; if Equipment.folds.info: InfoView {} }
+            if !root.wide: Block { title: "素質資訊"; open: Equipment.folds.stats; if Equipment.folds.stats: StatsView {} }
+            if !root.wide: Block { title: "素質來源"; open: Equipment.folds.board; if Equipment.folds.board: BoardView {} }
+            if !root.wide: Block { title: "明細"; open: Equipment.folds.detail; if Equipment.folds.detail: DetailLines {} }
+
+            Block {
+                title: "素質來源總表";
+                open: Equipment.folds.table;
+                if Equipment.folds.table: TableView {}
+            }
+            Block {
+                title: "星盤、特性、寵物與娃娃包";
+                open: Equipment.folds.extra;
+                if Equipment.folds.extra: ExtraView { room: root.inner - 24px; }
+            }
+        }
+    }
+    // The tooltip of the slot under the pointer, beside it.
+    if Equipment.tip.length > 0: Rectangle {
+        property <length> left: Hovered.x - root.absolute-position.x;
+        x: self.left + Hovered.w + self.width + 6px <= root.width ? self.left + Hovered.w + 4px : max(0px, self.left - self.width - 4px);
+        y: max(0px, min(Hovered.y - root.absolute-position.y, root.height - self.height));
+        width: 340px;
+        height: tip-lines.preferred-height;
+        border-width: 1px;
+        border-color: #555;
+        background: #0c0c0e;
+        tip-lines := VerticalLayout {
+            width: 340px;
+            padding: 1px;
+            for l in Equipment.tip: LineView { line: l; }
+        }
+    }
 }
