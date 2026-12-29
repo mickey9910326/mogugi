@@ -6,7 +6,7 @@ import { canonCC } from '@/lib/effectTimeline';
 import { statsWindow, type ResolveAttacker } from '@/lib/conditionTimeline';
 import { loadSetting, saveSetting, settingsStorage } from '@/lib/settingsStorage';
 import { loadSelfTracked } from '@/lib/ccTracking';
-import { segmentsOf, gapsOf, statusStats, type StatusSeg, type StatusStats } from '@/lib/statusTimeline';
+import { allSegments, gapsOf, statusStats, type StatusSeg, type StatusStats } from '@/lib/statusTimeline';
 import { ccIconUrl, ccName as ccDisplayName, prettyEntityName } from '@/lib/util';
 import { laneColorVar } from '../charts/dpsTimelineOption';
 import { inTimeRange, playerBucket, rangeKey } from './hubSources';
@@ -102,8 +102,9 @@ export const conditionProvider: KindProvider = (spec: ChartSpec, opts, env) => {
             };
             const invincible = win ? clipSpans(fight.invincible, win) : [];
             const emptyStats: StatusStats = { n: 0, covAll: 0, covActive: null, maxGap: null, first: null };
+            const bySeg = win ? allSegments(history, resolve, win[1]) : null;
             const analyse = (ccId: number) => {
-                const segs = win ? segmentsOf(history, ccId, resolve, win[1]) : [];
+                const segs = bySeg?.get(canonCC(ccId)) ?? [];
                 return {
                     segs,
                     gaps: win ? gapsOf(segs, win, invincible) : [],
