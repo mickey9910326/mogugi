@@ -1,6 +1,7 @@
 import type { EntityActor, EntityConditionState, EntityDamage } from '@/eventActor';
 import type { eventBardsong, eventBardsongPulse } from '@/protocols';
 import { computeCCCoverage } from './conditionCoverage';
+import { idsIn, stepsOf } from './conditionIndex';
 import { mergeConditionHistories } from './mergeConditions';
 import { BARDSONG_CC_ID, buildBardsongConditionHistory, ownerAt, type OwnerChange } from './bardsongTrack';
 import type { CastRecord } from './castDetect';
@@ -31,7 +32,7 @@ export interface SelfHistoryInput {
 export function buildSelfHistory(input: SelfHistoryInput): EntityConditionState[] {
     if (!input.self) return [];
     const own = input.self.conditionHistory;
-    const real = own.some(st => st.List.some(c => c.CCId === BARDSONG_CC_ID));
+    const real = [...idsIn(own)].includes(BARDSONG_CC_ID);
     const synthetic = real ? []
         : buildBardsongConditionHistory([...input.bardsongEvents], [...input.bardsongPulses], [...input.owners]);
     return mergeConditionHistories([{ history: own }, { history: synthetic }]);
@@ -57,10 +58,7 @@ export function fightSpan(entities: { damages: { At: number }[] }[]): { start: n
 
 // Tracked CCs that appear in `history` (aliases folded) and are not chart-hidden.
 export function laneIds(tracked: number[], chartHidden: Set<number>, history: EntityConditionState[]): number[] {
-    const seen = new Set<number>();
-    for (const st of history) {
-        for (const c of st.List) seen.add(CC_MERGE_MAP[c.CCId] ?? c.CCId);
-    }
+    const seen = new Set([...idsIn(history)].map(canonCC));
     return tracked.filter(id => seen.has(id) && !chartHidden.has(id));
 }
 
@@ -69,11 +67,10 @@ export function laneIds(tracked: number[], chartHidden: Set<number>, history: En
 export function laneSeries(
     history: EntityConditionState[], ccId: number, origin: number, endSec: number,
 ): [number, 0 | 1][] {
-    const ids = mergedIds(ccId);
     const out: [number, 0 | 1][] = [];
     let last: 0 | 1 = 0;
-    for (const st of history) {
-        last = st.List.some(c => ids.includes(c.CCId)) ? 1 : 0;
+    for (const st of stepsOf(history, mergedIds(ccId))) {
+        last = st.cond ? 1 : 0;
         const x = (st.At - origin) * 1000;
         // One point per instant: ECharts' axis tooltip lists every point tied for nearest.
         if (out.length > 0 && out[out.length - 1][0] === x) {
@@ -153,11 +150,10 @@ export function castTicks(
 export function runStartTicks(
     history: EntityConditionState[], ccId: number, origin: number, start: number, end: number,
 ): number[] {
-    const ids = mergedIds(ccId);
     const out: number[] = [];
     let prev = false;
-    for (const st of history) {
-        const on = st.List.some(c => ids.includes(c.CCId));
+    for (const st of stepsOf(history, mergedIds(ccId))) {
+        const on = !!st.cond;
         if (on && !prev && st.At >= start && st.At <= end) out.push((st.At - origin) * 1000);
         prev = on;
     }

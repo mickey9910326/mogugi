@@ -58,6 +58,12 @@ export class ConditionState implements EntityConditionState {
         return list;
     }
 
+    /** What changed since `before`; null when this state is not stored as changes to it. */
+    changesSince(before: EntityConditionState): readonly Change[] | null {
+        if (this.prev !== before) return null;
+        return Array.isArray(this.data) ? this.data as Change[] : [this.data];
+    }
+
     /** The same conditions from another time on, without holding on to earlier states. */
     from(at: number): ConditionState {
         return new ConditionState(at, this.List);
