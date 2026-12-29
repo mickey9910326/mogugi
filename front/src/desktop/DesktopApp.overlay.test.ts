@@ -101,7 +101,7 @@ describe('DesktopApp overlay link', () => {
     });
 
     it('refreshes the overlay state again when leaving ready (license lapsed)', async () => {
-        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         try {
             let activated = true;
             vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ activated }) })));

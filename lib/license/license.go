@@ -14,7 +14,8 @@ type ed25519PrivAlias = ed25519.PrivateKey
 
 // Status reports whether this installation is activated: license.dat must exist and its
 // code signature, MAC, and machine fingerprint must all pass, and the code must still be
-// inside its 30-day validity window (measured from the signed issuedAt).
+// inside its 30-day validity window (measured from the signed issuedAt), or have
+// expired during a run that is still going (see codeUsable).
 func Status() bool {
 	// Fail closed if the MAC key is missing or malformed: without a usable key
 	// we cannot verify tamper resistance, so no license may validate.
@@ -29,22 +30,24 @@ func Status() bool {
 	if err != nil {
 		return false
 	}
-	if codeExpired(info.IssuedAt, time.Now().Unix()) {
-		return false
-	}
 	if !hmac.Equal([]byte(d.MAC), []byte(computeMAC(*d))) {
 		return false
 	}
-	return d.MachineID == currentMachineID()
+	return d.MachineID == currentMachineID() && codeUsable(d.Code, info.IssuedAt)
 }
 
-// Code returns license.dat's code string verbatim, only while Status() holds.
+// Code returns license.dat's code string verbatim, only while Status() holds
+// and the code itself has not expired: servers reject an expired one.
 func Code() (string, bool) {
 	if !Status() {
 		return "", false
 	}
 	d, err := readLicenseData()
 	if err != nil {
+		return "", false
+	}
+	info, err := decodeCode(d.Code)
+	if err != nil || codeExpired(info.IssuedAt, time.Now().Unix()) {
 		return "", false
 	}
 	return d.Code, true
@@ -95,7 +98,8 @@ var (
 	cachedUserID   string
 	cachedName     string
 	cachedIssuedAt int64
-	cachedOK       bool
+	cachedCode     string
+	cachedOK       bool // verified; expiry is checked on every call
 )
 
 type identityCacheKey struct {
@@ -123,52 +127,52 @@ func Identity() (userID string, displayName string, ok bool) {
 
 		identityMu.Lock()
 		if identityValid && identityKey == key {
-			u, n, iss, o := cachedUserID, cachedName, cachedIssuedAt, cachedOK
+			u, n, code, iss, o := cachedUserID, cachedName, cachedCode, cachedIssuedAt, cachedOK
 			identityMu.Unlock()
 			// Expiry can cross over while the cached file is unchanged.
-			if o && codeExpired(iss, time.Now().Unix()) {
+			if !o || !codeUsable(code, iss) {
 				return "", "", false
 			}
-			return u, n, o
+			return u, n, true
 		}
 		identityMu.Unlock()
 	}
 
-	u, n, iss, o := verifyIdentity()
+	u, n, code, iss, o := verifyIdentity()
 
 	if haveKey {
 		identityMu.Lock()
 		identityKey, identityValid = key, true
-		cachedUserID, cachedName, cachedIssuedAt, cachedOK = u, n, iss, o
+		cachedUserID, cachedName, cachedCode, cachedIssuedAt, cachedOK = u, n, code, iss, o
 		identityMu.Unlock()
 	}
-	return u, n, o
+	if !o || !codeUsable(code, iss) {
+		return "", "", false
+	}
+	return u, n, true
 }
 
-// verifyIdentity does the full read + verify chain once (Status()-equivalent
-// checks plus decode), without Status()'s extra read+verify round trip.
-func verifyIdentity() (userID string, displayName string, issuedAt int64, ok bool) {
+// verifyIdentity does the full read + verify chain once, except expiry, which
+// the caller checks.
+func verifyIdentity() (userID, displayName, code string, issuedAt int64, ok bool) {
 	if _, ok := macKey(); !ok {
-		return "", "", 0, false
+		return "", "", "", 0, false
 	}
 	d, err := readLicenseData()
 	if err != nil {
-		return "", "", 0, false
+		return "", "", "", 0, false
 	}
 	info, err := decodeCode(d.Code)
 	if err != nil {
-		return "", "", 0, false
+		return "", "", "", 0, false
 	}
 	if !hmac.Equal([]byte(d.MAC), []byte(computeMAC(*d))) {
-		return "", "", 0, false
+		return "", "", "", 0, false
 	}
 	if d.MachineID != currentMachineID() {
-		return "", "", 0, false
+		return "", "", "", 0, false
 	}
-	if codeExpired(info.IssuedAt, time.Now().Unix()) {
-		return "", "", info.IssuedAt, false
-	}
-	return strconv.FormatUint(info.UserID, 10), info.DisplayName, info.IssuedAt, true
+	return strconv.FormatUint(info.UserID, 10), info.DisplayName, d.Code, info.IssuedAt, true
 }
 
 // codeExpired reports whether a code's signed issuedAt is past the 30-day

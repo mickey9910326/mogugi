@@ -79,12 +79,27 @@ async function checkLicense() {
 
 // A license that lapses mid-session must send the user back to activation.
 const RECHECK_MS = 60_000;
-let recheck: ReturnType<typeof setInterval> | undefined;
-async function recheckLicense() {
-    try {
-        const d = await (await fetch('/api/license/status')).json();
-        if (phase.value === 'ready' && !d.activated) phase.value = 'license';
-    } catch { /* transient; the next tick tries again */ }
+// Expired inside a dungeon: the backend waits for the run to end, and the
+// login has to show before the player enters the next one.
+const RECHECK_EXPIRED_MS = 2_000;
+let recheck: ReturnType<typeof setTimeout> | undefined;
+let recheckRun = 0;
+function stopRecheck() {
+    recheckRun++;
+    clearTimeout(recheck);
+}
+function scheduleRecheck(ms: number) {
+    const run = recheckRun;
+    recheck = setTimeout(async () => {
+        let next = RECHECK_MS;
+        try {
+            const d = await (await fetch('/api/license/status')).json();
+            if (run !== recheckRun) return;
+            if (!d.activated) { phase.value = 'license'; return; }
+            if (d.expired) next = RECHECK_EXPIRED_MS;
+        } catch { /* transient; the next tick tries again */ }
+        if (run === recheckRun) scheduleRecheck(next);
+    }, ms);
 }
 // Chart windows are served only while the app is ready (not on the license or error screens).
 let hub: Promise<() => void> | undefined;
@@ -124,8 +139,8 @@ watch(overlayState, st => {
 });
 
 watch(phase, (p, prev) => {
-    if (recheck !== undefined) { clearInterval(recheck); recheck = undefined; }
-    if (p === 'ready') recheck = setInterval(recheckLicense, RECHECK_MS);
+    stopRecheck();
+    if (p === 'ready') scheduleRecheck(RECHECK_MS);
     stopHub();
     stopLink();
     // Leaving ready (e.g. license lapsed): Go closes the overlays when it is no longer licensed.
@@ -153,7 +168,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
     removeFallback?.();
-    if (recheck !== undefined) clearInterval(recheck);
+    stopRecheck();
     stopHub();
     stopLink();
 });

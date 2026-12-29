@@ -127,6 +127,7 @@ func StartServer(ctx context.Context, opt ServerOptions) (*Server, error) {
 	}
 
 	if opt.Replay == nil {
+		license.SetExpiryHold(func() bool { return pub.inLiveDungeon(time.Now()) })
 		var once sync.Once
 		onLicenseActivated = func() {
 			once.Do(func() {

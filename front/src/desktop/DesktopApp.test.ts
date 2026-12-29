@@ -132,4 +132,24 @@ describe('DesktopApp', () => {
             vi.useRealTimers();
         }
     });
+
+    it('an expired license waits for the dungeon to end, then asks within seconds', async () => {
+        vi.useFakeTimers();
+        try {
+            let status = { activated: true, expired: false };
+            vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => status })));
+            sessionMock.createBackendSession.mockReturnValue(fakeSession());
+            w = mount(DesktopApp);
+            await flushPromises();
+            status = { activated: true, expired: true };
+            await vi.advanceTimersByTimeAsync(5 * 60_000);
+            expect(w.find('[data-license-screen]').exists()).toBe(false);
+            status = { activated: false, expired: false };
+            await vi.advanceTimersByTimeAsync(2_000);
+            await flushPromises();
+            expect(w.find('[data-license-screen]').exists()).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

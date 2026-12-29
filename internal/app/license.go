@@ -20,8 +20,10 @@ func requireLicense(next http.Handler) http.Handler {
 
 func httpHandlerLicenseStatus(w http.ResponseWriter, _ *http.Request) {
 	if uid, name, ok := license.Identity(); ok {
+		// expired: still active only until the current dungeon run ends.
+		_, current := license.Code()
 		writeLicenseJSON(w, http.StatusOK, map[string]any{
-			"activated": true, "userId": uid, "displayName": name,
+			"activated": true, "expired": !current, "userId": uid, "displayName": name,
 		})
 		return
 	}
