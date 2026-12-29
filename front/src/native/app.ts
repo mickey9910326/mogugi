@@ -48,7 +48,8 @@ export function start(): void {
             if (phase !== 'ready') return;
             if (!opened.has(id)) {
                 opened.add(id);
-                scope.run(() => mount(() => TABS[id](() => on() && app.tab.value === id && app.phase.value === 'ready')));
+                const active = () => on() && app.tab.value === id && app.phase.value === 'ready';
+                scope.run(() => mount(() => TABS[id](active, active)));
             }
             sendPending();
         }, { immediate: true });

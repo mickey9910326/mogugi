@@ -1,7 +1,9 @@
 #![windows_subsystem = "windows"]
 
 mod icons;
+mod plot;
 mod shell;
+mod snapshot;
 mod tabs;
 mod view;
 mod win;
@@ -11,7 +13,6 @@ use slint::{ComponentHandle, Weak};
 use std::{
     io::{BufRead, Write},
     path::PathBuf,
-    rc::Rc,
     sync::Arc,
 };
 
@@ -138,16 +139,14 @@ fn leave(engine: &Engine) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let args = args();
-    let icons = Rc::new(icons::Icons::open(&args.gamedata));
+    icons::open(&args.gamedata);
     let ui = MainWindow::new()?;
-    ui.global::<GameIcons>().on_get(move |kind, id| icons.get(&kind, id));
     ui.global::<Shell>().set_version(args.version.as_str().into());
     let engine = start_engine("main", MAIN_SCRIPT, &args, |a, m| match m {
         Out::View(channel, json) => a.view(&channel, &json),
         Out::Event(name, json) => a.event(&name, &json, false),
     });
-    shell::wire(&ui, &engine);
-    tabs::wire(&ui, &engine);
+    wire_common!(&ui, engine);
 
     // Closing the main window hides it; only the tray ends the program.
     let e = engine.clone();
@@ -180,5 +179,6 @@ fn main() -> Result<(), slint::PlatformError> {
         listen_to_backend();
     }
     with_app(|a| win::dark_title_bar(a.ui.window()));
+    let _snapshots = snapshot::serve(|_| APP.with(|a| a.get()?.ui.window().take_snapshot().ok()));
     slint::run_event_loop_until_quit()
 }

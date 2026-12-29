@@ -76,18 +76,29 @@ macro_rules! views {
     } };
 }
 
-/// Forwards the `act` callbacks of a global to the scripts, prefixed when `$prefix` is not empty.
+/// Connects what every window with script content has: actions, tooltips and drawings.
 #[macro_export]
-macro_rules! forward_actions {
-    ($ui:expr, $engine:expr, $global:ident) => {{
-        let g = slint::ComponentHandle::global::<$crate::$global>($ui);
+macro_rules! wire_common {
+    ($ui:expr, $engine:expr) => {{
+        let ui = $ui;
+        let a = slint::ComponentHandle::global::<$crate::Act>(ui);
         let e = $engine.clone();
-        g.on_act(move |name, arg| e.call_raw(&name, &arg));
+        a.on_run(move |n| e.call_raw(&n, ""));
         let e = $engine.clone();
-        g.on_act_text(move |name, arg| e.call(&name, arg.as_str()));
+        a.on_text(move |n, v| e.call(&n, v.as_str()));
         let e = $engine.clone();
-        g.on_act_int(move |name, arg| e.call(&name, arg));
+        a.on_int(move |n, v| e.call(&n, v));
         let e = $engine.clone();
-        g.on_act_bool(move |name, arg| e.call(&name, arg));
+        a.on_flag(move |n, v| e.call(&n, v));
+        let e = $engine.clone();
+        a.on_pair(move |n, a, b| e.call(&n, [a.as_str(), b.as_str()]));
+        let e = $engine.clone();
+        a.on_at(move |n, key, x, y| e.call(&n, serde_json::json!({ "key": key.as_str(), "x": x, "y": y })));
+        let e = $engine.clone();
+        a.on_range(move |n, a, b| e.call(&n, [a, b]));
+        let e = $engine.clone();
+        a.on_move(move |n, key, a, b| e.call(&n, serde_json::json!({ "key": key.as_str(), "from": a, "to": b })));
+        $crate::plot::wire(&slint::ComponentHandle::global::<$crate::Plot>(ui));
+        $crate::icons::wire(&slint::ComponentHandle::global::<$crate::GameIcons>(ui));
     }};
 }

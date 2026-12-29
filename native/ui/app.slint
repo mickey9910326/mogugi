@@ -1,8 +1,28 @@
-import { Theme, GameIcons } from "widgets.slint";
+import { Theme, GameIcons, Act, Plot, Tick, Tips, TipVm, Cell } from "widgets.slint";
+import { BattleTab } from "tabs/battle.slint";
+export { BattleBar, TargetRow, BossVm, GridLine, ChartLine, ChartLane, ChartVm, ZoomVm, CoveragePart, CoverageVm, SkillGroup, SkillVm, PlayerRowVm, ColumnVm, PlayersVm, DropVm, PersonDrops, RewardsVm, PopGroup, PopVm, Battle } from "tabs/battle.slint";
+import { RecordsTab } from "tabs/records.slint";
+export { Records } from "tabs/records.slint";
+import { DropsTab } from "tabs/drops.slint";
+export { Drops } from "tabs/drops.slint";
+import { ChatTab } from "tabs/chat.slint";
+export { Chat } from "tabs/chat.slint";
+import { CharactersTab } from "tabs/characters.slint";
+export { Characters } from "tabs/characters.slint";
+import { ItemsTab } from "tabs/items.slint";
+export { Items } from "tabs/items.slint";
+import { EquipmentTab } from "tabs/equipment.slint";
+export { Equipment } from "tabs/equipment.slint";
+import { OverlayTab } from "tabs/overlay.slint";
+export { OverlayPage } from "tabs/overlay.slint";
+import { SettingsTab } from "tabs/settings.slint";
+export { SettingsPage } from "tabs/settings.slint";
+import { AboutTab } from "tabs/about.slint";
+export { About } from "tabs/about.slint";
 import { ShellFrame, ShellOverlays, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm } from "shell.slint";
 import { Tray } from "tray.slint";
 
-export { GameIcons, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm, Tray }
+export { GameIcons, Act, Plot, Tick, Tips, TipVm, Cell, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm, Tray }
 
 export component MainWindow inherits Window {
     title: "mogugi";
@@ -16,6 +36,16 @@ export component MainWindow inherits Window {
     default-font-size: 13px;
     ShellFrame {
         // One line per tab; only the open one exists.
+        if Shell.app.phase == "ready" && Shell.app.tab == "battle": BattleTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "records": RecordsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "drops": DropsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "chat": ChatTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "characters": CharactersTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "items": ItemsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "equipment": EquipmentTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "overlay": OverlayTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "settings": SettingsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "about": AboutTab {}
     }
     ShellOverlays { width: root.width; height: root.height; }
 }

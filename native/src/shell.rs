@@ -1,8 +1,6 @@
 //! The frame of the main window: status bar, tabs, menu, messages and updates.
 
-use crate::{AppVm, ImportVm, LicenseVm, MainWindow, MenuRow, MenuVm, Shell, UpdateVm, adopt, forward_actions, views};
-use mogugi_native::engine::Engine;
-use slint::ComponentHandle;
+use crate::*;
 
 adopt! {
     AppVm {};
@@ -10,10 +8,8 @@ adopt! {
     LicenseVm {};
     MenuVm { items };
     MenuRow {};
-}
-
-pub fn wire(ui: &MainWindow, engine: &Engine) {
-    forward_actions!(ui, engine, Shell);
+    TipVm {};
+    Cell {};
 }
 
 pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
@@ -22,7 +18,7 @@ pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
         return true;
     }
     views!(ui, channel, json;
-        "app" => Shell.app, "toasts" => Shell.toasts, "menu" => Shell.menu,
+        "app" => Shell.app, "tip" => Tips.answer, "toasts" => Shell.toasts, "menu" => Shell.menu,
         "license" => Shell.license, "import" => Shell.importing)
 }
 

@@ -1,5 +1,6 @@
 // Links the shared logic to the windows: views go out as JSON, user actions come in.
 import { effect, nextTick, onScopeDispose, stop } from 'vue';
+import { restUntil, spend } from './load';
 import { onHost } from './prelude';
 
 /** A view is sent at most this often; a user action sends it at once. */
@@ -25,7 +26,7 @@ export function publish(channel: string, make: () => unknown, o: { active?: () =
         scheduler: () => {
             p.dirty = true;
             if (timer || !p.active()) return;
-            timer = setTimeout(p.run, Math.max(0, at + every - Date.now()));
+            timer = setTimeout(p.run, Math.max(0, Math.max(at + every, every && restUntil()) - Date.now()));
         },
     } as never);
     p.run = () => {
@@ -34,7 +35,7 @@ export function publish(channel: string, make: () => unknown, o: { active?: () =
         if (!p.dirty || !p.active()) return;
         p.dirty = false;
         at = Date.now();
-        try { e(); } catch (err) { console.error(channel, err); }
+        try { spend(e); } catch (err) { console.error(channel, err); }
     };
     publishers.add(p);
     p.run();

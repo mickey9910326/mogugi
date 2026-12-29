@@ -1,0 +1,58 @@
+# The native UI
+
+mogugi has two programs: the backend (Go, `cmd/mogugislint`) and the UI (Rust with
+[Slint](https://slint.dev), `native/`). The backend starts the UI and restarts it after a crash.
+Everything the UI shows is worked out by the TypeScript of the web UI, run by a small
+interpreter (QuickJS) inside the UI program. Rust and Slint only draw.
+
+    backend ──HTTP/WebSocket──▶ scripts (front/src/native + shared code) ──JSON views──▶ Slint
+            ◀──────actions from the window: Act.* ─────────────────────────────────────┘
+
+Why: the rules exist once, their vitest tests hold for both UIs, and no browser is loaded.
+
+## Parts
+
+| Where | What |
+|---|---|
+| `front/src/native/` | browser stand-ins, `publish`, `onActions`, one file per tab in `tabs/` |
+| `front/native.build.mjs` | bundles them to `native/gen/main.js` and `overlay.js` |
+| `native/src/engine.rs` | the interpreter on its own thread, with HTTP, sockets and SQLite |
+| `native/src/view.rs` | JSON → Slint globals: `views!`, `adopt!`, `wire_common!` |
+| `native/ui/widgets.slint` | shared widgets; look here before drawing something new |
+| `native/ui/tabs/<id>.slint`, `native/src/tabs/<id>.rs` | one tab |
+
+Build with `./build-slint.ps1`. The UI is a 32-bit program because the scripts' data then takes half the memory.
+
+## Adding or changing a tab
+
+1. **Logic**: what both UIs need lives in a composable `useXxx.ts` next to the Vue tab. If it is still
+   inside `<script setup>`, move it out unchanged and let the Vue file call it; its tests must stay green.
+2. **Script**: `front/src/native/tabs/<id>.ts` calls the composable inside its `TabSetup` and sends views:
+   `publish('<id>.list', () => ({ rows: … }), { active })`. It is sent when it changes, at most every
+   200 ms, and not while `active()` is false. Send finished texts and small numbers, never raw data.
+   `onActions('<id>', { pick: (id: string) => … })` handles what the window asks for.
+3. **Window**: `native/ui/tabs/<id>.slint` has one `export struct` per view shape, one `export global`
+   with an `in property` per channel, and the component `<Id>Tab`. Structs need
+   `@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))`.
+4. **Wiring**: `native/src/tabs/<id>.rs` names the structs in `adopt!` (with their list fields) and the
+   channels in `views!`; the structs and the global are exported on the tab's line in `ui/app.slint`.
+
+`tabs/battle.*` shows all of it.
+
+## Rules
+
+- The scripts run in an interpreter, about 30 times slower than a browser. Work that grows with the
+  session must be incremental or cached; a list of thousands of rows is sent in pages or as a window.
+- Long texts of tooltips are not sent ahead: `tip-key: "name:arg"` asks `tipSource('name', arg => …)`.
+- `document`, `window.open`, `Intl` and layout do not exist; `prelude.ts` lists what does.
+- Actions: `Act.run(name)`, `.text(name, s)`, `.int`, `.flag(name, bool)`, `.pair(name, a, b)` → `[a, b]`,
+  `.at(name, key, x, y)` → `{ key, x, y }`, `.range(name, a, b)` → `[a, b]`, `.move(name, key, from, to)`.
+- Menus: call the shared `useContextMenu().open(at(p), items)`; the window draws it. Toasts: `useToast()`.
+- Icons: `Mdi.<name>` for Material icons (after adding one, run `native/tools/subset_icons.py`),
+  `GameIcon { kind; id; }` for pictures of the game.
+- Slint: use `content-width`, define a component before its use, draw long lists with `ListView`.
+
+## Looking at it
+
+`MOGUGI_UI_SNAPSHOTS=<folder>`: a file `<name>.want` in that folder is answered with `<name>.png`,
+also while the screen is locked.

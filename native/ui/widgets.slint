@@ -8,13 +8,50 @@ export global GameIcons {
     pure callback get(kind: string, id: int) -> image;
 }
 
+/// Runs an action of the scripts (onAction in front/src/native/view.ts). The
+/// variants only differ in the argument they carry.
+export global Act {
+    callback run(name: string);
+    callback text(name: string, v: string);
+    callback int(name: string, v: int);
+    callback flag(name: string, v: bool);
+    /// [a, b]
+    callback pair(name: string, a: string, b: string);
+    /// { key, x, y }, for menus and boxes that open at the pointer.
+    callback at(name: string, key: string, x: length, y: length);
+    /// [from, to]
+    callback range(name: string, from: float, to: float);
+    /// { key, from, to }
+    callback move(name: string, key: string, from: int, to: int);
+}
+
+/// Works out drawings from the packed numbers of a chart view (native/src/plot.rs).
+export struct Tick { x: float, text: string, big: bool }
+export global Plot {
+    /// A line through "x y x y …", as path commands.
+    pure callback line(points: string, w: float, h: float, from: float, to: float, top: float) -> string;
+    /// Boxes for "x 1 x 0 …" switches, or with `pairs` for "from to from to …".
+    pure callback bars(points: string, pairs: bool, w: float, h: float, from: float, to: float) -> string;
+    /// Upright lines at "x x x …".
+    pure callback marks(xs: string, w: float, h: float, from: float, to: float) -> string;
+    pure callback clock(w: float, from: float, to: float) -> [Tick];
+    /// Boss HP marks "ms percent …"; a mark without room for its number has no text.
+    pure callback ruler(points: string, w: float, from: float, to: float) -> [Tick];
+}
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct TipVm { key: string, text: string }
+
 /// One tooltip for the whole window; a TipArea fills it, the window draws it.
 export global Tips {
     in-out property <string> text;
+    /// A text the scripts work out on demand (tipSource in front/src/native/tips.ts).
+    in-out property <string> key;
+    in property <TipVm> answer;
+    out property <string> shown: root.key == "" ? root.text : root.answer.key == root.key ? root.answer.text : "";
     in-out property <length> x;
     in-out property <length> y;
 }
-
 export component Label inherits Text {
     color: Theme.text;
     font-size: Theme.md;
@@ -44,21 +81,31 @@ export component GameIcon inherits Image {
 }
 
 /// Shows `tip` near the pointer; put it over (or around) what it explains.
+/// `tip-key` asks the scripts for the text instead.
 export component TipArea inherits TouchArea {
     in property <string> tip;
+    in property <string> tip-key;
     property <bool> mine;
+    function refresh() {
+        Tips.text = root.tip;
+        Tips.key = root.tip-key;
+        if (root.tip-key != "") { Act.text("tip.ask", root.tip-key); }
+    }
     changed has-hover => {
-        if (self.has-hover && root.tip != "") {
-            Tips.text = root.tip;
+        if (self.has-hover && (root.tip != "" || root.tip-key != "")) {
+            root.refresh();
             Tips.x = self.absolute-position.x + self.mouse-x;
             Tips.y = self.absolute-position.y + self.height;
             root.mine = true;
         } else if (root.mine) {
             Tips.text = "";
+            Tips.key = "";
             root.mine = false;
         }
     }
-    changed tip => { if (root.mine) { Tips.text = root.tip; } }
+    changed pressed => { if (self.pressed && root.mine) { Tips.text = ""; Tips.key = ""; } }
+    changed tip => { if (root.mine) { root.refresh(); } }
+    changed tip-key => { if (root.mine) { root.refresh(); } }
 }
 
 export component Btn inherits Rectangle {
@@ -441,6 +488,73 @@ export component Empty inherits VerticalLayout {
     spacing: 6px;
     Icon { glyph: root.glyph; font-size: 28px; color: Theme.dim; }
     Text { text: root.text; color: Theme.dim; font-size: Theme.md; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+/// One cell of a CellGrid.
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct Cell { id: int, text: string, tone: string, tip: string, tip-key: string, marked: bool }
+
+/// Icons in rows, each with an optional text; they can be picked, sorted by
+/// dragging, and have a menu.
+export component CellGrid inherits Rectangle {
+    in property <[Cell]> cells;
+    in property <string> kind: "cc";
+    in property <length> cell-w: 26px;
+    in property <length> cell-h: 26px;
+    in property <length> icon: 20px;
+    in property <bool> sortable;
+    in property <bool> clickable;
+    out property <int> columns: max(1, floor(root.width / root.cell-w));
+    callback picked(index: int, x: length, y: length);
+    callback menu(index: int, x: length, y: length);
+    callback moved(from: int, to: int);
+    property <int> dragging: -1;
+    property <int> over: -1;
+    height: max(1, ceil(root.cells.length / root.columns)) * root.cell-h;
+    vertical-stretch: 0;
+    for c[i] in root.cells: Rectangle {
+        x: mod(i, root.columns) * root.cell-w;
+        y: floor(i / root.columns) * root.cell-h;
+        width: root.cell-w;
+        height: root.cell-h;
+        border-radius: 2px;
+        border-width: root.dragging >= 0 && root.over == i && root.dragging != i ? 2px : c.marked || (hit.has-hover && (root.clickable || root.sortable)) ? 1px : 0px;
+        border-color: Theme.accent;
+        opacity: root.dragging == i ? 0.4 : 1;
+        GameIcon { x: c.text == "" ? (parent.width - self.width) / 2 : 1px; kind: root.kind; id: c.id; width: root.icon; }
+        if c.text != "": Label {
+            x: root.icon + 4px;
+            width: parent.width - self.x;
+            height: parent.height;
+            text: c.text;
+            color: Theme.tone(c.tone);
+            font-size: Theme.xs;
+            font-weight: 600;
+        }
+        hit := TipArea {
+            tip: c.tip;
+            tip-key: c.tip-key;
+            mouse-cursor: root.clickable || root.sortable ? pointer : default;
+            moved => {
+                if (root.sortable && self.pressed && (root.dragging >= 0 || abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 5px)) {
+                    root.dragging = i;
+                    root.over = max(0, min(root.cells.length - 1,
+                        floor((parent.y + self.mouse-y) / root.cell-h) * root.columns + max(0, min(root.columns - 1, floor((parent.x + self.mouse-x) / root.cell-w)))));
+                }
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.dragging >= 0) {
+                    if (root.over != root.dragging) { root.moved(root.dragging, root.over); }
+                    root.dragging = -1;
+                    root.over = -1;
+                } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover) {
+                    root.picked(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                } else if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    root.menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+    }
 }
 
 export { Mdi, Theme, ScrollView, ListView }

@@ -31,4 +31,13 @@ export global Theme {
     out property <length> lg: 15px;
     out property <length> row: 26px;
     out property <string> num-font: "Consolas";
+
+    /// A colour the scripts send as a number, 0xRRGGBB.
+    public pure function rgb(v: int) -> color {
+        return Colors.rgb(floor(v / 65536), mod(floor(v / 256), 256), mod(v, 256));
+    }
+    /// ok, warn, err, number or none.
+    public pure function tone(name: string) -> color {
+        return name == "ok" ? root.ok : name == "warn" ? root.warn : name == "err" ? root.err : name == "number" ? root.number : root.dim;
+    }
 }

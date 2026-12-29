@@ -20,6 +20,7 @@ for d in ("front/src", "native/ui", "native/src"):
     for f in (root / d).rglob("*"):
         if f.suffix in (".vue", ".ts", ".rs", ".slint") and f.name != "icons.slint":
             used |= set(re.findall(r"mdi-[a-z0-9]+(?:-[a-z0-9]+)*", f.read_text(encoding="utf8")))
+            used |= {"mdi-" + n for n in re.findall(r"Mdi\.([a-z0-9-]+)", f.read_text(encoding="utf8"))}
 names = sorted(used & codes.keys())
 opt = subset.Options(hinting=False, layout_features=[])
 f = subset.load_font(str(font / "fonts/materialdesignicons-webfont.ttf"), opt)

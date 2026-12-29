@@ -1,0 +1,951 @@
+import { Act, Alert, Btn, Cell, CellGrid, Check, Dialog, Dim, Empty, Field, GameIcon, GameIcons, Icon, IconBtn, Label, ListView, Mdi, Panel, Plot, ScrollView, Theme, Tick, TipArea } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct BattleBar {
+    target: string, hidden: int, has-alias: bool, arcana-hidden: bool, boss-only: bool, sort: string, sorted: bool,
+    filter: string, filter-tip: string, list-open: bool, clearing: bool,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct TargetRow { id: string, title: string, boss: bool, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct BossVm { name: string, dead: bool, pct: string, fill: float, life: string, max: string, dealt: string, time: string, dps: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct GridLine { at: float, text: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChartLine { name: string, tone: int, on: bool, points: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChartLane { id: int, own: bool, tone: int, runs: string, ticks: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChartVm {
+    shown: bool, collapsed: bool, help: string, max-ms: float, top: float, grid: [GridLine], lines: [ChartLine], lanes: [ChartLane],
+    boss-lanes: int, self-lanes: int, boss-plus: bool, self-plus: bool, has-red: bool, red-on: bool, red: string, ruler: string, guides: string,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ZoomVm { from: float, to: float, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CoveragePart { own: bool, first: bool, cells: [Cell] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CoverageVm { parts: [CoveragePart], box: [Cell] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkillGroup { own: bool, chips: [Cell] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkillVm {
+    id: int, name: string, count: string, cells: [string], total: string, dps: string, active: string, share: string, fill: float, tone: int,
+    groups: [SkillGroup],
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PlayerRowVm {
+    id: string, name: string, open: bool, detailed: bool, editing: bool, arcana: int, arcana-tip: string, has-condition: bool,
+    music: int, music-text: string, music-dim: bool, music-changed: bool, music-tip: string,
+    time: string, total: string, dps: string, active: string, share: string, fill: float, series: int, tone: int,
+    more: string, skills: [SkillVm],
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ColumnVm { label: string, tip: string, w: float }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PlayersVm { columns: [ColumnVm], rows: [PlayerRowVm] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct DropVm { id: int, count: string, tip: string, name: string, winner: string, won: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PersonDrops { name: string, opened: bool, items: [DropVm] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RewardsVm { shown: bool, open: bool, waiting: bool, party: [DropVm], sum: [DropVm], title: string, people: [PersonDrops] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PopGroup { title: string, own: bool, cells: [Cell] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PopVm { shown: bool, x: float, y: float, groups: [PopGroup] }
+
+export global Battle {
+    in property <BattleBar> bar;
+    in property <[TargetRow]> targets;
+    in property <BossVm> boss;
+    in property <ChartVm> chart;
+    in property <ZoomVm> zoom: { from: 0, to: 1 };
+    in property <CoverageVm> coverage;
+    in property <PlayersVm> players;
+    in property <RewardsVm> rewards;
+    in property <PopVm> pop;
+    /// Drawing for a picture: no buttons, everything at full height.
+    in property <bool> shot;
+
+    // The chart's fixed places (dpsTimelineOption.ts).
+    out property <length> left: 50px;
+    out property <length> right: 8px;
+    out property <length> plot-h: 190px;
+    out property <length> lane-h: 16px;
+    out property <length> lane-gap: 28px;
+    // The numeric columns of a player row.
+    out property <length> w-time: 44px;
+    out property <length> w-total: 64px;
+    out property <length> w-dps: 60px;
+    out property <length> w-share: 48px;
+}
+
+component Toolbar inherits HorizontalLayout {
+    spacing: 6px;
+    height: 28px;
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: 150px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Battle.bar.list-open ? Theme.accent : Theme.line;
+        background: pick.has-hover ? Theme.line : Theme.surface-2;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 4px;
+            Label { text: Battle.bar.target == "" ? "目標" : Battle.bar.target; horizontal-stretch: 1; }
+            Icon { glyph: Mdi.menu-down; color: Theme.dim; }
+        }
+        pick := TouchArea { mouse-cursor: pointer; clicked => { Act.flag("battle.targets", !Battle.bar.list-open); } }
+    }
+    Btn { text: "隨機名稱"; tip: "別名只存在本次執行，關閉後不保留"; clicked => { Act.run("battle.randomNames"); } }
+    Btn { text: "還原名稱"; tip: "別名只存在本次執行，關閉後不保留"; enabled: Battle.bar.has-alias; clicked => { Act.run("battle.restoreNames"); } }
+    Btn { text: Battle.bar.arcana-hidden ? "顯示秘法" : "隱藏秘法"; tip: "隱藏所有玩家的秘法圖示"; active: Battle.bar.arcana-hidden; clicked => { Act.run("battle.arcanaAll"); } }
+    Btn { glyph: Mdi.camera; tip: "截圖"; clicked => { Act.run("battle.shot"); } }
+    Btn { glyph: Mdi.cog; tip: "設定"; clicked => { Act.run("battle.settings"); } }
+    Btn { danger: true; text: "清除資料"; tip: "清除戰鬥分頁的所有資料，含已載入的紀錄"; clicked => { Act.run("battle.clear"); } }
+}
+
+component HideButton inherits Rectangle {
+    in property <bool> shown;
+    in property <string> target;
+    out property <bool> hot: btn.hot;
+    btn := Rectangle {
+        out property <bool> hot: root.shown && area.has-hover;
+        if root.shown: Icon { glyph: Mdi.eye-off; color: area.has-hover ? Theme.text : Theme.dim; font-size: 15px; }
+        area := TipArea { enabled: root.shown; tip: root.shown ? "隱藏這種怪（同種類一起隱藏）" : ""; mouse-cursor: pointer; clicked => { Act.text("battle.hideTarget", root.target); } }
+    }
+}
+
+component TargetList inherits Rectangle {
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+    // Clicks between the rows must not close the list.
+    TouchArea {}
+    VerticalLayout {
+        padding: 4px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 4px;
+            Field { horizontal-stretch: 1; placeholder: "搜尋目標"; init => { self.grab(); } edited(t) => { Act.text("battle.query", t); } }
+            Btn { text: "只看 BOSS"; primary: Battle.bar.boss-only; clicked => { Act.run("battle.bossOnly"); } }
+            Btn { text: Battle.bar.sort; primary: Battle.bar.sorted; tip: "點一下切換：依傷害 → 時間新→舊 → 時間舊→新"; clicked => { Act.run("battle.sort"); } }
+        }
+        ListView {
+            vertical-stretch: 1;
+            for t in Battle.targets: Rectangle {
+                height: 26px;
+                border-radius: Theme.radius;
+                background: row.has-hover || hide.hot ? Theme.line : t.on ? Theme.surface : transparent;
+                row := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Act.text("battle.target", t.id); }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && t.id != "") {
+                            Act.at("battle.targetMenu", t.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 4px;
+                    spacing: 6px;
+                    Label { text: t.title; horizontal-stretch: 1; color: t.on ? Theme.accent : Theme.text; }
+                    if t.boss: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            border-width: 1px;
+                            border-color: Theme.err;
+                            border-radius: Theme.radius;
+                            HorizontalLayout { padding-left: 4px; padding-right: 4px; Label { text: "BOSS"; color: Theme.err; font-size: Theme.sm; overflow: clip; } }
+                        }
+                    }
+                    hide := Rectangle {
+                        width: 24px;
+                        out property <bool> hot: eye.hot;
+                        eye := HideButton { shown: t.id != ""; target: t.id; }
+                    }
+                }
+            }
+        }
+        if Battle.bar.hidden > 0: Rectangle {
+            height: 26px;
+            background: back.has-hover ? Theme.line : transparent;
+            Dim { x: 8px; text: "已隱藏 " + Battle.bar.hidden + " 種目標，點此恢復"; }
+            back := TouchArea { mouse-cursor: pointer; clicked => { Act.run("battle.restoreTargets"); } }
+        }
+    }
+}
+component BossBar inherits HorizontalLayout {
+    padding: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    spacing: 14px;
+    Label { text: Battle.boss.name; font-size: Theme.lg; font-weight: 700; overflow: clip; }
+    Label { width: 92px; text: Battle.boss.pct; font-size: 22px; font-weight: 800; color: Battle.boss.dead ? Theme.dim : Theme.err; horizontal-alignment: center; }
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        horizontal-stretch: 1;
+        min-width: 160px;
+        bar := Rectangle {
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.surface-2;
+            clip: true;
+            Rectangle { x: 0; width: parent.width * min(1, max(0, Battle.boss.fill)); background: Theme.err; }
+        }
+        HorizontalLayout {
+            Label { text: Battle.boss.life; font-size: Theme.sm; font-weight: 600; overflow: clip; }
+            Dim { text: Battle.boss.max; horizontal-stretch: 1; }
+            Dim { text: Battle.boss.dealt; overflow: clip; }
+        }
+    }
+    for s in [{ k: "經過時間", v: Battle.boss.time, dps: false }, { k: "隊伍 DPS", v: Battle.boss.dps, dps: true }]: VerticalLayout {
+        alignment: center;
+        min-width: 56px;
+        Dim { text: s.k; font-size: Theme.xs; horizontal-alignment: right; }
+        Label { text: s.v; font-size: Theme.lg; font-weight: 700; horizontal-alignment: right; color: s.dps ? Theme.accent : Theme.text; }
+    }
+}
+
+component PlusBtn inherits Rectangle {
+    in property <string> key;
+    in property <string> tip;
+    width: 16px;
+    height: 16px;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: area.has-hover ? Theme.accent : Theme.line;
+    background: Theme.surface;
+    Icon { glyph: Mdi.plus; font-size: 11px; color: area.has-hover ? Theme.accent : Theme.dim; }
+    area := TipArea {
+        tip: root.tip;
+        mouse-cursor: pointer;
+        clicked => { Act.at("battle.plus", root.key, self.absolute-position.x, self.absolute-position.y + root.height); }
+    }
+}
+
+component GroupLabel inherits Rectangle {
+    in property <bool> own;
+    in property <length> room;
+    width: 9px;
+    // BOSS reads upwards, 自身 stacks upright.
+    if root.own: Text {
+        text: "自\n身";
+        color: Theme.accent;
+        font-size: min(9px, max(6px, root.room / 2 / 1.25));
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // "BOSS" as strokes: the software renderer cannot turn text.
+    if !root.own: Path {
+        width: 9px * self.k;
+        height: 24px * self.k;
+        property <float> k: min(1, root.room / 26px);
+        viewbox-width: 9;
+        viewbox-height: 24;
+        stroke: Theme.dim;
+        stroke-width: 1px;
+        commands: "M1.0 22.9 L8.0 22.9 L8.0 20.8 L8.0 20.8 L7.8 20.0 L7.3 19.3 L6.6 18.9 L5.8 18.9 L5.1 19.3 L4.6 20.0 L4.4 20.8 L4.4 22.9 M1.0 22.9 L1.0 21.0 L1.0 21.0 L1.2 20.3 L1.6 19.7 L2.3 19.4 L3.1 19.4 L3.8 19.7 L4.2 20.3 L4.4 21.0 M4.5 12.4 L5.8 12.6 L7.0 13.1 L7.7 13.8 L8.0 14.7 L7.7 15.6 L7.0 16.3 L5.8 16.8 L4.5 17.0 L3.2 16.8 L2.0 16.3 L1.3 15.6 L1.0 14.7 L1.3 13.8 L2.0 13.1 L3.2 12.6 L4.5 12.4 M1.9 6.5 L1.2 7.2 L1.0 8.1 L1.2 9.0 L1.9 9.7 L2.8 9.9 L3.6 9.7 L4.3 9.0 L4.5 8.1 L4.5 8.1 L4.7 7.1 L5.4 6.5 L6.2 6.2 L7.1 6.5 L7.8 7.1 L8.0 8.1 L7.8 9.0 L7.1 9.7 M1.9 0.9 L1.2 1.6 L1.0 2.5 L1.2 3.4 L1.9 4.1 L2.8 4.3 L3.6 4.1 L4.3 3.4 L4.5 2.5 L4.5 2.5 L4.7 1.5 L5.4 0.9 L6.2 0.6 L7.1 0.9 L7.8 1.5 L8.0 2.5 L7.8 3.4 L7.1 4.1";
+    }
+}
+
+component LineSwatch inherits Rectangle {
+    in property <int> tone;
+    width: 14px;
+    Rectangle { height: root.tone == -2 ? 8px : 2px; background: root.tone == -2 ? Theme.err.with-alpha(45%) : root.tone < 0 ? Theme.dim : Theme.series[root.tone]; }
+}
+
+component LegendItem inherits Rectangle {
+    in property <string> name;
+    in property <int> tone;
+    in property <bool> on;
+    HorizontalLayout {
+        spacing: 4px;
+        opacity: root.on ? 1 : 0.4;
+        LineSwatch { tone: root.tone; }
+        Label { text: root.name; font-size: Theme.xs; horizontal-stretch: 1; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { Act.text("battle.legend", root.name); } }
+}
+
+component LaneIcon inherits Rectangle {
+    in property <ChartLane> lane;
+    in property <int> index;
+    property <string> group: root.lane.own ? "self" : "boss";
+    property <int> first: root.lane.own ? Battle.chart.boss-lanes : 0;
+    property <int> last: root.lane.own ? Battle.chart.lanes.length - 1 : Battle.chart.boss-lanes - 1;
+    property <int> over: max(root.first, min(root.last, root.index + floor(area.mouse-y / Battle.lane-h)));
+    property <bool> dragging;
+    width: 16px;
+    height: 16px;
+    border-width: area.has-hover ? 1px : 0;
+    border-color: Theme.accent;
+    GameIcon { kind: "cc"; id: root.lane.id; width: 16px; opacity: root.dragging ? 0.5 : 1; }
+    if root.dragging: Rectangle { x: -2px; y: (root.over - root.index) * Battle.lane-h + (root.over > root.index ? 15px : 0px); width: 60px; height: 2px; background: Theme.accent; }
+    area := TipArea {
+        tip-key: root.dragging ? "" : "battle.cc:" + root.group + "/" + root.lane.id;
+        mouse-cursor: pointer;
+        moved => { if (self.pressed && abs(self.mouse-y - self.pressed-y) > 6px) { root.dragging = true; } }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up && root.dragging) {
+                root.dragging = false;
+                if (root.over != root.index) { Act.move("battle.ccMove", root.group, root.lane.id, Battle.chart.lanes[root.over].id); }
+            } else if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Act.at("battle.ccMenu", root.group + "/" + root.lane.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+/// The DPS lines, the HP ruler and the lanes, all on one time axis.
+component Timeline inherits Rectangle {
+    private property <length> pw: root.width - Battle.left - Battle.right;
+    private property <float> w: self.pw / 1px;
+    private property <int> per-row: max(1, floor(self.pw / 104px));
+    private property <int> legend-count: Battle.chart.lines.length + (Battle.chart.has-red ? 1 : 0);
+    private property <length> plot-top: 36px + 16px * max(1, ceil(self.legend-count / self.per-row));
+    private property <length> lanes-top: self.plot-top + Battle.plot-h + Battle.lane-gap;
+    private property <int> lane-count: Battle.chart.lanes.length;
+    private property <bool> own-row: Battle.chart.self-plus && Battle.chart.self-lanes == 0;
+    private property <length> lanes-bottom: self.lanes-top + self.lane-count * Battle.lane-h;
+    private property <float> from: Battle.zoom.from;
+    private property <float> to: Battle.zoom.to;
+    private property <bool> boxing;
+    height: self.lanes-bottom + (self.own-row ? Battle.lane-h : 0px) + 8px;
+    vertical-stretch: 0;
+    function ms(x: length) -> float { return root.from + (x / root.pw) * (root.to - root.from); }
+
+    Dim { x: Battle.left + 5px; y: 2px; height: 16px; text: "DPS（每 15 秒）與狀態時間軸"; }
+    if !Battle.shot: HorizontalLayout {
+        x: parent.width - self.width - Battle.right;
+        y: 0;
+        width: self.preferred-width;
+        height: 22px;
+        spacing: 2px;
+        Rectangle { width: 22px; Icon { glyph: Mdi.help-circle-outline; color: Theme.dim; font-size: 15px; } TipArea { tip: Battle.chart.help; } }
+        IconBtn { size: 14px; glyph: Mdi.selection-drag; tip: "框選縮放"; active: root.boxing; clicked => { root.boxing = !root.boxing; } }
+        IconBtn { size: 14px; glyph: Mdi.backup-restore; tip: "還原縮放"; enabled: Battle.zoom.on; clicked => { Act.run("battle.zoomBack"); } }
+    }
+    for l[i] in Battle.chart.lines: LegendItem {
+        x: Battle.left + mod(i, root.per-row) * 104px;
+        y: 20px + floor(i / root.per-row) * 16px;
+        width: 100px;
+        height: 16px;
+        name: l.name;
+        tone: l.tone;
+        on: l.on;
+    }
+    if Battle.chart.has-red: LegendItem {
+        property <int> i: Battle.chart.lines.length;
+        x: Battle.left + mod(self.i, root.per-row) * 104px;
+        y: 20px + floor(self.i / root.per-row) * 16px;
+        width: 60px;
+        height: 16px;
+        name: "無敵";
+        tone: -2;
+        on: Battle.chart.red-on;
+    }
+
+    // Boss HP ruler.
+    if Battle.chart.ruler != "": Rectangle {
+        x: Battle.left;
+        y: root.plot-top - 15px;
+        width: root.pw;
+        height: 12px;
+        border-radius: 2px;
+        background: Theme.ruler-band;
+        for t in Plot.ruler(Battle.chart.ruler, root.w, root.from, root.to): Rectangle {
+            x: t.x * 1px;
+            width: 1px;
+            y: t.big ? 0px : 6px;
+            height: parent.height - self.y;
+            background: t.big ? Theme.ruler-tick-major : Theme.ruler-tick;
+            Text { x: 3px; y: parent.height - self.height + 1px; text: t.text; color: t.big ? Theme.ruler-text-major : Theme.ruler-text; font-size: 9px; font-weight: t.big ? 600 : 400; }
+        }
+    }
+    for g in Battle.chart.grid: Rectangle {
+        y: root.plot-top + Battle.plot-h * (1 - g.at);
+        height: 1px;
+        Text { x: 0; y: -self.height / 2; width: Battle.left - 6px; text: g.text; color: Theme.dim; font-size: Theme.xs; horizontal-alignment: right; }
+        Rectangle { x: Battle.left; width: root.pw; background: Theme.line; }
+    }
+    plot := Rectangle {
+        x: Battle.left;
+        y: root.plot-top;
+        width: root.pw;
+        height: Battle.plot-h;
+        clip: true;
+        for l in Battle.chart.lines: Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.w;
+            viewbox-height: Battle.plot-h / 1px;
+            commands: l.points == "" ? "" : Plot.line(l.points, root.w, Battle.plot-h / 1px, root.from, root.to, Battle.chart.top);
+            stroke: l.tone < 0 ? Theme.dim : Theme.series[l.tone];
+            stroke-width: l.tone < 0 ? 1px : 2px;
+        }
+    }
+    for t in Plot.clock(root.w, root.from, root.to): Rectangle {
+        x: Battle.left + t.x * 1px;
+        y: root.plot-top + Battle.plot-h;
+        width: 1px;
+        height: 5px;
+        background: Theme.line;
+        Text {
+            x: max(-t.x * 1px, min(-self.width / 2, root.pw - t.x * 1px - self.width));
+            y: 7px;
+            text: t.text;
+            color: Theme.dim;
+            font-size: Theme.xs;
+        }
+    }
+    for l[i] in Battle.chart.lanes: Rectangle {
+        x: Battle.left;
+        y: root.lanes-top + i * Battle.lane-h;
+        width: root.pw;
+        height: Battle.lane-h;
+        clip: true;
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.w;
+            viewbox-height: Battle.lane-h / 1px;
+            commands: Plot.bars(l.runs, false, root.w, Battle.lane-h / 1px, root.from, root.to);
+            fill: Theme.lanes[l.tone].with-alpha(60%);
+        }
+        if l.ticks != "": Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.w;
+            viewbox-height: Battle.lane-h / 1px;
+            commands: Plot.marks(l.ticks, root.w, Battle.lane-h / 1px, root.from, root.to);
+            stroke: #ffffff73;
+            stroke-width: 1px;
+        }
+        Rectangle { y: 0; height: 1px; background: Theme.lane-grid; }
+    }
+    // Through the plot and every lane: boss invincibility and the HP guides.
+    over := Rectangle {
+        x: Battle.left;
+        y: root.plot-top;
+        width: root.pw;
+        height: (root.lane-count > 0 ? root.lanes-bottom : root.plot-top + Battle.plot-h) - self.y;
+        clip: true;
+        if Battle.chart.red != "": Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.w;
+            viewbox-height: over.height / 1px;
+            commands: Plot.bars(Battle.chart.red, true, root.w, over.height / 1px, root.from, root.to);
+            fill: #e5534b1f;
+        }
+        if Battle.chart.guides != "": Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: root.w;
+            viewbox-height: over.height / 1px;
+            commands: Plot.marks(Battle.chart.guides, root.w, over.height / 1px, root.from, root.to);
+            stroke: Theme.ruler-tick-major.with-alpha(35%);
+            stroke-width: 1px;
+        }
+        if hit.has-hover && !hit.pressed: Rectangle { x: hit.mouse-x; width: 1px; background: Theme.dim; }
+        if hit.pressed && root.boxing: Rectangle {
+            x: min(hit.pressed-x, hit.mouse-x);
+            width: abs(hit.mouse-x - hit.pressed-x);
+            background: Theme.accent.with-alpha(20%);
+        }
+        hit := TipArea {
+            property <float> pan-from;
+            property <float> pan-to;
+            property <float> at: root.ms(self.mouse-x);
+            tip-key: self.has-hover && !self.pressed ? "battle.at:" + round(self.at) : "";
+            mouse-cursor: root.boxing ? col-resize : default;
+            scroll-event(e) => {
+                if (!e.modifiers.control) { return reject; }
+                Act.range("battle.zoom",
+                    self.at - (self.at - root.from) * (e.delta-y > 0 ? 0.8 : 1.25),
+                    self.at + (root.to - self.at) * (e.delta-y > 0 ? 0.8 : 1.25));
+                accept
+            }
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                    self.pan-from = root.from;
+                    self.pan-to = root.to;
+                } else if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && root.boxing) {
+                    if (abs(self.mouse-x - self.pressed-x) > 4px) {
+                        Act.range("battle.zoomBox", root.ms(min(self.pressed-x, self.mouse-x)), root.ms(max(self.pressed-x, self.mouse-x)));
+                        root.boxing = false;
+                    }
+                }
+            }
+            moved => {
+                if (self.pressed && !root.boxing && Battle.zoom.on) {
+                    self.shift(max(-self.pan-from, min(Battle.chart.max-ms - self.pan-to, (self.pressed-x - self.mouse-x) / root.pw * (self.pan-to - self.pan-from))));
+                }
+            }
+            function shift(by: float) { Act.range("battle.zoom", self.pan-from + by, self.pan-to + by); }
+        }
+    }
+    for own in [false, true]: Rectangle {
+        property <int> n: own ? Battle.chart.self-lanes : Battle.chart.boss-lanes;
+        property <length> top: root.lanes-top + (own ? Battle.chart.boss-lanes * Battle.lane-h : 0px);
+        x: 0;
+        width: Battle.left - 4px;
+        y: self.n > 0 || own ? self.top : root.lanes-top - 22px;
+        height: max(1, self.n) * Battle.lane-h;
+        if self.n > 0 || (own && root.own-row): GroupLabel { x: 19px; own: own; room: parent.height; height: parent.height; }
+        if !Battle.shot && (own ? Battle.chart.self-plus : Battle.chart.boss-plus): PlusBtn {
+            x: 2px;
+            key: own ? "self/chart" : "boss/chart";
+            tip: own ? "加入自身追蹤 CC" : "加入 BOSS 追蹤 CC";
+        }
+    }
+    // The icons take clicks, menus and sorting.
+    for l[i] in Battle.chart.lanes: LaneIcon {
+        x: Battle.left - 20px;
+        y: root.lanes-top + i * Battle.lane-h;
+        lane: l;
+        index: i;
+    }
+}
+
+component CoverageStrip inherits HorizontalLayout {
+    padding-top: 4px;
+    padding-bottom: 6px;
+    padding-right: 10px;
+    spacing: 10px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        for p in Battle.coverage.parts: HorizontalLayout {
+            Rectangle {
+                width: Battle.left - 20px;
+                if p.first: GroupLabel { x: 19px; own: p.own; room: 20px; }
+                if p.first && !Battle.shot: PlusBtn { x: 2px; key: p.own ? "self/strip" : "boss/strip"; tip: p.own ? "加入自身僅覆蓋率 CC" : "加入 BOSS 僅覆蓋率 CC"; }
+            }
+            CellGrid {
+                horizontal-stretch: 1;
+                cells: p.cells;
+                cell-w: 68px;
+                cell-h: 20px;
+                icon: 14px;
+                sortable: true;
+                moved(a, b) => { Act.move("battle.ccMove", p.own ? "self" : "boss", p.cells[a].id, p.cells[b].id); }
+                menu(i, x, y) => { Act.at("battle.ccMenu", (p.own ? "self/" : "boss/") + p.cells[i].id, x, y); }
+            }
+        }
+    }
+    if Battle.coverage.box.length > 0: Panel {
+        width: 172px;
+        VerticalLayout {
+            padding: 4px;
+            padding-left: 8px;
+            Dim { text: "破防保最高"; font-size: Theme.xs; }
+            CellGrid { width: 160px; cells: Battle.coverage.box; cell-w: 78px; cell-h: 20px; icon: 18px; }
+        }
+    }
+}
+
+component ChartPanel inherits Panel {
+    clip: true;
+    VerticalLayout {
+        if Battle.boss.name != "": BossBar {}
+        if Battle.boss.name != "": Rectangle { height: 1px; background: Theme.line; }
+        Rectangle {
+            VerticalLayout {
+                if Battle.chart.collapsed: HorizontalLayout { height: 26px; padding-left: 40px; Dim { text: "DPS 與狀態時間軸（已收合）"; } }
+                if !Battle.chart.collapsed: Timeline {}
+            }
+            if !Battle.shot: IconBtn {
+                x: 8px;
+                y: 0;
+                size: 16px;
+                glyph: Battle.chart.collapsed ? Mdi.chevron-right : Mdi.chevron-down;
+                tip: Battle.chart.collapsed ? "展開圖表" : "收合圖表";
+                clicked => { Act.run("battle.collapse"); }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        CoverageStrip {}
+    }
+}
+
+component Num inherits Text {
+    font-family: Theme.num-font;
+    font-size: Theme.md;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    color: Theme.dim;
+    horizontal-stretch: 0;
+}
+
+component SmallBtn inherits IconBtn { size: 14px; width: 20px; height: 20px; }
+
+component PlayerHead inherits HorizontalLayout {
+    in property <PlayerRowVm> p;
+    in property <bool> narrow;
+    padding-left: 6px;
+    padding-right: 8px;
+    spacing: 6px;
+    height: Theme.row;
+    Icon { width: 16px; glyph: root.p.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            Image { source: GameIcons.get("arcana", root.p.arcana); width: 22px; height: 22px; }
+            TipArea { tip: root.p.arcana-tip; mouse-cursor: pointer; clicked => { Act.text("battle.arcana", root.p.id); } }
+        }
+    }
+    if root.p.editing: Field {
+        width: 190px;
+        height: 24px;
+        value: root.p.name;
+        init => { self.grab(); }
+        committed(t) => { Act.pair("battle.renamed", root.p.id, t); }
+    }
+    if !root.p.editing: Label { width: 92px; text: root.p.name; font-weight: 600; }
+    if !root.p.editing: HorizontalLayout {
+        padding-top: 3px;
+        padding-bottom: 3px;
+        visible: !Battle.shot;
+        SmallBtn { glyph: Mdi.pencil; tip: "改名"; clicked => { Act.text("battle.rename", root.p.id); } }
+        SmallBtn { glyph: Mdi.dice-5; tip: "隨機別名"; clicked => { Act.text("battle.randomName", root.p.id); } }
+        SmallBtn { glyph: Mdi.chart-timeline; tip: "狀態時間軸"; enabled: root.p.has-condition; clicked => { Act.text("battle.timeline", root.p.id); } }
+        SmallBtn { glyph: Mdi.timeline-text; tip: "技能時間軸"; clicked => { Act.text("battle.skillTimeline", root.p.id); } }
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: 24px;
+        HorizontalLayout {
+            spacing: 4px;
+            opacity: root.p.music-dim ? 0.45 : 1;
+            alignment: start;
+            if root.p.music == 0: Dim { text: "—"; }
+            if root.p.music-changed && !root.narrow: Dim { text: "→"; }
+            if root.p.music > 0: VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.p.music; width: 16px; } }
+            if root.p.music > 0 && !root.narrow: Label { text: root.p.music-text; font-size: Theme.sm; }
+        }
+        TipArea { enabled: root.p.music > 0; tip: root.p.music-tip; clicked => { Act.text("battle.toggle", root.p.id); } }
+    }
+    Num { width: Battle.w-time; text: root.p.time; }
+    Num { width: Battle.w-total; text: root.p.total; color: Theme.number; }
+    Num { width: Battle.w-dps; text: root.p.dps; color: Theme.accent; }
+    Num { width: Battle.w-dps; text: root.p.active; color: Theme.accent; }
+    Num { width: Battle.w-share; text: root.p.share; color: Theme.share; }
+}
+
+component SkillRowView inherits Rectangle {
+    in property <SkillVm> s;
+    in property <string> player;
+    in property <bool> detailed;
+    background: hit.has-hover ? Theme.surface : Theme.bg-deep;
+    Rectangle { x: 0; width: parent.width * min(1, root.s.fill); background: Theme.rgb(root.s.tone).with-alpha(40%); }
+    VerticalLayout {
+        Rectangle {
+            height: Theme.row;
+            hit := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Act.pair("battle.hits", root.player, root.s.id); }
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                        Act.at("battle.skillMenu", root.player + "/" + root.s.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+                VerticalLayout { alignment: center; GameIcon { id: root.s.id; } }
+                Label { text: root.s.name; font-weight: 600; horizontal-stretch: 1; min-width: 90px; }
+                Num { width: 60px; text: root.s.count; }
+                for c[i] in root.s.cells: Num { width: Battle.players.columns[i].w * 1px; text: c; }
+                Num { width: Battle.w-total; text: root.s.total; color: Theme.number; }
+                Num { width: Battle.w-dps; text: root.s.dps; color: Theme.accent; }
+                Num { width: Battle.w-dps; text: root.s.active; color: Theme.accent; }
+                Num { width: Battle.w-share; text: root.s.share; color: Theme.share; }
+            }
+        }
+        if root.detailed: HorizontalLayout {
+            padding-left: 36px;
+            padding-right: 8px;
+            padding-bottom: 4px;
+            spacing: 8px;
+            Dim { width: 52px; text: "CC 覆蓋"; font-size: Theme.xs; }
+            for g[gi] in root.s.groups: HorizontalLayout {
+                spacing: 8px;
+                if gi > 0: Rectangle { width: 1px; background: Theme.line; }
+                CellGrid {
+                    // Two groups share the row by their size, so long lists wrap.
+                    width: min(g.chips.length * 58px, max(58px, (root.width - 160px) * (root.s.groups.length > 1 ? 0.5 : 1)));
+                    cells: g.chips;
+                    cell-w: 58px;
+                    cell-h: 19px;
+                    icon: 14px;
+                    menu(i, x, y) => { Act.at("battle.chipMenu", (g.own ? "self/" : "boss/") + g.chips[i].id + "/" + root.player, x, y); }
+                }
+            }
+            if !Battle.shot: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 18px;
+                    height: 16px;
+                    border-width: 1px;
+                    border-radius: Theme.radius;
+                    border-color: add.has-hover ? Theme.accent : Theme.line;
+                    Icon { glyph: Mdi.plus; font-size: 11px; color: Theme.dim; }
+                    add := TipArea { tip: "加入 CC"; mouse-cursor: pointer; clicked => { Act.at("battle.skillPlus", root.player, self.absolute-position.x, self.absolute-position.y + self.height); } }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}
+
+component Head inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    horizontal-stretch: 0;
+    Dim { width: 100%; text: root.text; font-size: Theme.xs; horizontal-alignment: right; }
+    if root.tip != "": TipArea { tip: root.tip; }
+}
+
+component SkillTable inherits VerticalLayout {
+    in property <PlayerRowVm> p;
+    Rectangle {
+        height: Theme.row;
+        background: Theme.bg-deep;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    for d in [false, true]: Rectangle {
+                        width: 40px;
+                        height: 20px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: d == root.p.detailed ? Theme.surface : transparent;
+                        Label { text: d ? "詳細" : "精簡"; font-size: Theme.xs; color: d == root.p.detailed ? Theme.accent : Theme.dim; overflow: clip; }
+                        TouchArea { mouse-cursor: pointer; clicked => { Act.pair("battle.detailed", root.p.id, d ? "true" : "false"); } }
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Head { width: 60px; text: "命中次數"; }
+            for c in Battle.players.columns: Head { width: c.w * 1px; text: c.label; tip: c.tip; }
+            Head { width: Battle.w-total; text: "總傷害"; }
+            Head { width: Battle.w-dps; text: "DPS"; }
+            Head { width: Battle.w-dps; text: "活躍DPS"; tip: "技能活躍傷害 ÷ 玩家活躍秒數（排除開場 5 秒、BOSS 無敵與死亡）"; }
+            Head { width: Battle.w-share; text: "佔比"; }
+        }
+    }
+    for s in root.p.skills: SkillRowView { s: s; player: root.p.id; detailed: root.p.detailed; }
+    if root.p.more != "" && !Battle.shot: Rectangle {
+        height: 24px;
+        background: Theme.bg-deep;
+        Dim { text: root.p.more; color: more.has-hover ? Theme.text : Theme.dim; }
+        more := TouchArea { mouse-cursor: pointer; clicked => { Act.text("battle.showAll", root.p.id); } }
+    }
+}
+
+component PlayerView inherits VerticalLayout {
+    in property <PlayerRowVm> p;
+    in property <bool> narrow;
+    padding-bottom: 6px;
+    Rectangle {
+        background: hit.has-hover ? Theme.surface-2 : Theme.surface;
+        border-top-left-radius: Theme.radius;
+        border-top-right-radius: Theme.radius;
+        hit := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Act.text("battle.toggle", root.p.id); }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    Act.at("battle.menu", root.p.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+        PlayerHead { p: root.p; narrow: root.narrow; }
+    }
+    Rectangle {
+        height: 5px;
+        background: Theme.surface-2;
+        Rectangle { x: 0; width: parent.width * min(1, root.p.fill); background: (root.p.series >= 0 ? Theme.series[root.p.series] : Theme.rgb(root.p.tone)).with-alpha(60%); }
+    }
+    if root.p.open: SkillTable { p: root.p; }
+}
+
+component DropIcon inherits Rectangle {
+    in property <DropVm> d;
+    width: 28px;
+    height: 24px;
+    GameIcon { x: 0; kind: "item"; id: root.d.id; width: 24px; }
+    if root.d.count != "": Rectangle {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        width: n.preferred-width + 2px;
+        height: 11px;
+        background: #000000b0;
+        n := Text { text: root.d.count; color: Theme.text; font-size: 9px; }
+    }
+    TipArea { tip: root.d.tip; }
+}
+
+component RewardsView inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    VerticalLayout {
+        Rectangle {
+            TouchArea { mouse-cursor: pointer; clicked => { Act.run("battle.rewards"); } }
+            HorizontalLayout {
+                padding: 4px;
+                padding-left: 6px;
+                spacing: 8px;
+                alignment: start;
+                Icon { glyph: Battle.rewards.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                Icon { glyph: Mdi.treasure-chest; color: Theme.accent; font-size: 18px; }
+                if Battle.rewards.waiting: Dim { text: "隊伍寶箱：等待中…"; }
+                for d in Battle.rewards.party: DropIcon { d: d; }
+                if Battle.rewards.sum.length > 0: Rectangle { width: 1px; background: Theme.line; }
+                for d in Battle.rewards.sum: DropIcon { d: d; }
+            }
+        }
+        if Battle.rewards.open: VerticalLayout {
+            padding-left: 30px;
+            padding-right: 8px;
+            padding-bottom: 6px;
+            spacing: 2px;
+            Dim { text: "隊伍寶箱"; }
+            if Battle.rewards.waiting: Dim { text: "等待中…"; }
+            for d in Battle.rewards.party: HorizontalLayout {
+                spacing: 8px;
+                DropIcon { d: d; }
+                Label { text: d.name; font-size: Theme.sm; width: 220px; }
+                Label { text: d.winner; font-size: Theme.sm; color: d.won ? Theme.text : Theme.dim; horizontal-stretch: 1; }
+            }
+            if Battle.rewards.people.length > 0: Dim { text: Battle.rewards.title; }
+            for p in Battle.rewards.people: HorizontalLayout {
+                height: 24px;
+                spacing: 8px;
+                alignment: start;
+                Label { width: 92px; text: p.name; font-size: Theme.sm; }
+                if !p.opened: Dim { text: "還沒開箱"; }
+                for d in p.items: DropIcon { d: d; }
+            }
+        }
+    }
+}
+
+/// Everything under the toolbar; the picture draws the same.
+export component BattleSheet inherits VerticalLayout {
+    in property <length> available;
+    property <bool> narrow: root.available < 860px;
+    spacing: 6px;
+    alignment: start;
+    if Battle.chart.shown: ChartPanel {}
+    if Battle.players.rows.length > 0: HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        height: 16px;
+        spacing: 6px;
+        Rectangle { horizontal-stretch: 1; }
+        Head { width: Battle.w-time; text: "時間"; tip: "第一擊到最後一擊"; }
+        Head { width: Battle.w-total; text: "總傷害"; }
+        Head { width: Battle.w-dps; text: "DPS"; }
+        Head { width: Battle.w-dps; text: "活躍DPS"; tip: "活躍 DPS：排除開場 5 秒、BOSS 無敵與死亡"; }
+        Head { width: Battle.w-share; text: "佔比"; }
+    }
+    for p in Battle.players.rows: PlayerView { p: p; narrow: root.narrow; }
+    if Battle.rewards.shown: RewardsView {}
+}
+
+component PopBox inherits Rectangle {
+    TouchArea {
+        clicked => { Act.run("battle.popClose"); }
+        scroll-event(e) => { Act.run("battle.popClose"); accept }
+    }
+    box := Rectangle {
+        x: max(4px, min(Battle.pop.x * 1px - root.absolute-position.x, root.width - self.width - 4px));
+        y: max(4px, min(Battle.pop.y * 1px - root.absolute-position.y + 2px, root.height - self.height - 4px));
+        width: 286px;
+        height: list.preferred-height;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        TouchArea {}
+        list := VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            for g in Battle.pop.groups: VerticalLayout {
+                spacing: 4px;
+                Dim { text: g.title; font-size: Theme.xs; }
+                if g.cells.length == 0: Dim { text: "沒有可加入的 CC"; }
+                if g.cells.length > 0: CellGrid {
+                    width: 270px;
+                    cells: g.cells;
+                    clickable: true;
+                    picked(i, x, y) => { Act.at("battle.popPick", (g.own ? "self/" : "boss/") + g.cells[i].id, x, y); }
+                }
+            }
+        }
+    }
+}
+
+export component BattleTab inherits Rectangle {
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        Toolbar {}
+        if Battle.bar.filter != "": Panel {
+            height: 30px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                spacing: 6px;
+                Icon { glyph: Mdi.clock-outline; color: Theme.warn; font-size: 14px; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    Label { x: 0; width: 100%; text: Battle.bar.filter; color: Theme.warn; font-size: Theme.sm; }
+                    TipArea { tip: Battle.bar.filter-tip; }
+                }
+                Btn { small: true; text: "取消篩選"; clicked => { Act.run("battle.unfilter"); } }
+            }
+        }
+        view := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            BattleSheet { width: view.visible-width; available: view.visible-width; }
+        }
+    }
+    if Battle.players.rows.length == 0 && !Battle.chart.shown: Empty { y: 60px; height: 200px; text: "尚無戰鬥資料"; }
+    if Battle.bar.list-open: TouchArea {
+        clicked => { Act.flag("battle.targets", false); }
+        TargetList { x: 6px; y: 38px; width: min(560px, root.width - 12px); height: min(420px, root.height - 60px); }
+    }
+    if Battle.pop.shown: PopBox {}
+    if Battle.bar.clearing: Dialog {
+        title: "清除資料";
+        closed => { Act.run("battle.clearCancel"); }
+        Text { text: "清除戰鬥分頁的所有資料（含已載入的紀錄）？已存的戰鬥紀錄檔不受影響。"; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Btn { text: "取消"; clicked => { Act.run("battle.clearCancel"); } }
+            Btn { danger: true; text: "清除"; clicked => { Act.run("battle.clearOk"); } }
+        }
+    }
+}

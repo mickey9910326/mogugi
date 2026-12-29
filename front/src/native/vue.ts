@@ -4,13 +4,22 @@ import {
     effectScope, getCurrentScope, onScopeDispose, watch as baseWatch,
     type EffectScope, type WatchHandle, type WatchOptions as BaseOptions,
 } from '@vue/reactivity';
+import { restUntil, spend } from './load';
 
 export * from '@vue/reactivity';
 
 const queue = new Set<() => void>();
 let flushing: Promise<void> | null = null;
+let later: ReturnType<typeof setTimeout> | 0 = 0;
 
 function flush() {
+    clearTimeout(later);
+    later = 0;
+    spend(runQueue);
+    flushing = null;
+}
+
+function runQueue() {
     // A job may queue others; a cycle is cut like Vue cuts one.
     for (let round = 0; queue.size && round < 100; round++) {
         const jobs = [...queue];
@@ -19,16 +28,18 @@ function flush() {
             try { j(); } catch (e) { console.error(e); }
         }
     }
-    flushing = null;
 }
 
 function enqueue(job: () => void) {
     queue.add(job);
-    flushing ??= Promise.resolve().then(flush);
+    if (flushing || later) return;
+    const wait = restUntil() - Date.now();
+    if (wait > 0) later = setTimeout(flush, wait); else soon();
 }
+const soon = () => (flushing ??= Promise.resolve().then(flush));
 
-/** Resolves once every queued watcher ran. */
-export const nextTick = (f?: () => void): Promise<void> => (flushing ?? Promise.resolve()).then(f);
+/** Resolves once every queued watcher ran; they do not wait for their turn then. */
+export const nextTick = (f?: () => void): Promise<void> => (queue.size ? soon() : flushing ?? Promise.resolve()).then(f);
 
 type Options = { immediate?: boolean; deep?: boolean | number; once?: boolean; flush?: 'pre' | 'post' | 'sync' };
 

@@ -1,4 +1,4 @@
-import { Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel } from "widgets.slint";
+import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel } from "widgets.slint";
 
 // serde: each struct is filled from the JSON of the view with the same shape (front/src/native).
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -25,11 +25,6 @@ export global Shell {
     in property <ImportVm> importing;
     in property <UpdateVm> update;
     in property <string> version;
-    /// Runs a script action; the argument is JSON.
-    callback act(name: string, arg: string);
-    callback act-text(name: string, arg: string);
-    callback act-int(name: string, arg: int);
-    callback act-bool(name: string, arg: bool);
 }
 
 component StatusBar inherits Rectangle {
@@ -58,7 +53,7 @@ component StatusBar inherits Rectangle {
         Label { text: Shell.app.replay; color: Theme.accent; font-size: Theme.sm; horizontal-stretch: 1; }
         if Shell.app.replaying: VerticalLayout {
             alignment: center;
-            Btn { small: true; danger: true; text: "結束重播"; clicked => { Shell.act("app.stopReplay", ""); } }
+            Btn { small: true; danger: true; text: "結束重播"; clicked => { Act.run("app.stopReplay"); } }
         }
         if Shell.update.kind != "": HorizontalLayout {
             spacing: 6px;
@@ -75,7 +70,7 @@ component StatusBar inherits Rectangle {
             }
             if Shell.update.kind == "available" || Shell.update.kind == "error": VerticalLayout {
                 alignment: center;
-                Btn { small: true; primary: true; text: Shell.update.kind == "error" ? "重試" : "更新並重新啟動"; clicked => { Shell.act("update.apply", ""); } }
+                Btn { small: true; primary: true; text: Shell.update.kind == "error" ? "重試" : "更新並重新啟動"; clicked => { Act.run("update.apply"); } }
             }
         }
         VerticalLayout {
@@ -95,8 +90,8 @@ component StatusBar inherits Rectangle {
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
-                Check { text: "匯入戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Shell.act-bool("app.importBattles", v); } }
-                Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { importer.close(); Shell.act("app.replay", ""); } }
+                Check { text: "匯入戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
+                Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { importer.close(); Act.run("app.replay"); } }
             }
         }
     }
@@ -130,7 +125,7 @@ component TabButton inherits Rectangle {
         if !root.icon-only && Shell.app.labels != "icon": Label { text: root.def.label; color: root.current ? Theme.accent : Theme.text; overflow: clip; }
     }
     if root.current: Rectangle { y: parent.height - 2px; height: 2px; background: Theme.accent; }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { Shell.act-text("app.tab", root.def.id); } }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { Act.text("app.tab", root.def.id); } }
 }
 
 component TabBar inherits Rectangle {
@@ -169,12 +164,12 @@ component LicenseScreen inherits VerticalLayout {
                     Text { text: "已在瀏覽器開啟 Discord 授權頁面。完成授權後，這裡會自動啟用。"; color: Theme.dim; wrap: word-wrap; horizontal-alignment: center; }
                     HorizontalLayout { alignment: center; Spinner {} }
                     Dim { text: "等待授權中，剩餘 " + Shell.license.remaining + " 秒"; horizontal-alignment: center; }
-                    Btn { text: "取消"; horizontal-stretch: 1; clicked => { Shell.act("license.cancel", ""); } }
+                    Btn { text: "取消"; horizontal-stretch: 1; clicked => { Act.run("license.cancel"); } }
                 }
                 if Shell.license.state != "waiting": VerticalLayout {
                     spacing: 14px;
                     Dim { text: "用 Discord 登入即可啟用。"; horizontal-alignment: center; }
-                    Btn { primary: true; text: "用 Discord 登入"; horizontal-stretch: 1; enabled: !Shell.license.busy; clicked => { Shell.act("license.start", ""); } }
+                    Btn { primary: true; text: "用 Discord 登入"; horizontal-stretch: 1; enabled: !Shell.license.busy; clicked => { Act.run("license.start"); } }
                     if Shell.license.message != "": Alert { kind: Shell.license.state == "error" ? "error" : "info"; text: Shell.license.message; }
                 }
             }
@@ -184,8 +179,8 @@ component LicenseScreen inherits VerticalLayout {
 
 component MenuBox inherits Rectangle {
     TouchArea {
-        clicked => { Shell.act("menu.close", ""); }
-        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Shell.act("menu.close", ""); } }
+        clicked => { Act.run("menu.close"); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Act.run("menu.close"); } }
     }
     box := Rectangle {
         x: max(4px, min(Shell.menu.x * 1px, root.width - self.width - 4px));
@@ -213,7 +208,7 @@ component MenuBox inherits Rectangle {
                     Label { text: r.label; color: r.danger ? Theme.err : Theme.text; overflow: clip; }
                     Rectangle { horizontal-stretch: 1; }
                 }
-                hit := TouchArea { enabled: !r.divider && !r.disabled; clicked => { Shell.act-int("menu.pick", i); } }
+                hit := TouchArea { enabled: !r.divider && !r.disabled; clicked => { Act.int("menu.pick", i); } }
             }
         }
     }
@@ -235,7 +230,7 @@ export component ShellFrame inherits Rectangle {
                 alignment: center;
                 spacing: 12px;
                 Alert { kind: "error"; text: Shell.app.error; }
-                HorizontalLayout { alignment: center; Btn { primary: true; text: "重試"; clicked => { Shell.act("app.retry", ""); } } }
+                HorizontalLayout { alignment: center; Btn { primary: true; text: "重試"; clicked => { Act.run("app.retry"); } } }
             }
         }
     }
@@ -247,12 +242,12 @@ export component ShellOverlays inherits Rectangle {
         width: parent.width;
         height: parent.height;
         title: "訊息";
-        closed => { Shell.act("app.closeMessage", ""); }
+        closed => { Act.run("app.closeMessage"); }
         Text { text: Shell.app.message; color: Theme.text; wrap: word-wrap; }
-        HorizontalLayout { alignment: end; Btn { primary: true; text: "確定"; clicked => { Shell.act("app.closeMessage", ""); } } }
+        HorizontalLayout { alignment: end; Btn { primary: true; text: "確定"; clicked => { Act.run("app.closeMessage"); } } }
     }
     if Shell.menu.items.length > 0: MenuBox { width: parent.width; height: parent.height; }
-    if Tips.text != "": Rectangle {
+    if Tips.shown != "": Rectangle {
         x: max(4px, min(Tips.x, root.width - self.width - 4px));
         y: Tips.y + self.height + 6px > root.height ? max(4px, Tips.y - self.height - 34px) : Tips.y + 4px;
         width: tip.preferred-width > 360px ? 376px : tip.preferred-width + 16px;
@@ -261,7 +256,7 @@ export component ShellOverlays inherits Rectangle {
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius;
-        tip := Text { x: 8px; y: 5px; width: min(self.preferred-width, 360px); text: Tips.text; color: Theme.text; font-size: Theme.sm; wrap: word-wrap; }
+        tip := Text { x: 8px; y: 5px; width: min(self.preferred-width, 360px); text: Tips.shown; color: Theme.text; font-size: Theme.sm; wrap: word-wrap; }
     }
     VerticalLayout {
         y: parent.height - self.preferred-height - 20px;

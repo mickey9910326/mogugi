@@ -348,9 +348,10 @@ export function useBattleTab(o: {
         if (!span) return out;
         const start = Math.max(span.start, timeRangeMin.value ?? span.start);
         const end = Math.min(span.end, timeRangeMax.value ?? span.end);
-        const boss = chartTarget.value ? ccValueSummaries(chartTarget.value.conditionHistory, start, end) : new Map();
+        let boss: Map<number, CcValueSummary> | undefined;
         for (const p of players.value) {
             if (!isOpen(p.realName) || !isDetailed(p.realName)) continue;
+            boss ??= chartTarget.value ? ccValueSummaries(chartTarget.value.conditionHistory, start, end) : new Map<number, CcValueSummary>();
             out[p.id] = { boss, self: ccValueSummaries(selfHistoryById.value(p.id), start, end) };
         }
         return out;
