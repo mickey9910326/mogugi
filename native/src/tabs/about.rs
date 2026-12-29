@@ -1,7 +1,9 @@
 use crate::*;
 
-adopt! {}
+adopt! {
+    AboutVm {};
+}
 
-pub fn apply(_ui: &MainWindow, _channel: &str, _json: &str) -> bool {
-    false
+pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
+    views!(ui, channel, json; "about.page" => About.page)
 }
