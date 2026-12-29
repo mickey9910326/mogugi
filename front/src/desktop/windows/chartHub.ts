@@ -31,12 +31,18 @@ function hash(s: string): number {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
+/** How the hub and its windows reach each other. */
+export interface ChartBus {
+    on: (name: string, cb: (data: unknown) => void) => Promise<(() => void) | undefined>;
+    emit: (name: string, data?: unknown) => void;
+}
+
 /**
  * Serves chart windows from the main window's store: remembers each window's
  * spec, answers hello at once, then re-checks every 500 ms and sends only when
  * the input changed. Resolves to a stop function after main-ready went out.
  */
-export async function startChartHub(): Promise<() => void> {
+export async function startChartHub({ on, emit }: ChartBus = { on: chartOn, emit: chartEmit }): Promise<() => void> {
     const wins = new Map<string, Win>();
     const collectors = new Map<string, DualGroupedDamageCollector>();
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -68,7 +74,7 @@ export async function startChartHub(): Promise<() => void> {
                 if (!force && version === w.version) return;
                 w.version = version;
                 const msg: ChartData = { id, title: inputs.title, version, payload: inputs.build() };
-                chartEmit(EV.data, msg);
+                emit(EV.data, msg);
                 return;
             }
         } catch (e) {
@@ -80,7 +86,7 @@ export async function startChartHub(): Promise<() => void> {
         ? { min: timeRangeMin.value, max: timeRangeMax.value } : null);
     // One watch over both refs: setTimeRange writes them together and must not emit a transient null.
     // Charts apply only null, so there is no echo loop.
-    const stopRangeWatch = watch([timeRangeMin, timeRangeMax], () => { chartEmit(EV.rangeSync, currentRange()); });
+    const stopRangeWatch = watch([timeRangeMin, timeRangeMax], () => { emit(EV.rangeSync, currentRange()); });
 
     function tick() {
         for (const id of wins.keys()) push(id, false);
@@ -102,41 +108,41 @@ export async function startChartHub(): Promise<() => void> {
     }
 
     const offs = await Promise.all([
-        chartOn(EV.hello, raw => {
+        on(EV.hello, raw => {
             if (!isObj(raw) || typeof raw.id !== 'string' || !isObj(raw.spec) || typeof raw.spec.kind !== 'string'
                 || typeof raw.spec.attackerId !== 'string') return;
             wins.set(raw.id, { spec: raw.spec as unknown as ChartSpec, opts: isObj(raw.opts) ? raw.opts as ChartOpts : {} });
             timer ??= setInterval(tick, HUB_INTERVAL_MS);
             push(raw.id, true);
             // A window opened while a range is set must start with it, or a later clear cannot unzoom it.
-            chartEmit(EV.rangeSync, currentRange());
+            emit(EV.rangeSync, currentRange());
         }),
-        chartOn(EV.closed, raw => {
+        on(EV.closed, raw => {
             if (isObj(raw) && typeof raw.id === 'string') drop(raw.id);
         }),
         // A chart that bound to another hub after an unaddressed hello: forget it here.
-        chartOn(EV.unbind, raw => {
+        on(EV.unbind, raw => {
             if (isObj(raw) && typeof raw.id === 'string' && raw.keep !== chartHubId) drop(raw.id);
         }),
-        chartOn(EV.range, raw => {
+        on(EV.range, raw => {
             if (raw === null || raw === undefined) { clearTimeRange(); return; }
             if (isObj(raw) && Number.isFinite(raw.min) && Number.isFinite(raw.max)) {
                 setTimeRange(raw.min as number, raw.max as number);
             }
         }),
     ]);
-    chartEmit(EV.mainReady);
+    emit(EV.mainReady);
 
     // Tell bound charts this page is going away so they can rebind; a bfcache
     // restore announces again.
-    const bye = () => chartEmit(EV.hubBye);
-    const back = (e: PageTransitionEvent) => { if (e.persisted) chartEmit(EV.mainReady); };
+    const bye = () => emit(EV.hubBye);
+    const back = (e: PageTransitionEvent) => { if (e.persisted) emit(EV.mainReady); };
     // Charts treat a long silence from their hub as a crash; the beat is cheap.
     let beat: ReturnType<typeof setInterval> | undefined;
     if (!isDesktop()) {
         window.addEventListener('pagehide', bye);
         window.addEventListener('pageshow', back);
-        beat = setInterval(() => chartEmit(EV.hubBeat), HUB_BEAT_MS);
+        beat = setInterval(() => emit(EV.hubBeat), HUB_BEAT_MS);
     }
 
     return () => {

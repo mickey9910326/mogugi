@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import {
-    MAX_GROUPS, addGroup, fmtCoverage, moveGroup, removeGroup,
-    type CondSide, type GroupCond, type GroupStats, type SkillGroup, type SkillGroupsState,
+    MAX_GROUPS, addGroup, moveGroup, removeGroup,
+    type GroupCond, type GroupStats, type SkillGroup, type SkillGroupsState,
 } from '@/lib/skillAnalysis';
 import type { SkillCondOption, SkillPayload } from '@/desktop/windows/skillPayload';
-import { ccIconUrl, humanReadableNumber } from '@/lib/util';
+import { ccIconUrl } from '@/lib/util';
 import StatusIcon from './StatusIcon.vue';
-import StatusPickerPopover, { type PickerItem, type PickerSection } from './StatusPickerPopover.vue';
+import StatusPickerPopover from './StatusPickerPopover.vue';
+import type { PickerItem } from './pickerTypes';
+import { GROUP_ROWS, SIDE_LABEL, diffClass, fmtDiff, pickSections } from './skillGroupRows';
 
 /** compare false: no numbers table, so no base group either. */
 const props = withDefaults(defineProps<{ state: SkillGroupsState; stats: GroupStats[]; options: SkillCondOption[]; condInfo?: SkillPayload['condInfo']; activeId: string; compare?: boolean }>(), { compare: true, condInfo: undefined });
 const emit = defineEmits<{ change: [state: SkillGroupsState]; select: [id: string] }>();
 
-const SIDE_LABEL: Record<CondSide, string> = { self: '自身', target: '目標' };
 const statOf = computed(() => new Map(props.stats.map(s => [s.id, s])));
 // Without the table a second click on the card clears the selection; its controls only select.
 function onCard(e: MouseEvent, id: string) {
@@ -29,7 +30,6 @@ const setConds = (id: string, fn: (c: GroupCond[]) => GroupCond[]) => patch(id, 
 
 const condName = (c: GroupCond) => props.condInfo?.[c.ccId]?.name ?? props.options.find(o => o.side === c.side && o.ccId === c.ccId)?.name ?? `#${c.ccId}`;
 const condIcon = (c: GroupCond) => props.condInfo?.[c.ccId]?.icon || props.options.find(o => o.side === c.side && o.ccId === c.ccId)?.icon || ccIconUrl('', c.ccId);
-const hasCond = (g: SkillGroup, o: SkillCondOption) => g.conds.some(c => c.side === o.side && c.ccId === o.ccId);
 
 function addCond(id: string, o: SkillCondOption) {
     menuFor.value = null;
@@ -38,7 +38,6 @@ function addCond(id: string, o: SkillCondOption) {
 const toggleCond = (id: string, i: number) => setConds(id, cs => cs.map((c, k) => (k === i ? { ...c, has: !c.has } : c)));
 const removeCond = (id: string, i: number) => setConds(id, cs => cs.filter((_, k) => k !== i));
 
-const sections = computed(() => (['self', 'target'] as const).map(side => ({ side, items: props.options.filter(o => o.side === side) })));
 const menuFor = ref<string | null>(null);
 const anchor = ref<HTMLElement | null>(null);
 function toggleMenu(id: string, e: MouseEvent) {
@@ -46,13 +45,6 @@ function toggleMenu(id: string, e: MouseEvent) {
     anchor.value = e.currentTarget as HTMLElement;
     menuFor.value = id;
 }
-const pickSections = (g: SkillGroup): PickerSection[] => sections.value.map(sec => ({
-    key: sec.side, label: SIDE_LABEL[sec.side],
-    items: sec.items.map(o => ({
-        key: o.side + o.ccId, ccId: o.ccId, name: o.name, icon: o.icon || ccIconUrl('', o.ccId),
-        note: fmtCoverage(o.coverage), tip: `${o.name}　覆蓋率 ${fmtCoverage(o.coverage)}`, used: hasCond(g, o),
-    })),
-}));
 const onPick = (id: string, side: string, item: PickerItem) => {
     const o = props.options.find(x => x.side === side && x.ccId === item.ccId);
     if (o) addCond(id, o);
@@ -103,25 +95,6 @@ function startDrag(e: PointerEvent, i: number) {
     window.addEventListener('pointercancel', cancelDrag);
 }
 onBeforeUnmount(cancelDrag);
-
-const fmtNum = (v: number | null) => (v === null ? '—' : humanReadableNumber(v));
-const fmtPct = (v: number | null, digits = 0) => (v === null ? '—' : `${(v * 100).toFixed(digits)}%`);
-function fmtDiff(d: number | null): string {
-    if (d === null) return '—';
-    const p = Math.round(d * 100) || 0;
-    return `${p > 0 ? '+' : ''}${p}%`;
-}
-const diffClass = (d: number | null) => (d === null || Math.round(d * 100) === 0 ? '' : d > 0 ? 'up' : 'down');
-
-const rows = [
-    { label: '命中', val: (s: GroupStats) => String(s.hits) },
-    { label: '施放', val: (s: GroupStats) => String(s.casts) },
-    { label: '非暴平均', val: (s: GroupStats) => fmtNum(s.normalAvg), diff: (s: GroupStats) => s.normalDiff },
-    { label: '暴擊平均', val: (s: GroupStats) => fmtNum(s.critAvg), diff: (s: GroupStats) => s.critDiff },
-    { label: '爆擊率', val: (s: GroupStats) => fmtPct(s.critRate, 1) },
-    { label: '最大', val: (s: GroupStats) => fmtNum(s.max) },
-    { label: '占總傷害', val: (s: GroupStats) => fmtPct(s.share) },
-];
 </script>
 
 <template>
@@ -156,7 +129,7 @@ const rows = [
                     </span>
                     <span class="add">
                         <span class="addc" data-test="add-cond" @click="toggleMenu(g.id, $event)">+ 條件</span>
-                        <StatusPickerPopover v-if="menuFor === g.id" :anchor="anchor" :sections="pickSections(g)" empty-text="沒有可選的狀態" caption="％ 為命中覆蓋率"
+                        <StatusPickerPopover v-if="menuFor === g.id" :anchor="anchor" :sections="pickSections(g, options)" empty-text="沒有可選的狀態" caption="％ 為命中覆蓋率"
                             @pick="(side, item) => onPick(g.id, side, item)" @close="menuFor = null" />
                     </span>
                 </div>
@@ -175,7 +148,7 @@ const rows = [
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="r in rows" :key="r.label">
+                <tr v-for="r in GROUP_ROWS" :key="r.label">
                     <td>{{ r.label }}</td>
                     <td v-for="g in state.groups" :key="g.id">
                         <template v-if="statOf.get(g.id)">

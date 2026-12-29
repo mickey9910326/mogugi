@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ChartData, ChartOpts, ChartSpec } from '@/lib/chartProtocol';
-import type { ConditionPayload, StatusRow } from '@/desktop/windows/conditionPayload';
-import { formatDuration, formatMinSec } from '@/lib/util';
-import { fmtCoverage } from '@/lib/skillAnalysis';
+import type { StatusRow } from '@/desktop/windows/conditionPayload';
+import { formatDuration } from '@/lib/util';
 import StatusIcon from './StatusIcon.vue';
-import StatusPickerPopover, { type PickerSection } from './StatusPickerPopover.vue';
+import StatusPickerPopover from './StatusPickerPopover.vue';
+import { SORTS, useConditionView } from './useConditionView';
 
 // spec, opts and range are part of the view contract; the provider recomputes win after a zoom.
 const props = defineProps<{ spec?: ChartSpec; data: ChartData | null; opts?: ChartOpts; range?: { min: number; max: number } | null }>();
@@ -14,33 +14,16 @@ const emit = defineEmits<{
     range: [range: { min: number; max: number } | null];
 }>();
 
-type SortKey = 'pick' | 'cov' | 'first' | 'name';
-const SORTS: { key: SortKey; label: string }[] = [
-    { key: 'pick', label: '依挑選順序' }, { key: 'cov', label: '依活躍覆蓋' },
-    { key: 'first', label: '依首次出現' }, { key: 'name', label: '依名稱' },
-];
 const MIN_DRAG_PX = 8;
 
-const payload = computed(() => props.data?.payload as ConditionPayload | undefined);
-const sortKey = ref<SortKey>('pick');
-const showGaps = ref(true);
 const menuOpen = ref(false);
-
-const nullsLast = (a: number | null, b: number | null, dir: 1 | -1) =>
-    a === null ? (b === null ? 0 : 1) : b === null ? -1 : (a - b) * dir;
-const sorted = computed<StatusRow[]>(() => {
-    const rows = [...(payload.value?.rows ?? [])];
-    if (sortKey.value === 'cov') rows.sort((a, b) => nullsLast(a.stats.covActive, b.stats.covActive, -1));
-    else if (sortKey.value === 'first') rows.sort((a, b) => nullsLast(a.stats.first, b.stats.first, 1));
-    else if (sortKey.value === 'name') rows.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
-    return rows;
-});
-
-const origin = computed(() => payload.value?.fightStart ?? payload.value?.win?.[0] ?? 0);
-const rel = (t: number) => formatMinSec(t - origin.value);
-const dur = (s: number) => (s < 60 ? `${s.toFixed(1)}s` : formatMinSec(s));
-const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toFixed(0)}%`);
-const covClass = (v: number | null) => (v === null ? '' : v >= 0.6 ? 'ok' : v >= 0.4 ? 'warn' : 'err');
+const {
+    payload, sortKey, showGaps, sorted, origin, rel, dur, pct, covClass, pick: addPick, resetPicks, remove, pickerSections,
+} = useConditionView(props, o => emit('opts', o));
+function pick(ccId: number) {
+    addPick(ccId);
+    menuOpen.value = false;
+}
 
 const winLen = computed(() => { const w = payload.value?.win; return w ? w[1] - w[0] : 0; });
 const clipped = (a: number, b: number) => {
@@ -75,31 +58,6 @@ const ticks = computed(() => {
     }
     return out;
 });
-
-function pick(ccId: number) {
-    const p = payload.value;
-    if (!p) return;
-    emit('opts', { pickEdit: { key: p.classKey, ids: [...p.rows.map(r => r.ccId), ccId], t: Date.now() } });
-    menuOpen.value = false;
-}
-// Clearing this class's picks makes the battle tab's self CC list apply again.
-function resetPicks() {
-    const p = payload.value;
-    if (p) emit('opts', { pickEdit: { key: p.classKey, ids: null, t: Date.now() } });
-}
-const pickerSections = computed<PickerSection[]>(() => [{
-    key: 'all',
-    items: (payload.value?.options ?? []).map(o => ({
-        key: String(o.ccId), ccId: o.ccId, name: o.name, icon: o.icon,
-        note: o.covActive === null ? '—' : fmtCoverage(o.covActive),
-        tip: `${o.name}　活躍覆蓋 ${o.covActive === null ? '—' : fmtCoverage(o.covActive)}`,
-    })),
-}]);
-function remove(ccId: number) {
-    const p = payload.value;
-    if (!p) return;
-    emit('opts', { pickEdit: { key: p.classKey, ids: p.rows.map(r => r.ccId).filter(i => i !== ccId), t: Date.now() } });
-}
 
 const addBtn = ref<HTMLElement>();
 
