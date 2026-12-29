@@ -1,5 +1,5 @@
 # Private memory and CPU of running programs, child processes included.
-# Example: pwsh native/measure.ps1 -Name mogugiheadless,mogugi-native -Seconds 60
+# Example: pwsh native/measure.ps1 -Name mogugi-slint,mogugi-ui -Seconds 60
 param([Parameter(Mandatory)][string[]]$Name, [int]$Seconds = 30)
 $ErrorActionPreference = 'Stop'
 

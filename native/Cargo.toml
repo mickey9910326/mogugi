@@ -7,13 +7,17 @@ publish = false
 [lib]
 name = "mogugi_native"
 
+[[bin]]
+name = "mogugi-ui"
+path = "src/main.rs"
+
 [dependencies]
 raw-window-handle = "0.6"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 # Software rendering only: a GPU context alone costs about 95 MB per process.
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "system-tray", "image-default-formats"] }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
