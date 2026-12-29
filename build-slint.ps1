@@ -13,10 +13,17 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     if (-not $env:CARGO_HOME) { throw 'cargo not found: install Rust (https://rustup.rs)' }
     $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 }
+# The UI is a 32-bit program, see native/.cargo/config.toml.
+if (Get-Command rustup -ErrorAction SilentlyContinue) { rustup -q target add i686-pc-windows-msvc }
 function Invoke-Checked([string]$What, [scriptblock]$Command) {
     Write-Host "`n[$What]" -ForegroundColor Yellow
     & $Command
     if ($LASTEXITCODE) { throw "$What failed" }
+}
+# native/.cargo/config.toml only applies inside native/.
+function Invoke-Cargo([string]$What) {
+    Push-Location native
+    try { Invoke-Checked "cargo $What" { cargo $What --release } } finally { Pop-Location }
 }
 
 if (-not (Test-Path bin/gamedata/mabi_tw.sqlite)) {
@@ -26,11 +33,11 @@ if (-not (Test-Path front/node_modules)) { Invoke-Checked 'npm ci' { npm --prefi
 Invoke-Checked 'scripts' { node front/native.build.mjs }
 if ($Test) {
     Invoke-Checked 'go test' { go test ./cmd/... ./internal/... ./lib/... }
-    Invoke-Checked 'cargo test' { cargo test --release --manifest-path native/Cargo.toml }
+    Invoke-Cargo test
 }
-Invoke-Checked 'ui' { cargo build --release --manifest-path native/Cargo.toml }
+Invoke-Cargo build
 # Without the keys the program can neither activate nor read encrypted damage.
 $flags = "-s -w -H windowsgui $((Get-LicenseLDFlag).LDFlag) $((Get-ProtocolLDFlag).LDFlag)"
 Invoke-Checked 'backend' { go build -ldflags $flags -o bin/mogugi-slint.exe ./cmd/mogugislint }
-Copy-Item native/target/release/mogugi-ui.exe bin/mogugi-ui.exe -Force
+Copy-Item native/target/i686-pc-windows-msvc/release/mogugi-ui.exe bin/mogugi-ui.exe -Force
 Get-Item bin/mogugi-slint.exe, bin/mogugi-ui.exe | ForEach-Object { Write-Host ('  {0} {1:n1} MB' -f $_.Name, ($_.Length / 1MB)) }

@@ -1,0 +1,3 @@
+# 32-bit on purpose: the scripts' values and pointers take half the memory.
+[build]
+target = "i686-pc-windows-msvc"

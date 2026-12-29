@@ -36,3 +36,7 @@ slint-build = "1.19"
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# Upstream has no bindings for 32-bit Windows; only that file is added.
+[patch.crates-io]
+rquickjs-sys = { path = "vendor/rquickjs-sys" }

@@ -24,12 +24,12 @@ pub fn set_overlay_style(w: &slint::Window, through: bool) -> bool {
     let Some(hwnd) = hwnd(w) else { return false };
     // SAFETY: the handle belongs to a live window of this thread.
     unsafe {
-        let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let old = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
         let mut style = old & !(WS_EX_APPWINDOW | WS_EX_TRANSPARENT) | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
         if through {
             style |= WS_EX_TRANSPARENT;
         }
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style as isize);
+        SetWindowLongW(hwnd, GWL_EXSTYLE, style as i32);
         // A layered window stays invisible until its opacity is set.
         SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED;

@@ -9,7 +9,7 @@ use windows_sys::Win32::System::Memory::*;
 const PAGE: usize = 4096;
 /// Smaller blocks share the system heap.
 const SMALLEST: usize = 3400;
-const RESERVED: usize = 8 << 30;
+const RESERVED: usize = 1 << 30;
 /// Pages committed at once, and free pages kept ready.
 const BATCH: usize = 16;
 const KEEP: usize = 256;
