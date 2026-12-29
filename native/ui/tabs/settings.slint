@@ -1,8 +1,285 @@
-import { Act, Empty, Theme } from "../widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Act, Alert, Btn, Dialog, Dim, Field, Icon, IconBtn, Label, LabelSwitch, Mdi, Segmented, Theme } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetCheck { label: string, ok: bool, dim: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SettingsVm {
+    loaded: bool, path: string, load-error: string, fetch-error: string,
+    mem: string, mem-error: string, auto-port: bool, port: string, port-error: string,
+    labels: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
+    url: string, url-copied: bool, allow-lan: bool, lan-urls: [string], lan-hint: string,
+    pcap: bool, packet-log: bool, packing: bool, log-usage: string, pcap-usage: string, chat-usage: string,
+    armed: string, chat-confirm: bool, can-save: bool, save-error: string, saved: bool, hints: [string],
+    checks: [SetCheck],
+}
 
 export global SettingsPage {
+    in property <SettingsVm> vm;
+}
+
+component Hint inherits Text {
+    color: Theme.dim;
+    font-size: Theme.xs;
+    wrap: word-wrap;
+}
+component Name inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 8px;
+    Label { text: root.text; }
+}
+component Problem inherits Text {
+    color: Theme.err;
+    font-size: Theme.sm;
+    wrap: word-wrap;
+}
+
+/// One block of the page, with its title and the line under it.
+component Section inherits VerticalLayout {
+    in property <string> title;
+    padding-bottom: 16px;
+    spacing: 4px;
+    if root.title != "": Label { text: root.title; font-size: Theme.lg; font-weight: 700; height: 28px; }
+    @children
+    Rectangle {
+        height: 13px;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    }
+}
+
+/// A switch with the sentence under it.
+component Option inherits VerticalLayout {
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> checked;
+    callback toggled(bool);
+    padding-top: 6px;
+    LabelSwitch { text: root.text; checked: root.checked; toggled(v) => { root.toggled(v); } }
+    if root.hint != "": Hint { text: root.hint; }
+}
+
+/// An address with its buttons; a right click opens `menu`.
+component UrlRow inherits HorizontalLayout {
+    in property <string> url;
+    callback menu(length, length);
+    spacing: 8px;
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 28px;
+        border-width: 1px;
+        border-radius: Theme.radius;
+        border-color: Theme.line;
+        background: Theme.bg-deep;
+        Label { x: 8px; width: parent.width - 16px; height: parent.height; text: root.url; font-family: Theme.num-font; }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+    }
+    @children
+}
+
+component Usage inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> size;
+    alignment: start;
+    spacing: 8px;
+    padding-top: 6px;
+    Label { width: 140px; text: root.name; }
+    Label { width: 90px; text: root.size; font-family: Theme.num-font; }
+    @children
 }
 
 export component SettingsTab inherits Rectangle {
-    Empty { text: "尚未完成"; }
+    property <SettingsVm> vm: SettingsPage.vm;
+    ScrollView {
+        content-width: self.visible-width;
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            alignment: start;
+            padding: 12px;
+            padding-left: 16px;
+            HorizontalLayout {
+                alignment: start;
+                VerticalLayout {
+                    width: min(640px, root.width - 44px);
+                    spacing: 16px;
+                    Section {
+                        title: "應用程式";
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                vertical-alignment: center;
+                                text: "設定檔：" + root.vm.path;
+                                color: Theme.dim;
+                                font-size: Theme.sm;
+                                wrap: char-wrap;
+                                TouchArea {
+                                    pointer-event(e) => {
+                                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                                            Act.at("settings.pathMenu", "", self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                        }
+                                    }
+                                }
+                            }
+                            IconBtn { glyph: Mdi.file-cog-outline; tip: "開啟設定檔"; clicked => { Act.run("settings.openCfg"); } }
+                            IconBtn { glyph: Mdi.folder-open-outline; tip: "開啟設定檔資料夾"; clicked => { Act.run("settings.revealCfg"); } }
+                        }
+                        if root.vm.load-error != "": Alert { kind: "warn"; text: root.vm.load-error; }
+                        if root.vm.fetch-error != "": Alert { kind: "error"; text: root.vm.fetch-error; }
+                        if root.vm.loaded: VerticalLayout {
+                            spacing: 4px;
+                            Name { text: "保留的戰鬥資料量"; }
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 4px;
+                                Field { width: 160px; number: true; value: root.vm.mem; invalid: root.vm.mem-error != ""; edited(t) => { Act.text("settings.mem", t); } }
+                                Label { text: "MB"; color: Theme.dim; }
+                            }
+                            if root.vm.mem-error != "": Problem { text: root.vm.mem-error; }
+                            Hint { text: "約略值，不是 mogugi 的總記憶體用量。超過時從最舊的一場戰鬥開始移除，調小可以省記憶體。白名單副本另有紀錄可查。"; }
+                            Option {
+                                text: "自動切換 port";
+                                hint: "port 被占用時自動往後找（8030 到 8040），並偵測已開啟的 mogugi。下次啟動生效。";
+                                checked: root.vm.auto-port;
+                                toggled(v) => { Act.flag("settings.autoPort", v); }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                padding-top: 6px;
+                                Field {
+                                    width: 320px;
+                                    number: true;
+                                    enabled: !root.vm.auto-port;
+                                    value: root.vm.port;
+                                    invalid: root.vm.port-error != "";
+                                    edited(t) => { Act.text("settings.port", t); }
+                                }
+                            }
+                            if root.vm.port-error != "": Problem { text: root.vm.port-error; }
+                            if root.vm.port-error == "": Hint {
+                                text: root.vm.auto-port ? "自動切換 port 開啟時此設定無效" : "網頁使用的 port；想同時使用不同家 DPS Meter 可以修改，建議 8030 到 8040。重啟後生效。";
+                            }
+                        }
+                    }
+                    Section {
+                        title: "介面";
+                        Name { text: "分頁顯示"; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented { options: ["文字", "ICON", "文字+ICON"]; index: root.vm.labels; picked(i) => { Act.int("settings.labels", i); } }
+                        }
+                        Hint { text: "上方分頁列顯示文字、ICON，或兩者都顯示。立即生效。"; }
+                    }
+                    if root.vm.loaded: Section {
+                        title: "網頁版UI設定";
+                        Name { text: "是否使用網頁版UI"; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                opacity: root.vm.switching ? 0.45 : 1;
+                                options: ["否", "是"];
+                                index: root.vm.web;
+                                picked(i) => { Act.int("settings.web", i); }
+                            }
+                        }
+                        Hint { text: "是：另外在瀏覽器顯示 DPS，主視窗照常可用。立即生效。"; }
+                        if root.vm.switch-error != "": Problem { text: root.vm.switch-error; }
+                        Option { text: "啟動時自動開啟瀏覽器"; hint: "下次啟動生效。"; checked: root.vm.auto-browser; toggled(v) => { Act.flag("settings.autoBrowser", v); } }
+                        Option { text: "自動檢查更新"; hint: "啟動後與每小時檢查一次新版本。儲存後約 1 分鐘內生效。"; checked: root.vm.auto-update; toggled(v) => { Act.flag("settings.autoUpdate", v); } }
+                        Name { text: "網頁版 URL"; }
+                        UrlRow {
+                            url: root.vm.url;
+                            menu(x, y) => { Act.at("settings.urlMenu", "", x, y); }
+                            Btn { text: "開啟"; clicked => { Act.run("settings.open"); } }
+                            Btn { text: root.vm.url-copied ? "已複製" : "複製"; clicked => { Act.run("settings.copyUrl"); } }
+                        }
+                        Option { text: "允許區網連線"; hint: "允許同一區網的其他裝置連到網頁版。重啟後生效。"; checked: root.vm.allow-lan; toggled(v) => { Act.flag("settings.allowLan", v); } }
+                        Name { text: "區網連線 URL"; }
+                        for u in root.vm.lan-urls: UrlRow {
+                            url: u;
+                            menu(x, y) => { Act.at("settings.lanMenu", u, x, y); }
+                            VerticalLayout { alignment: center; IconBtn { glyph: Mdi.content-copy; tip: "複製"; clicked => { Act.text("settings.copy", u); } } }
+                        }
+                        if root.vm.lan-hint != "": Hint { text: root.vm.lan-hint; }
+                    }
+                    if root.vm.loaded: Section {
+                        title: "LOG 設定";
+                        HorizontalLayout { alignment: start; Btn { text: "開啟LOG資料夾"; clicked => { Act.run("settings.openLogs"); } } }
+                        Option { text: "保存封包原始紀錄（pcapng）"; hint: "pcapng 檔可用於其他家 DPS Meter 還原；會隨時間變大。重新啟動 mogugi 後生效。"; checked: root.vm.pcap; toggled(v) => { Act.flag("settings.pcap", v); } }
+                        Option { text: "保存LOG"; hint: "保存整個工作階段的事件紀錄（packet_log），供除錯使用，檔案可能很大。文字 LOG 一律保存。重新啟動 mogugi 後生效。"; checked: root.vm.packet-log; toggled(v) => { Act.flag("settings.packetLog", v); } }
+                        HorizontalLayout { alignment: start; padding-top: 6px; Btn { text: "打包當前LOG"; enabled: !root.vm.packing; clicked => { Act.run("settings.pack"); } } }
+                        Hint { text: "用此功能打包除錯資訊給開發者"; }
+                        Usage {
+                            name: "LOG 使用空間";
+                            size: root.vm.log-usage;
+                            Btn { text: root.vm.armed == "log" ? "確認清除" : "清除LOG"; clicked => { Act.text("settings.clear", "log"); } }
+                        }
+                        Usage {
+                            name: "原始紀錄使用空間";
+                            size: root.vm.pcap-usage;
+                            Btn { text: root.vm.armed == "pcap" ? "確認清除" : "清除原始紀錄"; clicked => { Act.text("settings.clear", "pcap"); } }
+                        }
+                        Usage {
+                            name: "對話紀錄使用空間";
+                            size: root.vm.chat-usage;
+                            Btn { text: "清除對話紀錄"; clicked => { Act.run("settings.chatAsk"); } }
+                        }
+                    }
+                    if root.vm.loaded: Section {
+                        title: "";
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Btn { primary: true; text: "儲存"; enabled: root.vm.can-save; clicked => { Act.run("settings.save"); } }
+                            Problem { text: root.vm.save-error; horizontal-stretch: 1; vertical-alignment: center; }
+                        }
+                        if root.vm.saved: VerticalLayout {
+                            padding-top: 6px;
+                            Label { text: "已儲存。"; }
+                            for h in root.vm.hints: Hint { text: h; }
+                        }
+                    }
+                    Section {
+                        title: "封包擷取（Npcap）";
+                        Text {
+                            text: "mogugi 需要 Npcap 才能讀取「瑪奇」的網路封包；若下方顯示未安裝，請到下面的網址下載安裝（預設選項即可），安裝後重新啟動 mogugi。";
+                            color: Theme.text;
+                            font-size: Theme.sm;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            link := Text { text: "https://npcap.com"; color: Theme.share; font-size: Theme.sm; TouchArea { mouse-cursor: pointer; clicked => { Act.run("settings.npcap"); } } }
+                        }
+                        for c in root.vm.checks: HorizontalLayout {
+                            spacing: 8px;
+                            height: 26px;
+                            opacity: c.dim ? 0.4 : 1;
+                            Icon { width: 16px; glyph: c.ok ? Mdi.check : Mdi.close; color: c.ok ? Theme.ok : Theme.err; }
+                            Label { text: c.label; color: c.ok ? Theme.ok : Theme.err; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.vm.chat-confirm: Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "清除對話紀錄";
+        box-width: 420px;
+        closed => { Act.run("settings.chatCancel"); }
+        Text { text: "對話紀錄是你的聊天與公告紀錄，清除後無法復原。"; color: Theme.text; font-size: Theme.md; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Btn { text: "取消"; clicked => { Act.run("settings.chatCancel"); } }
+            Btn { primary: true; text: "清除"; clicked => { Act.run("settings.chatClear"); } }
+        }
+    }
 }

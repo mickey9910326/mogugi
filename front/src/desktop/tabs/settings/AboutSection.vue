@@ -1,30 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
-import { captureStatus } from '@/store';
-import { fetchCaptureStatus } from '@/lib/captureStatus';
 import { isDesktop } from '@/lib/runtimeEnv';
+import { NPCAP_URL, useCaptureChecks } from './useSettings';
 
 const props = defineProps<{ connected: boolean }>();
-
-const NPCAP_URL = 'https://npcap.com';
-
-// Unknown status shows as all-false until the socket or the fetch reports.
-const status = computed(() => captureStatus.value ?? {
-    npcapOk: false, gameDetected: false, capturing: false, lastPacketAt: 0,
-});
-const checks = computed(() => [
-    { label: '後端已連線', ok: props.connected, dim: false },
-    { label: 'Npcap 已安裝', ok: status.value.npcapOk, dim: false },
-    { label: '偵測到遊戲連線', ok: status.value.gameDetected, dim: !props.connected },
-    { label: '正在擷取封包', ok: status.value.capturing, dim: !props.connected },
-]);
-
-onMounted(async () => {
-    if (captureStatus.value) return;
-    const s = await fetchCaptureStatus();
-    if (s && !captureStatus.value) captureStatus.value = s;
-});
-
+const { checks } = useCaptureChecks(() => props.connected);
 
 // The Wails WebView cannot open external pages itself; hand the URL to the OS browser.
 function openNpcap() {

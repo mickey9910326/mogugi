@@ -1,7 +1,10 @@
 use crate::*;
 
-adopt! {}
+adopt! {
+    SettingsVm { lan_urls, hints, checks };
+    SetCheck {};
+}
 
-pub fn apply(_ui: &MainWindow, _channel: &str, _json: &str) -> bool {
-    false
+pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
+    views!(ui, channel, json; "settings.page" => SettingsPage.vm)
 }
