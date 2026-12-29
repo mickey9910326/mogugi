@@ -6,6 +6,7 @@ import * as protocols from '@/protocols';
 import { DamageCollectorManager } from '@/actionCollector';
 import { conditionStateChanged, significantValuesChanged } from '@/lib/conditionChange';
 import { isCast, type CastRecord } from '@/lib/castDetect';
+import { ConditionState } from '@/lib/conditionState';
 import type { OwnerChange } from '@/lib/bardsongTrack';
 import { addPartySnapshot, currentParty, type PartySnapshot } from '@/lib/partyRoster';
 import { BOSS_INVINCIBLE_CC_ID, type DeathToggle } from '@/lib/activeDps';
@@ -22,11 +23,6 @@ export class ActorManager {
 
     public entityMap: Record<string, EntityActor> = shallowReactive<Record<string, EntityActor>>({});
     public groupMap: Record<string, GroupActor> = shallowReactive<Record<string, GroupActor>>({});
-    public damages: protocols.eventDamage[] = [];
-    // Each raw hit under its attacker and its target, in arrival order, so a
-    // new entity replays only its own hits. Raw events are never re-owned
-    // (reattribute edits the collector's copies), so the keys stay valid.
-    private damagesByEntity = new Map<string, protocols.eventDamage[]>();
     // shallowReactive so a push() here is what invalidates computeds that
     // read it — there is no per-entity owner to route this through.
     public bardsongEvents: protocols.eventBardsong[] = shallowReactive([]);
@@ -77,7 +73,7 @@ export class ActorManager {
                     const summon = ActorManager.isSummonRace(entity.raceId);
                     const owner = summon ? this.entityMap[entity.ownerId] : undefined;
                     this._damageCollector.reattribute(entity.id, entity.ownerId, summon ? '' : entity.id,
-                        owner && (at => owner.getConditionState(at)));
+                        owner && (at => owner.conditionStateAt(at)));
                 }
                 this.endPreviousForm(entity.raceId, event.At);
                 break;
@@ -91,25 +87,16 @@ export class ActorManager {
                     // @TODO: 추후에 local storage를 사용해 캐싱하는 식으로 변경
                     //
                     // Both stand-ins must exist before the hit is processed:
-                    // onApplyDamage bails out on an unknown target, and a new
-                    // entity's replay only restores the take-damage side, so
-                    // the hit would otherwise be lost. They're also created
-                    // before the event is recorded, or that replay would count
-                    // this very hit a second time.
+                    // onApplyDamage bails out on an unknown target.
                     const attacker = entity ?? this.addPlaceholderEntity(event_.Id, event_.At);
                     const target = this.entityMap[event_.TargetId]
                         ?? this.addPlaceholderEntity(event_.TargetId, event_.At);
                     target.touch(event_.At);
 
-                    this.damages.push(event_);
-                    this.indexDamage(event_.Id, event_);
-                    if (event_.TargetId !== event_.Id) this.indexDamage(event_.TargetId, event_);
-
-                    attacker.onApplyDamage(event_);
-                    attacker.group.onApplyDamage(event_);
-
-                    target.onTakeDamage(event_);
-                    target.group.onTakeDamage(event_);
+                    // One object per hit, shared by every list: a raid holds tens of thousands.
+                    const hit = attacker.onApplyDamage(event_, target);
+                    target.onTakeDamage(hit);
+                    target.group.onTakeDamage(hit);
                     if (event_.IsFinish) {
                         target.onKilled(event_.At);
                         this.hasFinishFlags = true;
@@ -231,12 +218,6 @@ export class ActorManager {
         }
     }
 
-    private indexDamage(id: string, d: protocols.eventDamage) {
-        const list = this.damagesByEntity.get(id);
-        if (list) list.push(d);
-        else this.damagesByEntity.set(id, [d]);
-    }
-
     // A repeat of the owner already in force at that time adds nothing; one
     // that precedes the same owner's later entry moves that entry earlier.
     private addOwnerChange(c: OwnerChange) {
@@ -326,22 +307,6 @@ export class ActorManager {
             if (isNewEntity) {
                 entity = CustomReactive(new EntityActor(this, Id, RaceId, Name, group));
                 this.entityMap[Id] = group.entityMap[Id] = entity;
-
-                // Replay historical damages only for truly new entities
-                // (e.g. when dilmeter started after the entity appeared).
-                // Dummy entities already received damages in real-time,
-                // so replaying would duplicate them.
-                for (const v of this.damagesByEntity.get(Id) ?? []) {
-                    if (v.Id == Id) {
-                        entity.onApplyDamage(v);
-                        entity.group.onApplyDamage(v);
-                    }
-                    else if (v.TargetId == Id) {
-                        entity.onTakeDamage(v);
-                        entity.group.onTakeDamage(v);
-                        if (v.IsFinish) entity.onKilled(v.At);
-                    }
-                }
             }
         }
     }
@@ -368,10 +333,6 @@ export class ActorManager {
      */
     public evictBefore(t: number, present?: Iterable<string>): void {
         const keep = <T extends { At: number }>(a: T[]) => dropBefore(a, t);
-        keep(this.damages);
-        for (const [k, list] of this.damagesByEntity) {
-            if (keep(list).length === 0) this.damagesByEntity.delete(k);
-        }
         keep(this.bardsongEvents);
         keep(this.bardsongPulses);
         seedBefore(this.ownerHistory, t);
@@ -401,8 +362,6 @@ export class ActorManager {
     public clear() {
         // object instance를 새로 만들면 귀찮아짐
         this.hasFinishFlags = false;
-        this.damages.length = 0;
-        this.damagesByEntity.clear();
         this.bardsongEvents.length = 0;
         this.bardsongPulses.length = 0;
 
@@ -517,12 +476,10 @@ export abstract class BaseActor implements IEventActor, IUpdateCallback {
         // nothing
     }
 
-    public onTakeDamage(_event: protocols.eventDamage): void {
-        // nothing
-    }
-
-    public onApplyDamage(_event: protocols.eventDamage): void {
-        // nothing
+    public onTakeDamage(hit: EntityDamage): void {
+        this.vueUpdateRequest();
+        this._totalTakeDamage += hit.Damage;
+        this._takeDamages.push(hit);
     }
 
     public onCharacterConditionEnable(_event: protocols.eventCharacterConditionEnable): void {
@@ -719,8 +676,11 @@ export class EntityActor extends BaseActor {
         return this._conditionMap;
     }
 
-    protected _conditionHistory: EntityConditionState[] = [];
-    public get conditionHistory() {
+    // Server end time (SBT) of each CC's latest enable, for telling casts from refreshes.
+    private _sbt: Record<number, string | undefined> = {};
+
+    protected _conditionHistory: ConditionState[] = [];
+    public get conditionHistory(): EntityConditionState[] {
         this.vueUpdateTrack?.();
         return this._conditionHistory;
     }
@@ -793,64 +753,33 @@ export class EntityActor extends BaseActor {
         this._takeDamages.length = 0;
     }
 
-    public override onTakeDamage(event: protocols.eventDamage): void {
+    /** Records a hit this entity dealt and returns it as stored. */
+    public onApplyDamage(event: protocols.eventDamage, target: EntityActor): EntityDamage {
         this.vueUpdateRequest();
 
-        const attacker = this.mgr.entityMap[event.Id];
-
-        const damage: EntityDamage = {
-            ...event,
-
-            Conditions: attacker?.getConditionState(event.At) ?? [],
-            TargetConditions: this.getConditionState(event.At),
-            PetId: '',
-        }
-
-        this._totalTakeDamage += event.Damage;
-        this._takeDamages.push(damage);
-    }
-
-    public override onApplyDamage(event: protocols.eventDamage): void {
-        this.vueUpdateRequest();
-
-        const attackerId = event.Id;
-        const attacker = this.mgr.entityMap[attackerId];
-        
-        const targetId = event.TargetId;
-        const target = this.mgr.entityMap[targetId];
-        if (!target || !(target instanceof EntityActor)) {
-            // 몹 정보가 없으면 무시
-            return;
-        }
-
-        const damage: EntityDamage = {
-            ...event,
-
-            Conditions: this.getConditionState(event.At),
-            TargetConditions: target.getConditionState(event.At),
-            PetId: '',
-        }
+        const hit = new EntityDamage(event, this.conditionStateAt(event.At), target.conditionStateAt(event.At));
 
         // apply의 경우 pet 대신 pc가 공격한 것 처럼 처리
         // Redirect an owned unit's damage onto its owner. A summon (人偶) is the
         // owner's own output, so leave it untagged; a real pet is tagged so the
         // pet-free views can drop it.
-        if (attacker?.ownerId) {
-            damage.Id = attacker.ownerId;
-            if (!ActorManager.isSummonRace(attacker.raceId)) {
-                damage.PetId = attackerId;
+        if (this.ownerId) {
+            hit.Id = this.ownerId;
+            if (!ActorManager.isSummonRace(this.raceId)) {
+                hit.PetId = event.Id;
             } else {
                 // A 人偶 hit is judged by its summoner's buffs, not its own.
-                const owner = this.mgr.entityMap[attacker.ownerId];
-                if (owner) damage.Conditions = owner.getConditionState(event.At);
+                const owner = this.mgr.entityMap[this.ownerId];
+                if (owner) hit.judgeBy(owner.conditionStateAt(event.At));
             }
         }
 
         this._totalApplyDamage += event.Damage;
-        this._applyDamages.push(damage);
+        this._applyDamages.push(hit);
 
         // apply에서만 호출
-        this.mgr.onEntityDamage(damage);
+        this.mgr.onEntityDamage(hit);
+        return hit;
     }
 
     public override onCharacterConditionEnable(event: protocols.eventCharacterConditionEnable): void {
@@ -863,7 +792,7 @@ export class EntityActor extends BaseActor {
             CCId: event.CCId,
             DisableAt: event.DisableAt,
             AttackerId: event.AttackerId,
-            Params: event.Params ?? {},
+            Params: sharedParams(event.Params),
             ...(event.ClockGen ? { ClockGen: event.ClockGen } : {}),
             ...(event.LocalClock ? { LocalClock: true } : {}),
         };
@@ -871,9 +800,12 @@ export class EntityActor extends BaseActor {
 
         // Must precede the early return below: unchanged re-enables are
         // exactly the ones that are not casts, but a new DisableAt is.
-        if (isCast(wasOn, now)) {
+        const sbt = event.Params?.SBT;
+        if (isCast(wasOn, now, this._sbt[event.CCId], sbt)) {
             this._casts.push({ CCId: event.CCId, At: event.At, AttackerId: event.AttackerId ?? '' });
         }
+
+        this._sbt[event.CCId] = sbt;
 
         // Re-enabling a CC that is already on, at the same magnitudes, cannot
         // change the state — and that is nearly all of these events: one
@@ -884,15 +816,7 @@ export class EntityActor extends BaseActor {
             return;
         }
 
-        const prev = this._conditionHistory.length ? this._conditionHistory[this._conditionHistory.length - 1].List : [];
-        const current = Object.values(this._conditionMap).sort((a, b) => a.CCId - b.CCId);
-
-        if (conditionStateChanged(prev, current)) {
-            this._conditionHistory.push({
-                At: event.At,
-                List: current,
-            });
-        }
+        this.recordConditions(event.At);
     }
 
     public override onCharacterConditionDisable(event: protocols.eventCharacterConditionDisable): void {
@@ -905,15 +829,14 @@ export class EntityActor extends BaseActor {
         }
         delete this._conditionMap[event.CCId];
 
-        const prev = this._conditionHistory.length ? this._conditionHistory[this._conditionHistory.length - 1].List : [];
-        const current = Object.values(this._conditionMap).sort((a, b) => a.CCId - b.CCId);
+        this.recordConditions(event.At);
+    }
 
-        if (conditionStateChanged(prev, current)) {
-            this._conditionHistory.push({
-                At: event.At,
-                List: current,
-            });
-        }
+    private recordConditions(at: number) {
+        const last = this._conditionHistory.at(-1) ?? null;
+        // Integer-like keys are listed in ascending order, which is the CCId order.
+        const current = Object.values(this._conditionMap);
+        if (conditionStateChanged(last?.List ?? [], current)) this._conditionHistory.push(new ConditionState(at, current, last));
     }
 
     public override onClockShift(event: protocols.eventClockShift): void {
@@ -958,13 +881,10 @@ export class EntityActor extends BaseActor {
         delete this._equipItemMap[event.PocketType];
     }
 
-    public getConditionState(at: number): EntityCondition[] {
+    /** The state in force at `at`; null before the first one. */
+    public conditionStateAt(at: number): EntityConditionState | null {
         const idx = bounds.le<{ At: number }>(this._conditionHistory, { At: at }, (a, b) => a.At - b.At);
-        if (idx < 0) {
-            return [];
-        }
-
-        return this._conditionHistory[idx].List;
+        return idx < 0 ? null : this._conditionHistory[idx];
     }
 
     public override evictBefore(t: number): void {
@@ -973,7 +893,7 @@ export class EntityActor extends BaseActor {
         dropBefore(this._skillUses, t);
         seedBefore(this._lifeHistory, t);
         seedBefore(this._deathHistory, t);
-        seedBefore(this._conditionHistory, t);
+        seedBefore(this._conditionHistory, t, s => s.from(t));
     }
 
     public override clear() {
@@ -1020,32 +940,21 @@ export class GroupActor extends BaseActor {
         this._totalTakeDamage = this._takeDamages.reduce((acc, v) => acc + v.Damage, 0);
     }
 
-    public override onTakeDamage(event: protocols.eventDamage): void {
-        this.vueUpdateRequest();
-        // console.log('group take damage', this.id, event);
+}
 
-        const attacker = this.mgr.entityMap[event.Id];
-        const target = this._entityMap[event.TargetId];
-        if (!target) {
-            // ?
-            return;
-        }
+const paramsByText = new Map<string, Record<string, string>>();
 
-        const damage: EntityDamage = {
-            ...event,
-
-            Conditions: attacker?.getConditionState(event.At) ?? [],
-            TargetConditions: target.getConditionState(event.At),
-            PetId: '',
-        }
-
-        this._totalTakeDamage += event.Damage;
-        this._takeDamages.push(damage);
+/** Equal Params share one object. SBT differs on every cast and is only read when it arrives. */
+function sharedParams(p: Record<string, string> | undefined): Record<string, string> {
+    let text = '';
+    for (const k in p) if (k !== 'SBT') text += `${k}\n${p[k]}\n`;
+    let shared = paramsByText.get(text);
+    if (!shared) {
+        const { SBT: _, ...rest } = p ?? {};
+        if (paramsByText.size > 5000) paramsByText.clear();
+        paramsByText.set(text, shared = rest);
     }
-
-    public override clear(): void {
-        super.clear();
-    }
+    return shared;
 }
 
 /** Removes entries older than `t` in place and returns the array. */
@@ -1057,14 +966,16 @@ function dropBefore<T extends { At: number }>(a: T[], t: number): T[] {
 }
 
 /** Keeps entries from `t` on plus the latest earlier one, re-stamped to `t` as the starting state. */
-function seedBefore<T extends { At: number }>(a: T[], t: number): void {
+function seedBefore<T extends { At: number }>(a: T[], t: number, restamp: (seed: T) => T = seed => ({ ...seed, At: t })): void {
     let seed: T | undefined;
     for (const v of a) if (v.At < t) seed = v;
     dropBefore(a, t);
-    if (seed && !(a.length && a[0].At === t)) a.unshift({ ...seed, At: t });
+    if (seed && !(a.length && a[0].At === t)) a.unshift(restamp(seed));
 }
 
-export type EntityDamage = {
+const NO_CONDITIONS: EntityCondition[] = [];
+
+export class EntityDamage {
     Id: string;
     At: number;
     TargetId: string;
@@ -1072,10 +983,24 @@ export type EntityDamage = {
     Damage: number;
     IsCritical: boolean;
     IsDelayed: boolean;
-    Conditions: EntityCondition[];
-    TargetConditions: EntityCondition[];
-    PetId: string; // 펫 공격일 경우
-};
+    PetId = ''; // 펫 공격일 경우
+
+    constructor(e: protocols.eventDamage, private own: EntityConditionState | null, private target: EntityConditionState | null) {
+        this.Id = e.Id;
+        this.At = e.At;
+        this.TargetId = e.TargetId;
+        this.SkillId = e.SkillId;
+        this.Damage = e.Damage;
+        this.IsCritical = e.IsCritical;
+        this.IsDelayed = e.IsDelayed;
+    }
+
+    get Conditions(): EntityCondition[] { return this.own?.List ?? NO_CONDITIONS; }
+    get TargetConditions(): EntityCondition[] { return this.target?.List ?? NO_CONDITIONS; }
+
+    /** Judges the hit by another entity's conditions (a 人偶 by its owner's). */
+    judgeBy(state: EntityConditionState | null) { this.own = state; }
+}
 
 export type EntityCondition = {
     Id: string;

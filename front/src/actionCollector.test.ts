@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { DamageCollectorManager } from './actionCollector';
-import type { EntityDamage } from './eventActor';
+import { EntityDamage } from './eventActor';
 
-const dmg = (id: string, damage = 10): EntityDamage => ({
-    Id: id, At: 1000, TargetId: 'boss', SkillId: 1, Damage: damage,
-    IsCritical: false, IsDelayed: false, Conditions: [], TargetConditions: [], PetId: '',
-});
+const dmg = (id: string, damage = 10, At = 1000, TargetId = 'boss'): EntityDamage => new EntityDamage({
+    EventId: 3, Id: id, At, TargetId, SkillId: 1, Damage: damage,
+    IsCritical: false, IsDelayed: false,
+}, null, null);
 
 /** Counts how often the manager walks damages past a collector. */
 const countingManager = () => {
@@ -92,7 +92,7 @@ describe('DamageCollectorManager.reattribute', () => {
 
 describe('DamageCollectorManager.evictBefore', () => {
     it('leaves a grouped collector equal to a feed of only the kept events', () => {
-        const at = (id: string, t: number, target: string, d: number): EntityDamage => ({ ...dmg(id, d), At: t, TargetId: target });
+        const at = (id: string, t: number, target: string, d: number): EntityDamage => dmg(id, d, t, target);
         const old = [at('a', 100, 't1', 5), at('b', 110, 't1', 7)];
         const kept = [at('a', 1000, 't2', 11), at('c', 1010, 't2', 13)];
         const m1 = new DamageCollectorManager();

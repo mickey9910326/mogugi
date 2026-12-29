@@ -1,5 +1,5 @@
 import { CustomReactive, IUpdateCallback, scheduleTrigger } from '@/lib/util';
-import { EntityCondition, EntityDamage } from '@/eventActor';
+import type { EntityConditionState, EntityDamage } from '@/eventActor';
 
 // TODO: cc 추가
 export class DamageCollectorManager {
@@ -90,7 +90,7 @@ export class DamageCollectorManager {
      * Returns false when nothing matched.
      */
     /** conditionsAt, when given, replaces each moved hit's own conditions (a 人偶 takes its owner's). */
-    public reattribute(fromId: string, toId: string, petId = '', conditionsAt?: (at: number) => EntityCondition[]): boolean {
+    public reattribute(fromId: string, toId: string, petId = '', conditionsAt?: (at: number) => EntityConditionState | null): boolean {
         // The overwhelmingly common case: this unit has never hit anything, so
         // there is nothing to move and no reason to touch the array at all.
         if (!this._attackerIds.has(fromId)) {
@@ -104,7 +104,7 @@ export class DamageCollectorManager {
             }
             p.Id = toId;
             p.PetId = petId;
-            if (conditionsAt) p.Conditions = conditionsAt(p.At);
+            if (conditionsAt) p.judgeBy(conditionsAt(p.At));
             changed = true;
         }
 

@@ -711,22 +711,7 @@ describe('max life and appear time', () => {
     });
 });
 
-describe('damage index', () => {
-    it('replays prior damages to a late-appearing entity via the index', () => {
-        const dc = new DamageCollectorManager();
-        const mgr = new ActorManager(dc);
-        const A = '4503599630022001', C = '4503599630022002', B = '4767482418117001', D = '4767482418117002';
-        mgr.onEvent(damage(A, 1, 100, B));
-        mgr.onEvent(damage(C, 1, 50, B));
-        mgr.onEvent(damage(A, 1, 7, D));
-        // Placeholders never replay, and a non-PC appear wipes take-damage; use a PC and drop B's placeholder.
-        delete mgr.entityMap[B];
-        mgr.onEvent(appear({ Id: B, RaceId: 10002, Name: 'real' }));
-
-        expect(mgr.entityMap[B].totalTakeDamage).toBe(150);
-        expect(mgr.entityMap[B].takeDamages).toHaveLength(2);
-    });
-
+describe('entity appear', () => {
     it('entity appear cost does not grow with total damage count', () => {
         const dc = new DamageCollectorManager();
         const mgr = new ActorManager(dc);
@@ -775,7 +760,6 @@ describe('ActorManager.evictBefore', () => {
         feedAll(m2, battleB);
         // P1 only appeared in A: give the fresh manager the same entity.
         m2.onEvent(ap(P1, 10002, 100));
-        expect(m1.damages).toEqual(m2.damages);
         expect(snap(m1, dc1).ents.P2).toEqual(snap(m2, dc2).ents.P2);
         expect(snap(m1, dc1).ents.M2).toEqual(snap(m2, dc2).ents.M2);
         expect(snap(m1, dc1).group).toEqual(snap(m2, dc2).group);
