@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const at = p => fileURLToPath(new URL(p, import.meta.url));
-// Modules that need a browser or Wails have a stand-in under src/native/.
+// Modules that need a browser have a stand-in under src/native/.
 const STAND_INS = new Set(['sqliteDb', 'desktopBridge', 'deflateText', 'openExternal', 'gameData']);
 
 const standIns = {
@@ -19,7 +19,7 @@ const standIns = {
 };
 
 await build({
-    entryPoints: ['main', 'overlay'].map(n => at(`src/native/${n}.ts`)),
+    entryPoints: ['main', 'overlay', 'parity'].map(n => at(`src/native/${n}.ts`)),
     outdir: at('../native/gen'),
     bundle: true,
     minify: true,
