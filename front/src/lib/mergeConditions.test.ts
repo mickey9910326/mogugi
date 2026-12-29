@@ -3,7 +3,7 @@ import { mergeConditionHistories } from './mergeConditions';
 import type { EntityCondition, EntityConditionState } from '@/eventActor';
 
 const cond = (ccId: number): EntityCondition =>
-    ({ Id: '', At: 0, CCId: ccId, DisableAt: 0, AttackerId: '', Params: {} });
+    ({ At: 0, CCId: ccId, DisableAt: 0, AttackerId: '', Params: {} });
 
 const st = (at: number, ...ccIds: number[]): EntityConditionState =>
     ({ At: at, List: ccIds.map(cond) });

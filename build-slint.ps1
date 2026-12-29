@@ -22,6 +22,8 @@ function Invoke-Checked([string]$What, [scriptblock]$Command) {
 if (-not (Test-Path bin/gamedata/mabi_tw.sqlite)) {
     throw 'bin/gamedata is missing: run .\build.ps1 -FrontendOnly once'
 }
+if (-not (Test-Path front/node_modules)) { Invoke-Checked 'npm ci' { npm --prefix front ci } }
+Invoke-Checked 'scripts' { node front/native.build.mjs }
 if ($Test) {
     Invoke-Checked 'go test' { go test ./cmd/... ./internal/... ./lib/... }
     Invoke-Checked 'cargo test' { cargo test --release --manifest-path native/Cargo.toml }

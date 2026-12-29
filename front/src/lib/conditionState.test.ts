@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { EntityCondition } from '@/eventActor';
 import { ConditionState } from './conditionState';
 
-const cc = (CCId: number, At = 0): EntityCondition => ({ Id: 'x', At, CCId, DisableAt: 0, AttackerId: '', Params: {} });
+const cc = (CCId: number, At = 0): EntityCondition => ({ At, CCId, DisableAt: 0, AttackerId: '', Params: {} });
 
 describe('ConditionState', () => {
     it('gives back exactly the lists it was built from, in any reading order', () => {

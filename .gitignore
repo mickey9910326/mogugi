@@ -47,3 +47,6 @@ mogugi-config.toml*.tmp
 
 # release signing seed (never commit)
 update-sign.key
+
+# scripts bundled for the native UI by front/native.build.mjs
+native/gen/

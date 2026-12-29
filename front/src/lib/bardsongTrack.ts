@@ -57,7 +57,7 @@ function onState(at: number): EntityConditionState {
         At: at,
         // Unlike a real EntityCondition.At (bumped on every re-enable),
         // this At is fixed to when the run started, never refreshed.
-        List: [{ Id: '', At: at, CCId: BARDSONG_CC_ID, DisableAt: 0, AttackerId: '', Params: {} }],
+        List: [{ At: at, CCId: BARDSONG_CC_ID, DisableAt: 0, AttackerId: '', Params: {} }],
     };
 }
 

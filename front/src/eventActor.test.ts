@@ -404,7 +404,7 @@ describe('casts', () => {
     });
     it('carries the attacker id, empty when absent', () => {
         const c = castsOf(enable(1, 1, 50, '77'), enable(2, 2, 50));
-        expect(c).toEqual([
+        expect(c).toMatchObject([
             { CCId: 1, At: 1, AttackerId: '77' },
             { CCId: 2, At: 2, AttackerId: '' },
         ]);

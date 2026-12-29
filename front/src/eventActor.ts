@@ -708,7 +708,7 @@ export class EntityActor extends BaseActor {
 
     // Skills this character has used, in order — the only signal arcana
     // (秘法) can be derived from. See lib/arcana.ts.
-    protected _skillUses: protocols.eventSkillUse[] = [];
+    protected _skillUses: { SkillId: number; At: number }[] = [];
     public get skillUses() {
         this.vueUpdateTrack?.();
         return this._skillUses;
@@ -786,12 +786,11 @@ export class EntityActor extends BaseActor {
         this.vueUpdateRequest();
 
         const wasOn = this._conditionMap[event.CCId];
-        const now = {
-            Id: event.Id,
+        const now: EntityCondition = {
             At: event.At,
             CCId: event.CCId,
             DisableAt: event.DisableAt,
-            AttackerId: event.AttackerId,
+            AttackerId: event.AttackerId ?? '',
             Params: sharedParams(event.Params),
             ...(event.ClockGen ? { ClockGen: event.ClockGen } : {}),
             ...(event.LocalClock ? { LocalClock: true } : {}),
@@ -802,7 +801,8 @@ export class EntityActor extends BaseActor {
         // exactly the ones that are not casts, but a new DisableAt is.
         const sbt = event.Params?.SBT;
         if (isCast(wasOn, now, this._sbt[event.CCId], sbt)) {
-            this._casts.push({ CCId: event.CCId, At: event.At, AttackerId: event.AttackerId ?? '' });
+            // The condition itself: most casts are in the history anyway.
+            this._casts.push(now);
         }
 
         this._sbt[event.CCId] = sbt;
@@ -864,9 +864,9 @@ export class EntityActor extends BaseActor {
     public override onSkillUse(event: protocols.eventSkillUse): void {
         this.vueUpdateRequest();
 
-        // The whole event, not just the id: the cast-count column filters
+        // With its time, not just the id: the cast-count column filters
         // casts by the same time range the damage columns already obey.
-        this._skillUses.push(event);
+        this._skillUses.push({ SkillId: event.SkillId, At: event.At });
     }
 
     public override onEquipItem(event: protocols.eventEntityEquipItem): void {
@@ -981,9 +981,9 @@ export class EntityDamage {
     TargetId: string;
     SkillId: number;
     Damage: number;
-    IsCritical: boolean;
-    IsDelayed: boolean;
     PetId = ''; // 펫 공격일 경우
+    // Both flags in one field: a raid holds tens of thousands of hits.
+    private flags: number;
 
     constructor(e: protocols.eventDamage, private own: EntityConditionState | null, private target: EntityConditionState | null) {
         this.Id = e.Id;
@@ -991,9 +991,11 @@ export class EntityDamage {
         this.TargetId = e.TargetId;
         this.SkillId = e.SkillId;
         this.Damage = e.Damage;
-        this.IsCritical = e.IsCritical;
-        this.IsDelayed = e.IsDelayed;
+        this.flags = (e.IsCritical ? 1 : 0) | (e.IsDelayed ? 2 : 0);
     }
+
+    get IsCritical(): boolean { return (this.flags & 1) !== 0; }
+    get IsDelayed(): boolean { return (this.flags & 2) !== 0; }
 
     get Conditions(): EntityCondition[] { return this.own?.List ?? NO_CONDITIONS; }
     get TargetConditions(): EntityCondition[] { return this.target?.List ?? NO_CONDITIONS; }
@@ -1003,7 +1005,6 @@ export class EntityDamage {
 }
 
 export type EntityCondition = {
-    Id: string;
     At: number;
     CCId: number;
     DisableAt: number;
