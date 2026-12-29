@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CHAT_GROUPS, CHAT_KINDS, isKindVisible, type ChatGroup, type KindVisibility } from '@/lib/chatKinds';
+import { CHAT_GROUPS, isKindVisible, type ChatGroup, type KindVisibility } from '@/lib/chatKinds';
+import { allHidden, groupCount, groupKinds, totalCount } from './kindFilter';
 
 const props = defineProps<{
     /** 'all' or a group id. */
@@ -19,11 +20,7 @@ const emit = defineEmits<{
 }>();
 
 const vis = (id: string) => isKindVisible(id, props.visibility);
-const groupKinds = (g: ChatGroup) => CHAT_KINDS.filter(k => k.group === g);
-const groupCount = (g: ChatGroup) => groupKinds(g).filter(k => vis(k.id))
-    .reduce((n, k) => n + (props.kindCounts[k.id] ?? 0), 0);
-const total = computed(() => CHAT_KINDS.filter(k => vis(k.id)).reduce((n, k) => n + (props.kindCounts[k.id] ?? 0), 0));
-const allHidden = (g: ChatGroup) => !groupKinds(g).some(k => !k.unsupported && vis(k.id));
+const total = computed(() => totalCount(props.visibility, props.kindCounts));
 
 function pickGroup(g: ChatGroup | 'all') {
     emit('update:group', g);
@@ -40,9 +37,9 @@ const pickKind = (id: string) => emit('update:sub', props.sub === id ? '' : id);
       </span>
       <span
         v-for="g in CHAT_GROUPS" :key="g.id" class="chip"
-        :class="{ on: group === g.id, hid: allHidden(g.id) }" :data-group="g.id" @click="pickGroup(g.id)"
+        :class="{ on: group === g.id, hid: allHidden(g.id, visibility) }" :data-group="g.id" @click="pickGroup(g.id)"
       >
-        {{ g.label }}<b>{{ groupCount(g.id) }}</b>
+        {{ g.label }}<b>{{ groupCount(g.id, visibility, kindCounts) }}</b>
       </span>
     </div>
     <div v-if="group !== 'all'" class="kinds">

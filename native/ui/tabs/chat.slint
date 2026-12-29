@@ -1,8 +1,543 @@
-import { Act, Empty, Theme } from "../widgets.slint";
+import { Act, Btn, Dialog, Dim, Field, Icon, IconBtn, Label, ListView, Mdi, ScrollView, Segmented, Theme, TipArea } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatMark { pre: string, hit: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatRowVm { date: string, time: string, badge: string, tip: string, tone: int, name: string, from: bool, text: string, marks: [ChatMark], flash: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatListVm { total: int, first: int, rows: [ChatRowVm], top: float, seq: int, search: bool, follow: bool, badge: int, head: string, empty: string, jump: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatDay { date: string, month: string, label: string, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatSideVm { replaying: bool, days: [ChatDay] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatBarVm { q: string, who: string, scope: int, scopes: [string], replaying: bool, days: [string], from: int, to: int, live: string, off: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatChip { id: string, label: string, count: string, on: bool, off: bool, na: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatChipLine { chips: [ChatChip] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatFilterVm { groups: [ChatChip], lines: [ChatChipLine] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatKindRow { group: string, id: string, label: string, na: bool, off: bool, badge: string, tone: int, opcode: string, type: string, senders: string, count: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatTableVm { open: bool, badge: int, rows: [ChatKindRow] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChatContributeVm { on: bool, enabled: bool, uploading: bool, state: string, help: string }
 
 export global Chat {
+    in property <ChatListVm> list;
+    in property <ChatSideVm> side;
+    in property <ChatBarVm> bar;
+    in property <ChatFilterVm> filter;
+    in property <ChatTableVm> table;
+    in property <ChatContributeVm> contribute;
+}
+
+// The badge and name colours of chatDisplay's tones: say party wh meg trade sys ann npc bat.
+global Tone {
+    out property <[color]> back: [#2b2f37, #1f3a2a, #3a2440, #3d3218, #1d2f40, #2a2a2a, #3a1f1f, #262a33, #22262d];
+    out property <[color]> fore: [#d6d9df, #7fd39a, #e0a3f0, #f0c060, #8cc4ef, #9aa0aa, #f08a80, #a9b3c4, #7d838e];
+    out property <[color]> name: [#d6d9df, #7fd39a, #e0a3f0, #f0c060, #8cc4ef, #d6d9df, #d6d9df, #a9b3c4, #d6d9df];
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    height: 16px;
+    border-radius: 3px;
+    background: Tone.back[root.tone];
+    Text {
+        x: 4px;
+        width: parent.width - 8px;
+        height: parent.height;
+        text: root.text;
+        color: Tone.fore[root.tone];
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component MessageRow inherits Rectangle {
+    in property <ChatRowVm> msg;
+    in property <int> index;
+    in property <bool> search;
+    in property <length> badge-w;
+    property <length> time-x: root.search ? 66px : 12px;
+    property <length> badge-x: root.time-x + 72px;
+    property <length> name-x: root.badge-x + root.badge-w + 10px;
+    property <length> text-x: root.name-x + 88px;
+    function menu(x: length, y: length) { Act.at("chat.menu", root.index, x, y); }
+    height: 24px;
+    background: line.has-hover || name-area.has-hover || text-area.has-hover ? Theme.surface : transparent;
+    if root.msg.flash: Rectangle {
+        property <duration> from;
+        init => { self.from = animation-tick(); }
+        background: #2a2614;
+        opacity: 1 - min(1, (animation-tick() - self.from) / 2s);
+    }
+    line := TouchArea {
+        mouse-cursor: root.search ? pointer : default;
+        clicked => { if (root.search) { Act.int("chat.hit", root.index); } }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        }
+    }
+    if root.search: Text { x: 12px; width: 44px; height: parent.height; text: root.msg.date; color: Theme.share; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
+    Text { x: root.time-x; width: 62px; height: parent.height; text: root.msg.time; color: Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
+    Badge { x: root.badge-x; y: 4px; width: root.badge-w; text: root.msg.badge; tone: root.msg.tone; }
+    TipArea { x: root.badge-x; width: root.badge-w; tip: root.msg.tip; clicked => { if (root.search) { Act.int("chat.hit", root.index); } } }
+    Label {
+        x: root.name-x;
+        width: 78px;
+        height: parent.height;
+        text: root.msg.name;
+        color: Tone.name[root.msg.tone];
+    }
+    if root.msg.from && name-area.has-hover: Rectangle { x: root.name-x; y: 20px; height: 1px; width: 78px; background: Tone.name[root.msg.tone]; }
+    name-area := TipArea {
+        x: root.name-x;
+        width: 78px;
+        tip: root.msg.name;
+        mouse-cursor: root.msg.from ? pointer : default;
+        clicked => { if (root.msg.from) { Act.int("chat.name", root.index); } }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        }
+    }
+    words := Rectangle {
+        x: root.text-x;
+        width: max(0px, root.width - self.x - 12px);
+        height: parent.height;
+        clip: true;
+        for m in root.msg.marks: Rectangle {
+            x: before.preferred-width;
+            width: hit.preferred-width;
+            y: 3px;
+            height: 18px;
+            background: Theme.accent.with-alpha(40%);
+            before := Text { visible: false; text: m.pre; font-size: Theme.md; }
+            hit := Text { visible: false; text: m.hit; font-size: Theme.md; }
+        }
+        Label { x: 0; width: parent.width; height: parent.height; text: root.msg.text; }
+    }
+    text-area := TipArea {
+        x: root.text-x;
+        width: words.width;
+        tip: root.msg.text;
+        mouse-cursor: root.search ? pointer : default;
+        clicked => { if (root.search) { Act.int("chat.hit", root.index); } }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        }
+    }
+}
+
+/// Only the rows around the visible ones exist; the script holds the list.
+component MessageList inherits Rectangle {
+    property <length> row-h: 24px;
+    property <int> seq: Chat.list.seq;
+    function bottom() -> length { return max(0px, Chat.list.total * root.row-h - scroll.visible-height); }
+    // Puts the window where the script wants it.
+    function place() {
+        scroll.content-y = -(Chat.list.follow ? root.bottom() : min(root.bottom(), Chat.list.top * root.row-h));
+    }
+    function sized() {
+        Act.int("chat.size", ceil(scroll.visible-height / root.row-h) + 1);
+        root.place();
+    }
+    changed seq => { root.place(); }
+    scroll := ScrollView {
+        content-height: Chat.list.total * root.row-h;
+        content-width: self.visible-width;
+        init => { root.sized(); }
+        changed visible-height => { root.sized(); }
+        // A shorter list must not leave the view below its end.
+        changed content-height => { if (-self.content-y > root.bottom()) { self.content-y = -root.bottom(); } }
+        // Not `scrolled`: the wheel does not call it.
+        changed content-y => {
+            if (self.visible-height > 0px) {
+                Act.range("chat.scrolled", -self.content-y / root.row-h, -self.content-y > root.bottom() - 4px ? 1 : 0);
+            }
+        }
+        for r[i] in Chat.list.rows: MessageRow {
+            x: 0;
+            y: (Chat.list.first + i) * root.row-h;
+            width: scroll.visible-width;
+            msg: r;
+            index: Chat.list.first + i;
+            search: Chat.list.search;
+            badge-w: Chat.list.badge * 11px + 12px;
+        }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <ChatChip> chip;
+    in property <bool> kind;
+    callback picked;
+    height: 20px;
+    horizontal-stretch: 0;
+    border-width: 1px;
+    border-radius: 10px;
+    border-color: root.chip.on ? Theme.accent : Theme.line;
+    background: root.kind ? Theme.bg-deep : transparent;
+    opacity: root.chip.off || root.chip.na ? 0.5 : 1;
+    accessible-role: button;
+    accessible-label: root.chip.label;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: root.kind && !root.chip.na ? 0px : 10px;
+        spacing: 4px;
+        name := Label {
+            text: root.chip.label;
+            color: root.chip.on ? Theme.text : Theme.dim;
+            font-size: Theme.sm;
+            overflow: clip;
+            // Text has no line-through.
+            if root.kind && root.chip.off: Rectangle { x: 0; y: parent.height / 2; width: parent.width; height: 1px; background: Theme.dim; }
+        }
+        Dim { text: root.chip.count; overflow: clip; }
+        if root.kind && !root.chip.na: Rectangle {
+            width: 24px;
+            Rectangle { x: 0; width: 1px; background: Theme.line; }
+            Icon { glyph: root.chip.off ? Mdi.eye-off-outline : Mdi.eye-outline; font-size: 13px; color: eye.has-hover ? Theme.text : Theme.dim; }
+            eye := TipArea {
+                tip: root.chip.off ? "點一下顯示" : "點一下隱藏";
+                mouse-cursor: pointer;
+                clicked => { Act.text("chat.eye", root.chip.id); }
+            }
+        }
+    }
+    TipArea {
+        x: 0;
+        width: root.kind && !root.chip.na ? parent.width - 25px : parent.width;
+        tip: root.chip.na ? "還沒支援" : "";
+        mouse-cursor: root.chip.na ? default : pointer;
+        clicked => { if (!root.chip.na) { root.picked(); } }
+    }
+}
+
+component FilterBar inherits VerticalLayout {
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: 8px;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for g in Chat.filter.groups: Chip { chip: g; picked => { Act.text("chat.group", g.id); } }
+    }
+    for line[i] in Chat.filter.lines: HorizontalLayout {
+        spacing: 4px;
+        height: 20px;
+        for k in line.chips: Chip { kind: true; chip: k; picked => { Act.text("chat.kind", k.id); } }
+        Rectangle { horizontal-stretch: 1; }
+        if i == Chat.filter.lines.length - 1: Text {
+            text: "還原預設";
+            color: Theme.share;
+            font-size: Theme.sm;
+            vertical-alignment: center;
+            TouchArea { mouse-cursor: pointer; clicked => { Act.run("chat.reset"); } }
+        }
+    }
+}
+
+/// A list of dates; widgets' Select takes Options, which the scripts cannot fill.
+component DayPick inherits Rectangle {
+    in property <[string]> days;
+    in property <int> index;
+    callback picked(int);
+    width: 120px;
+    height: 28px;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: Theme.line;
+    background: Theme.bg-deep;
+    accessible-role: combobox;
+    accessible-label: root.index >= 0 && root.index < root.days.length ? root.days[root.index] : "";
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        Label { text: root.accessible-label; horizontal-stretch: 1; }
+        Icon { glyph: Mdi.menu-down; color: Theme.dim; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: root.width;
+        height: min(root.days.length * 26px + 6px, 266px);
+        Rectangle {
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            ListView {
+                x: 3px;
+                y: 3px;
+                width: parent.width - 6px;
+                height: parent.height - 6px;
+                for d[i] in root.days: Rectangle {
+                    height: 26px;
+                    background: item.has-hover ? Theme.line : transparent;
+                    Label { x: 6px; height: parent.height; text: d; color: i == root.index ? Theme.accent : Theme.text; }
+                    item := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+                }
+            }
+        }
+    }
+}
+
+component NameChip inherits VerticalLayout {
+    alignment: center;
+    horizontal-stretch: 0;
+    Rectangle {
+        height: 22px;
+        border-width: 1px;
+        border-color: Theme.share;
+        border-radius: 11px;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 6px;
+            Text { text: "只看：" + Chat.bar.who; color: Theme.share; font-size: Theme.sm; vertical-alignment: center; }
+            Icon {
+                glyph: Mdi.close;
+                color: Theme.share;
+                font-size: 13px;
+                TouchArea { mouse-cursor: pointer; clicked => { Act.run("chat.clearWho"); } }
+            }
+        }
+    }
+}
+
+component Toolbar inherits VerticalLayout {
+    in property <bool> narrow;
+    property <bool> range: Chat.bar.scope == 1 && !Chat.bar.replaying;
+    padding: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: 4px;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        Field {
+            width: root.narrow ? 160px : 240px;
+            placeholder: "搜尋訊息…";
+            value: Chat.bar.q;
+            clearable: true;
+            edited(t) => { Act.text("chat.q", t); }
+        }
+        Rectangle {
+            horizontal-stretch: 0;
+            opacity: Chat.bar.replaying ? 0.45 : 1;
+            scope := Segmented { options: Chat.bar.scopes; index: Chat.bar.scope; picked(i) => { Act.int("chat.scope", i); } }
+            if Chat.bar.replaying: TouchArea {}
+        }
+        if !root.narrow && root.range: HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 4px;
+            DayPick { days: Chat.bar.days; index: Chat.bar.from; picked(i) => { Act.int("chat.from", i); } }
+            Dim { text: "到"; overflow: clip; }
+            DayPick { days: Chat.bar.days; index: Chat.bar.to; picked(i) => { Act.int("chat.to", i); } }
+        }
+        if !root.narrow && Chat.bar.who != "": NameChip {}
+        Rectangle { horizontal-stretch: 1; }
+        Label { text: Chat.bar.live; color: Chat.bar.off ? Theme.dim : Theme.ok; font-size: Theme.sm; overflow: clip; }
+        VerticalLayout {
+            alignment: center;
+            Btn { small: true; glyph: Mdi.cog-outline; text: root.narrow ? "" : "分頁設定"; tip: root.narrow ? "分頁設定" : ""; clicked => { Act.flag("chat.settings", true); } }
+        }
+    }
+    // A narrow window wraps the range and the name filter to a second line.
+    if root.narrow && (root.range || Chat.bar.who != ""): HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if root.range: HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 4px;
+            DayPick { days: Chat.bar.days; index: Chat.bar.from; picked(i) => { Act.int("chat.from", i); } }
+            Dim { text: "到"; overflow: clip; }
+            DayPick { days: Chat.bar.days; index: Chat.bar.to; picked(i) => { Act.int("chat.to", i); } }
+        }
+        if Chat.bar.who != "": NameChip {}
+    }
+}
+
+component Contribute inherits Rectangle {
+    height: 40px;
+    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 4px;
+        Rectangle {
+            width: 86px;
+            opacity: Chat.contribute.enabled ? 1 : 0.45;
+            accessible-role: switch;
+            accessible-label: "貢獻資料";
+            accessible-checked: Chat.contribute.on;
+            track := Rectangle {
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                width: 30px;
+                height: 16px;
+                border-radius: 8px;
+                background: Chat.contribute.on ? Theme.accent : Theme.line;
+                Rectangle { x: Chat.contribute.on ? 16px : 2px; y: 2px; width: 12px; height: 12px; border-radius: 6px; background: Theme.text; }
+            }
+            Label { x: 36px; height: parent.height; text: "貢獻資料"; font-size: Theme.sm; overflow: clip; }
+            TouchArea {
+                enabled: Chat.contribute.enabled;
+                mouse-cursor: pointer;
+                clicked => { Act.flag("chat.contribute", !Chat.contribute.on); }
+            }
+        }
+        if Chat.contribute.state != "": Rectangle {
+            width: 8px;
+            Rectangle { y: (parent.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px; background: Chat.contribute.uploading ? Theme.ok : Theme.dim; }
+            TipArea { tip: Chat.contribute.state; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Rectangle {
+            width: 22px;
+            Icon { glyph: Mdi.information-outline; font-size: Theme.lg; color: Theme.dim; }
+            TipArea { tip: Chat.contribute.help; mouse-cursor: help; }
+        }
+        VerticalLayout { alignment: center; IconBtn { glyph: Mdi.open-in-new; tip: "開啟出貨紀錄網頁"; clicked => { Act.run("chat.openDrops"); } } }
+    }
+}
+
+component KindTable inherits Dialog {
+    title: "訊息：分類一覽";
+    box-width: 760px;
+    property <length> badge-w: Chat.table.badge * 11px + 12px;
+    ScrollView {
+        height: max(60px, min(Chat.table.rows.length * 24px + 24px, root.height - 180px));
+        content-width: self.visible-width;
+        VerticalLayout {
+            padding-right: 14px;
+            HorizontalLayout {
+                height: 22px;
+                spacing: 8px;
+                Rectangle { width: 22px; }
+                Dim { width: 110px; text: "類別"; }
+                Dim { width: root.badge-w; text: "標籤"; }
+                Dim { width: 70px; text: "Opcode"; }
+                Dim { width: 150px; text: "Type"; }
+                Dim { horizontal-stretch: 1; min-width: 0; text: "發送者"; }
+                Dim { width: 56px; text: "當天數量"; horizontal-alignment: right; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            for r in Chat.table.rows: Rectangle {
+                height: r.group != "" ? 26px : r.opcode.character-count > 5 ? 34px : 24px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: r.group != "" ? Theme.line : Theme.surface-2; }
+                if r.group != "": Dim { x: 6px; y: parent.height - self.height - 3px; text: r.group; }
+                if r.group == "": HorizontalLayout {
+                    spacing: 8px;
+                    opacity: r.na ? 0.6 : 1;
+                    Rectangle {
+                        width: 22px;
+                        if !r.na: Icon { glyph: r.off ? Mdi.eye-off-outline : Mdi.eye-outline; font-size: 14px; color: eye.has-hover ? Theme.text : Theme.dim; }
+                        eye := TouchArea { enabled: !r.na; mouse-cursor: pointer; clicked => { Act.text("chat.eye", r.id); } }
+                    }
+                    Rectangle {
+                        width: 110px;
+                        label := Label { x: 0; height: parent.height; text: r.label; color: r.off || r.na ? Theme.dim : Theme.text; }
+                        if r.off && !r.na: Rectangle { x: 0; y: parent.height / 2; width: min(parent.width, label.preferred-width); height: 1px; background: Theme.dim; }
+                    }
+                    Rectangle {
+                        width: root.badge-w;
+                        if r.badge != "": Badge { y: (parent.height - self.height) / 2; width: parent.width; text: r.badge; tone: r.tone; }
+                    }
+                    Text { width: 70px; text: r.opcode; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 11px; vertical-alignment: center; }
+                    Text { width: 150px; text: r.type; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 1; min-width: 0; text: r.senders; color: Theme.dim; opacity: 0.7; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                    Dim { width: 56px; text: r.count; horizontal-alignment: right; }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "還原預設";
+            color: Theme.share;
+            font-size: Theme.sm;
+            TouchArea { mouse-cursor: pointer; clicked => { Act.run("chat.reset"); } }
+        }
+        Dim { horizontal-stretch: 1; text: "眼睛跟第二列的眼睛是同一個設定，只影響顯示，不影響記錄。數量是目前選的那一天。"; wrap: word-wrap; vertical-alignment: top; }
+    }
 }
 
 export component ChatTab inherits Rectangle {
-    Empty { text: "尚未完成"; }
+    // The tab without its day list, not read from the layout: the toolbar depends on it.
+    property <length> room: self.width - 161px;
+    init => { Act.int("chat.width", self.room / 1px); }
+    changed room => { Act.int("chat.width", self.room / 1px); }
+    HorizontalLayout {
+        Rectangle {
+            width: 160px;
+            background: Theme.bg-deep;
+            VerticalLayout {
+                if Chat.side.replaying: Rectangle {
+                    vertical-stretch: 1;
+                    Label { x: 12px; y: 12px; text: "重播中"; color: Theme.accent; }
+                }
+                if !Chat.side.replaying: ListView {
+                    vertical-stretch: 1;
+                    for d in Chat.side.days: VerticalLayout {
+                        if d.month != "": HorizontalLayout { padding-left: 12px; padding-top: 8px; padding-bottom: 2px; Text { text: d.month; color: Theme.dim; font-size: Theme.xs; } }
+                        Rectangle {
+                            height: 29px;
+                            background: d.on ? Theme.surface : transparent;
+                            if d.on: Rectangle { x: 0; width: 2px; background: Theme.accent; }
+                            Label { x: 14px; width: parent.width - 16px; height: parent.height; text: d.label; color: d.on || day.has-hover ? Theme.text : Theme.dim; }
+                            day := TouchArea { mouse-cursor: pointer; clicked => { Act.text("chat.day", d.date); } }
+                        }
+                    }
+                }
+                Contribute {}
+            }
+        }
+        Rectangle { width: 1px; background: Theme.line; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Toolbar { narrow: root.room < (Chat.bar.scope == 1 ? 900px : 700px); }
+            FilterBar {}
+            Rectangle { height: 1px; background: Theme.line; }
+            if Chat.list.head != "": Rectangle {
+                background: Theme.bg-deep;
+                height: head.preferred-height + 12px;
+                head := Text { x: 12px; y: 6px; width: parent.width - 24px; text: Chat.list.head; color: Theme.dim; font-size: Theme.sm; wrap: word-wrap; }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                if Chat.list.empty != "": Text { y: 40px; width: parent.width; text: Chat.list.empty; color: Theme.dim; horizontal-alignment: center; }
+                if Chat.list.empty == "": MessageList { width: parent.width; height: parent.height; }
+                if Chat.list.jump != "": Rectangle {
+                    x: parent.width - self.width - 24px;
+                    y: parent.height - self.height - 12px;
+                    width: jump-text.preferred-width + 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: Theme.accent;
+                    drop-shadow-blur: 8px;
+                    drop-shadow-color: #0008;
+                    drop-shadow-offset-y: 2px;
+                    jump-text := Text { text: Chat.list.jump; color: #1a1205; font-size: Theme.sm; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Act.run("chat.toBottom"); } }
+                }
+            }
+        }
+    }
+    if Chat.table.open: KindTable {
+        width: parent.width;
+        height: parent.height;
+        closed => { Act.flag("chat.settings", false); }
+    }
 }
