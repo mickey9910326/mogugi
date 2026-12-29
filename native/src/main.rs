@@ -107,11 +107,6 @@ impl App {
                     tell_backend("replay:start", &serde_json::json!({ "path": path, "importBattles": import }).to_string());
                 });
             }
-            "desktop:tray-hint-ack" => {
-                self.tray_hint.set(false);
-                tell_backend(name, json);
-                self.hide_main();
-            }
             "host:copy" => win::copy_text(&serde_json::from_str::<String>(json).unwrap_or_default()),
             "host:open-url" => win::open_url(&serde_json::from_str::<String>(json).unwrap_or_default()),
             "host:left" => {
@@ -213,10 +208,18 @@ fn main() -> Result<(), slint::PlatformError> {
     // Closing the main window hides it; only the tray ends the program.
     ui.window().on_close_requested(|| {
         with_app(|a| {
-            // The first time it stays until the user has read why; see TrayHint.
-            if a.tray_hint.get() { a.engine.event("desktop:tray-hint", "") } else { a.hide_main() }
+            // The first time it stays until the user has read where the program goes.
+            if a.tray_hint.get() { a.ui.global::<Shell>().set_tray_hint(true) } else { a.hide_main() }
         });
         slint::CloseRequestResponse::KeepWindowShown
+    });
+    ui.global::<Shell>().on_tray_hint_read(|| {
+        with_app(|a| {
+            a.tray_hint.set(false);
+            a.ui.global::<Shell>().set_tray_hint(false);
+            tell_backend("desktop:tray-hint-ack", "null");
+            a.hide_main();
+        })
     });
     let tray = Tray::new()?;
     tray.on_show_main(|| with_app(App::show_main));

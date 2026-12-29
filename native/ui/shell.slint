@@ -25,6 +25,9 @@ export global Shell {
     in property <ImportVm> importing;
     in property <UpdateVm> update;
     in property <string> version;
+    /// Shown when the main window is closed for the first time.
+    in-out property <bool> tray-hint;
+    callback tray-hint-read();
 }
 
 component StatusBar inherits Rectangle {
@@ -245,6 +248,14 @@ export component ShellOverlays inherits Rectangle {
         closed => { Act.run("app.closeMessage"); }
         Text { text: Shell.app.message; color: Theme.text; wrap: word-wrap; }
         HorizontalLayout { alignment: end; Btn { primary: true; text: "確定"; clicked => { Act.run("app.closeMessage"); } } }
+    }
+    if Shell.tray-hint: Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "mogugi 仍在執行";
+        closed => { Shell.tray-hint-read(); }
+        Text { text: "mogugi 會繼續在背景執行，可從右下角系統匣圖示叫出或結束。"; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; Btn { primary: true; text: "知道了"; clicked => { Shell.tray-hint-read(); } } }
     }
     if Shell.menu.items.length > 0: MenuBox { width: parent.width; height: parent.height; }
     if Tips.shown != "": Rectangle {
