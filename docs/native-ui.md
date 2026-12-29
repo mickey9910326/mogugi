@@ -44,6 +44,19 @@ A second interpreter runs `front/src/native/overlay.ts`. Locked, `clusters()` jo
 each group gets a window of its own size (`native/src/overlay.rs`); while the layout is edited there is one
 window over the whole game. `overlayDraw.ts` works out every position, Slint only draws them.
 
+## Chart windows
+
+The skill table and the status timeline open in windows of their own (`front/src/native/charts.ts`,
+`native/src/charts.rs`). They share the main interpreter and the rules of the web chart pages
+(`front/src/chart/views/`). Every window has an id, and its views and actions are named `<id>/…`;
+`wire_common!` takes that prefix. The battle tab keeps working out the fight while one is open, also when
+the main window is hidden.
+
+| Event from the scripts | Meaning |
+|---|---|
+| `win:chart-open {id, kind, shift}` | open the window, or bring it to the front |
+| `win:chart-close id` | close it; closing by hand comes back as the action `charts.closed` |
+
 ## Adding or changing a tab
 
 1. **Logic**: what both UIs need lives in a composable `useXxx.ts` next to the Vue tab. If it is still
@@ -64,6 +77,8 @@ window over the whole game. `overlayDraw.ts` works out every position, Slint onl
 
 - The scripts run in an interpreter, about 30 times slower than a browser. Work that grows with the
   session must be incremental or cached; a list of thousands of rows is sent in pages or as a window.
+- Work that follows new data runs through `spend()` (`load.ts`): timers, watchers and views already do.
+  It pauses after costly work, so the scripts stay near a tenth of a core in a fight.
 - Long texts of tooltips are not sent ahead: `tip-key: "name:arg"` asks `tipSource('name', arg => …)`.
 - `document`, `window.open`, `Intl` and layout do not exist; `prelude.ts` lists what does.
 - Actions: `Act.run(name)`, `.text(name, s)`, `.int`, `.flag(name, bool)`, `.pair(name, a, b)` → `[a, b]`,
@@ -72,6 +87,12 @@ window over the whole game. `overlayDraw.ts` works out every position, Slint onl
 - Icons: `Mdi.<name>` for Material icons (after adding one, run `native/tools/subset_icons.py`),
   `GameIcon { kind; id; }` for pictures of the game.
 - Slint: use `content-width`, define a component before its use, draw long lists with `ListView`.
+
+## Checking it
+
+`cargo test --release` in `native/` runs the fight statistics inside the interpreter and compares them with
+the numbers Node gets from the same code (`front/scripts/nativeParity.test.ts` writes those).
+`native/measure.ps1` prints memory and CPU of the running programs.
 
 ## Looking at it
 
