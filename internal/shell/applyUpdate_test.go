@@ -380,3 +380,20 @@ func TestExeMoveReason(t *testing.T) {
 		t.Fatalf("sharing violation: %q", got)
 	}
 }
+
+func TestRemoveWebviewCache(t *testing.T) {
+	old, other := t.TempDir(), t.TempDir()
+	for _, d := range []string{filepath.Join(old, "webview", "EBWebView", "Default"), filepath.Join(other, "webview", "mine")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	RemoveWebviewCache(old)
+	RemoveWebviewCache(other)
+	if _, err := os.Stat(filepath.Join(old, "webview")); !os.IsNotExist(err) {
+		t.Errorf("the old cache is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(other, "webview", "mine")); err != nil {
+		t.Errorf("a folder of someone else is gone: %v", err)
+	}
+}

@@ -311,3 +311,16 @@ func CleanupAfterUpdate(exePath, gameDataDir string) {
 		logger.Printf("update cleanup: %v", err)
 	}
 }
+
+// RemoveWebviewCache deletes the browser profile that versions with WebView2
+// windows kept in the data dir; it held no settings and grew to 200 MB.
+func RemoveWebviewCache(dataDir string) {
+	dir := filepath.Join(dataDir, "webview")
+	if _, err := os.Stat(filepath.Join(dir, "EBWebView")); err != nil {
+		return
+	}
+	// Still in use right after an update; a later start removes the rest.
+	if err := os.RemoveAll(dir); err != nil {
+		logger.Printf("remove old webview cache: %v", err)
+	}
+}

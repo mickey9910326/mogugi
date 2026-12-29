@@ -81,6 +81,7 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	if exe, err := os.Executable(); err == nil {
 		shell.CleanupAfterUpdate(exe, app.GameDataDir())
 	}
+	shell.RemoveWebviewCache(app.DataDir())
 	// Two live backends would write the same records twice.
 	srv, err := app.StartServer(ctx, app.ServerOptions{Port: o.port, ProbeExisting: o.port == 0, AllowLan: lan(o),
 		OnServeError: func(err error) {
