@@ -71,6 +71,11 @@ impl Engine {
         let _ = self.tx.send(Msg(kind, a.into(), String::new()));
     }
 
+    /// The same with a second text.
+    pub fn message2(&self, kind: &'static str, a: &str, b: &str) {
+        let _ = self.tx.send(Msg(kind, a.into(), b.into()));
+    }
+
     /// Delivers a desktop event; `json` may be empty.
     pub fn event(&self, name: &str, json: &str) {
         let _ = self.tx.send(Msg("event", name.into(), json.into()));
@@ -144,6 +149,17 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) ->
         });
     };
     host.set("http", Function::new(c.clone(), http)?)?;
+
+    let t = tx.clone();
+    let speak = move |id: u32, text: String, voice: String, rate: f64, volume: f64| {
+        let t = t.clone();
+        let done = Box::new(move || drop(t.send(Msg("spoken", id.to_string(), String::new()))));
+        crate::speech::speak(crate::speech::Say { text, voice, rate, volume, done });
+    };
+    host.set("speak", Function::new(c.clone(), speak)?)?;
+    host.set("speakStop", Function::new(c.clone(), crate::speech::stop)?)?;
+    host.set("voices", Function::new(c.clone(), || serde_json::to_string(&crate::speech::voices()).unwrap_or_default())?)?;
+    host.set("textWidth", Function::new(c.clone(), |t: String, bold: bool, mono: bool| crate::text::width(&t, bold, mono))?)?;
 
     let open: Rc<RefCell<HashMap<u32, Arc<AtomicBool>>>> = Default::default();
     let o = open.clone();

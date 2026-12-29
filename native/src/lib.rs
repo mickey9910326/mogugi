@@ -5,3 +5,5 @@ pub mod socket;
 pub mod stats;
 pub mod engine;
 mod pages;
+mod speech;
+mod text;

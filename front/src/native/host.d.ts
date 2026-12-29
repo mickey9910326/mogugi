@@ -18,7 +18,12 @@ interface NativeHost {
     /** Raw deflate, base64 in and out; inflate fails past `max` bytes. */
     deflate(b64: string): string;
     inflate(b64: string, max: number): string;
-    speak(text: string, rate: number, volume: number): void;
+    /** The width of a text at a size of 1 px. */
+    textWidth(text: string, bold: boolean, mono: boolean): number;
+    /** Names and languages of the installed voices, as JSON. */
+    voices(): string;
+    /** Speaks after what is still being spoken; the message 'spoken' tells the end. */
+    speak(id: number, text: string, voice: string, rate: number, volume: number): void;
     speakStop(): void;
 }
 declare const __host: NativeHost;

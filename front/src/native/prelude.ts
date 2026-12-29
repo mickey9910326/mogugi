@@ -1,6 +1,8 @@
 // The few browser features the shared code uses, on top of native/src/engine.rs.
 // Imported first, so every other module finds them.
 
+import { version } from '../../package.json';
+
 const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
 g.self = globalThis;
@@ -198,6 +200,30 @@ g.structuredClone = (v: unknown) => (v === undefined ? undefined : JSON.parse(JS
 g.navigator = { clipboard: { writeText: async (t: string) => { __host.emit('host:copy', JSON.stringify(t)); } } };
 g.crypto = { randomUUID: () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)) };
 
+// --- speech ---
+class NativeUtterance {
+    voice?: { name: string };
+    rate = 1;
+    volume = 1;
+    onend?: () => void;
+    onerror?: () => void;
+    constructor(public text: string) {}
+}
+g.SpeechSynthesisUtterance = NativeUtterance;
+const speaking = new Map<number, NativeUtterance>();
+let speechId = 0;
+let voices: { name: string; lang: string }[] | null = null;
+g.speechSynthesis = {
+    getVoices: () => (voices ??= JSON.parse(__host.voices())),
+    speak(u: NativeUtterance) {
+        speaking.set(++speechId, u);
+        __host.speak(speechId, u.text, u.voice?.name ?? '', u.rate, u.volume);
+    },
+    cancel() { speaking.clear(); __host.speakStop(); },
+    addEventListener() {},
+    removeEventListener() {},
+};
+
 // --- messages from the host ---
 type Handler = (a: string, b: string) => void;
 const handlers: Record<string, Handler> = {
@@ -216,13 +242,29 @@ const handlers: Record<string, Handler> = {
     },
     wsText: (id, data) => sockets.get(+id)?.onmessage?.({ data }),
     wsClosed: id => sockets.get(+id)?.closed(),
+    spoken: id => {
+        const u = speaking.get(+id);
+        speaking.delete(+id);
+        u?.onend?.();
+    },
 };
 
 /** Handles host messages of one kind; `a` and `b` are its two texts. */
-export function onHost(kind: string, f: Handler): void { handlers[kind] = f; }
+export function onHost(kind: string, f: Handler): void {
+    handlers[kind] = f;
+    const waiting = early.filter(e => e[0] === kind);
+    early = early.filter(e => e[0] !== kind);
+    for (const [, x, y] of waiting) f(x, y);
+}
+/** Messages that came before their handler, as the scripts load their data first. */
+let early: [string, string, string][] = [];
 
 g.__on = (kind: string, a: string, b: string) => {
-    guarded(() => handlers[kind]?.(a, b));
+    if (handlers[kind]) guarded(() => handlers[kind](a, b));
+    else early.push([kind, a, b]);
     runTimers();
 };
 g.__next = untilNextTimer;
+
+// --- the app version, which vite defines for the web UI ---
+g.__APP_VERSION__ = version;

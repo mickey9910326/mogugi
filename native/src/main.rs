@@ -1,6 +1,9 @@
 #![windows_subsystem = "windows"]
 
+mod dialog;
 mod icons;
+mod overlay;
+mod places;
 mod plot;
 mod shell;
 mod snapshot;
@@ -11,6 +14,7 @@ mod win;
 use mogugi_native::engine::{Engine, Mailbox, Out, Setup};
 use slint::{ComponentHandle, Weak};
 use std::{
+    cell::RefCell,
     io::{BufRead, Write},
     path::PathBuf,
     sync::Arc,
@@ -26,6 +30,10 @@ struct Args {
     version: String,
     /// Started by the backend: messages come on stdin and go out on stdout.
     child: bool,
+    /// Where the windows were left, as JSON by kind.
+    windows: String,
+    /// Closing the window has not been explained yet.
+    tray_hint: bool,
 }
 
 fn args() -> Args {
@@ -35,6 +43,8 @@ fn args() -> Args {
         gamedata: std::env::var_os("MOGUGI_GAMEDATA_DIR").map(PathBuf::from).or(beside_exe).unwrap_or_default(),
         version: String::new(),
         child: false,
+        windows: String::new(),
+        tray_hint: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -43,6 +53,8 @@ fn args() -> Args {
             "--child" => a.child = true,
             "--gamedata" => a.gamedata = it.next().map(PathBuf::from).unwrap_or_default(),
             "--app-version" => a.version = it.next().unwrap_or_default(),
+            "--windows" => a.windows = it.next().unwrap_or_default(),
+            "--tray-hint" => a.tray_hint = true,
             _ => {}
         }
     }
@@ -60,7 +72,9 @@ struct App {
     ui: MainWindow,
     tray: Tray,
     engine: Engine,
-    child: bool,
+    overlay: RefCell<Option<overlay::Overlay>>,
+    args: Args,
+    tray_hint: std::cell::Cell<bool>,
 }
 
 thread_local! {
@@ -81,20 +95,65 @@ impl App {
 
     /// An event from a script or, with `from_backend`, from the backend.
     fn event(&self, name: &str, json: &str, from_backend: bool) {
+        if let Some(command) = name.strip_prefix("win:overlay-") {
+            return self.overlay_command(command, json);
+        }
         match name {
             "win:show-main" => self.show_main(),
+            "win:quit" => leave(&self.engine),
+            "replay:open" => {
+                let import = serde_json::from_str::<serde_json::Value>(json).is_ok_and(|v| v["importBattles"] == true);
+                dialog::pick_recording(move |path| {
+                    tell_backend("replay:start", &serde_json::json!({ "path": path, "importBattles": import }).to_string());
+                });
+            }
+            "desktop:tray-hint-ack" => {
+                self.tray_hint.set(false);
+                tell_backend(name, json);
+                self.hide_main();
+            }
             "host:copy" => win::copy_text(&serde_json::from_str::<String>(json).unwrap_or_default()),
             "host:open-url" => win::open_url(&serde_json::from_str::<String>(json).unwrap_or_default()),
             "host:left" => {
                 let _ = slint::quit_event_loop();
             }
             _ => {
+                if name == "overlay:state" {
+                    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+                    self.tray.set_overlay_hidden(v["hidden"] == true);
+                    self.tray.set_overlay_locked(v["locked"] != false);
+                }
                 self.engine.event(name, json);
-                if !from_backend && self.child {
+                if let Some(o) = &*self.overlay.borrow() {
+                    o.engine.event(name, json);
+                }
+                if !from_backend && self.args.child {
                     tell_backend(name, json);
                 }
             }
         }
+    }
+
+    fn overlay_command(&self, command: &str, json: &str) {
+        match command {
+            "open" => drop(self.overlay.replace(Some(overlay::Overlay::new(&self.args)))),
+            "close" => {
+                if let Some(o) = self.overlay.take() {
+                    o.stop();
+                }
+            }
+            _ => {
+                if let Some(o) = &*self.overlay.borrow() {
+                    o.command(command, json);
+                }
+            }
+        }
+    }
+
+    fn hide_main(&self) {
+        places::save_now(&self.ui, "main");
+        self.engine.message("shown", "0");
+        let _ = self.ui.hide();
     }
 
     fn show_main(&self) {
@@ -130,6 +189,7 @@ fn start_engine(role: &'static str, script: &'static str, a: &Args, deliver: fn(
 }
 
 fn leave(engine: &Engine) {
+    with_app(|a| places::save_now(&a.ui, "main"));
     // The script saves pending settings first, then answers with host:left.
     engine.message("leaving", "");
     slint::Timer::single_shot(std::time::Duration::from_secs(1), || {
@@ -139,6 +199,8 @@ fn leave(engine: &Engine) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let args = args();
+    win::start()?;
+    places::load(&args.windows);
     icons::open(&args.gamedata);
     let ui = MainWindow::new()?;
     ui.global::<Shell>().set_version(args.version.as_str().into());
@@ -149,10 +211,12 @@ fn main() -> Result<(), slint::PlatformError> {
     wire_common!(&ui, engine);
 
     // Closing the main window hides it; only the tray ends the program.
-    let e = engine.clone();
-    ui.window().on_close_requested(move || {
-        e.message("shown", "0");
-        slint::CloseRequestResponse::HideWindow
+    ui.window().on_close_requested(|| {
+        with_app(|a| {
+            // The first time it stays until the user has read why; see TrayHint.
+            if a.tray_hint.get() { a.engine.event("desktop:tray-hint", "") } else { a.hide_main() }
+        });
+        slint::CloseRequestResponse::KeepWindowShown
     });
     let tray = Tray::new()?;
     tray.on_show_main(|| with_app(App::show_main));
@@ -170,15 +234,24 @@ fn main() -> Result<(), slint::PlatformError> {
     tray.on_toggle_overlay(toggle("overlay:set-hidden", "hidden", Tray::get_overlay_hidden));
     tray.on_toggle_lock(toggle("overlay:set-locked", "locked", Tray::get_overlay_locked));
 
+    places::restore(ui.window(), "main", 0);
     ui.show()?;
     tray.show()?;
+    let _place = places::follow(&ui, "main");
+    let child = args.child;
     APP.with(|a| {
-        let _ = a.set(App { ui, tray, engine, child: args.child });
+        let tray_hint = std::cell::Cell::new(args.tray_hint);
+        let _ = a.set(App { ui, tray, engine, overlay: RefCell::default(), args, tray_hint });
     });
-    if args.child {
+    if child {
         listen_to_backend();
     }
     with_app(|a| win::dark_title_bar(a.ui.window()));
-    let _snapshots = snapshot::serve(|_| APP.with(|a| a.get()?.ui.window().take_snapshot().ok()));
+    let _snapshots = snapshot::serve(|name| {
+        APP.with(|a| {
+            let a = a.get()?;
+            if name.starts_with("overlay") { a.overlay.borrow().as_ref()?.snapshot(name) } else { a.ui.window().take_snapshot().ok() }
+        })
+    });
     slint::run_event_loop_until_quit()
 }
