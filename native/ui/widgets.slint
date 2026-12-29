@@ -1,0 +1,446 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Mdi } from "icons.slint";
+
+/// Pictures of the game, read from icons.sqlite when first shown.
+/// kind: skill, cc, item, arcana, astro or trait.
+export global GameIcons {
+    pure callback get(kind: string, id: int) -> image;
+}
+
+/// One tooltip for the whole window; a TipArea fills it, the window draws it.
+export global Tips {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: Theme.md;
+    vertical-alignment: center;
+    overflow: elide;
+}
+export component Dim inherits Label { color: Theme.dim; font-size: Theme.sm; }
+
+/// An mdi icon: `Icon { glyph: Mdi.close; }`, or `Mdi.char("mdi-close")`.
+export component Icon inherits Text {
+    in property <string> glyph;
+    text: root.glyph;
+    font-family: Mdi.font;
+    font-size: 16px;
+    color: Theme.text;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+export component GameIcon inherits Image {
+    in property <string> kind: "skill";
+    in property <int> id;
+    source: root.id > 0 ? GameIcons.get(root.kind, root.id) : GameIcons.get("", 0);
+    width: 20px;
+    height: self.width;
+    image-fit: contain;
+}
+
+/// Shows `tip` near the pointer; put it over (or around) what it explains.
+export component TipArea inherits TouchArea {
+    in property <string> tip;
+    property <bool> mine;
+    changed has-hover => {
+        if (self.has-hover && root.tip != "") {
+            Tips.text = root.tip;
+            Tips.x = self.absolute-position.x + self.mouse-x;
+            Tips.y = self.absolute-position.y + self.height;
+            root.mine = true;
+        } else if (root.mine) {
+            Tips.text = "";
+            root.mine = false;
+        }
+    }
+    changed tip => { if (root.mine) { Tips.text = root.tip; } }
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    /// An mdi character before the text.
+    in property <string> glyph;
+    in property <string> tip;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> small;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+    out property <length> pointer-x: area.absolute-position.x + area.mouse-x;
+    out property <length> pointer-y: area.absolute-position.y + area.mouse-y;
+    height: root.small ? 24px : 28px;
+    vertical-stretch: 0;
+    horizontal-stretch: 0;
+    min-width: root.text == "" ? self.height : 0px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: focus.has-focus ? Theme.accent : root.primary ? Theme.accent : root.danger ? Theme.err : root.active ? Theme.accent : Theme.line;
+    background: root.primary ? (area.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
+        : area.has-hover && root.enabled ? Theme.line : Theme.surface-2;
+    opacity: root.enabled ? 1 : 0.45;
+    property <color> ink: root.primary ? #16181d : root.danger ? Theme.err : root.active ? Theme.accent : Theme.text;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: root.text == "" ? 4px : 10px;
+        padding-right: self.padding-left;
+        spacing: 5px;
+        alignment: center;
+        if root.glyph != "": Icon { glyph: root.glyph; color: root.ink; font-size: root.small ? 14px : 16px; }
+        if root.text != "": Label { text: root.text; color: root.ink; font-size: root.small ? Theme.sm : Theme.md; overflow: clip; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    area := TipArea {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A frameless icon button.
+export component IconBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <string> tip;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <length> size: 16px;
+    in property <color> ink: Theme.dim;
+    callback clicked;
+    out property <length> pointer-x: area.absolute-position.x + area.mouse-x;
+    out property <length> pointer-y: area.absolute-position.y + area.mouse-y;
+    width: root.size + 8px;
+    height: root.size + 8px;
+    border-radius: Theme.radius;
+    background: area.has-hover && root.enabled ? Theme.line : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-action-default => { root.clicked(); }
+    Icon { glyph: root.glyph; font-size: root.size; color: root.active ? Theme.accent : root.ink; }
+    area := TipArea {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Check inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    /// The wanted new state; `checked` follows the view model.
+    callback toggled(bool);
+    spacing: 5px;
+    height: 24px;
+    horizontal-stretch: 0;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    area := TipArea {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+        HorizontalLayout {
+            spacing: 5px;
+            Icon {
+                glyph: root.checked ? Mdi.checkbox-marked : Mdi.checkbox-blank-outline;
+                color: root.checked ? Theme.accent : Theme.dim;
+                font-size: 17px;
+            }
+            if root.text != "": Label { text: root.text; overflow: clip; }
+        }
+    }
+}
+
+/// A one-line text box. `value` is the stored text; editing reports through `edited`.
+export component Field inherits Rectangle {
+    in property <string> value;
+    in property <string> placeholder;
+    in property <bool> number;
+    in property <bool> enabled: true;
+    in property <bool> clearable;
+    in property <bool> invalid;
+    /// Every keystroke.
+    callback edited(string);
+    /// Return, or leaving the box.
+    callback committed(string);
+    public function grab() { input.focus(); input.select-all(); }
+    height: 28px;
+    min-width: 60px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.invalid ? Theme.err : input.has-focus ? Theme.accent : Theme.line;
+    background: Theme.bg-deep;
+    clip: true;
+    opacity: root.enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 4px;
+        Rectangle {
+            clip: true;
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                text: root.value;
+                enabled: root.enabled;
+                single-line: true;
+                color: Theme.text;
+                font-size: Theme.md;
+                vertical-alignment: center;
+                input-type: root.number ? decimal : text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: #16181d;
+                edited => { root.edited(self.text); }
+                accepted => { root.committed(self.text); }
+                changed has-focus => { if (!self.has-focus) { root.committed(self.text); self.text = root.value; } }
+            }
+            if input.text == "" && root.placeholder != "": Dim { x: 0; text: root.placeholder; }
+        }
+        if root.clearable && input.text != "": Rectangle {
+            width: 16px;
+            Icon { glyph: Mdi.close; font-size: 13px; color: Theme.dim; }
+            TouchArea { mouse-cursor: pointer; clicked => { input.text = ""; root.edited(""); root.committed(""); } }
+        }
+    }
+    // The user's typing breaks the binding above, so a new stored text is put in by hand.
+    changed value => { if (!input.has-focus || root.value == "") { input.text = root.value; } }
+}
+
+export struct Option { label: string, note: string, glyph: string, icon-kind: string, icon: int, marked: bool }
+
+/// A drop-down list, with a search box when `search` is set (the view model filters).
+export component Select inherits Rectangle {
+    in property <[Option]> options;
+    in property <int> index: -1;
+    in property <string> label: root.index >= 0 && root.index < root.options.length ? root.options[root.index].label : root.placeholder;
+    in property <string> placeholder;
+    in property <bool> search;
+    in property <bool> enabled: true;
+    /// Keeps the list open and shows a tick on marked options.
+    in property <bool> multiple;
+    in property <length> list-width: max(root.width, 160px);
+    callback picked(int);
+    callback searched(string);
+    height: 28px;
+    min-width: 80px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: area.has-hover && root.enabled ? Theme.line : Theme.surface-2;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 4px;
+        if root.index >= 0 && root.index < root.options.length && root.options[root.index].icon-kind != "": VerticalLayout {
+            alignment: center;
+            GameIcon { kind: root.options[root.index].icon-kind; id: root.options[root.index].icon; width: 18px; }
+        }
+        Label { text: root.label; horizontal-stretch: 1; }
+        Icon { glyph: Mdi.menu-down; color: Theme.dim; }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.searched(""); popup.show(); }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: root.list-width;
+        height: list-box.preferred-height;
+        close-policy: close-on-click-outside;
+        list-box := Rectangle {
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            VerticalLayout {
+                padding: 3px;
+                spacing: 3px;
+                if root.search: Field {
+                    placeholder: "搜尋";
+                    init => { self.grab(); }
+                    edited(t) => { root.searched(t); }
+                }
+                ListView {
+                    height: min(max(root.options.length, 1) * 26px, 320px);
+                    for o[i] in root.options: Rectangle {
+                        height: 26px;
+                        border-radius: Theme.radius;
+                        background: row.has-hover ? Theme.line : i == root.index ? Theme.surface : transparent;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 6px;
+                            if root.multiple: Icon {
+                                glyph: o.marked ? Mdi.checkbox-marked : Mdi.checkbox-blank-outline;
+                                color: o.marked ? Theme.accent : Theme.dim;
+                            }
+                            if o.glyph != "": Icon { glyph: Mdi.char(o.glyph); color: Theme.dim; }
+                            if o.icon-kind != "": VerticalLayout { alignment: center; GameIcon { kind: o.icon-kind; id: o.icon; width: 20px; } }
+                            Label { text: o.label; horizontal-stretch: 1; color: i == root.index ? Theme.accent : Theme.text; }
+                            if o.note != "": Dim { text: o.note; }
+                        }
+                        row := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.picked(i); if (!root.multiple) { popup.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A row of mutually exclusive choices.
+export component Segmented inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> index;
+    callback picked(int);
+    horizontal-stretch: 0;
+    for o[i] in root.options: Rectangle {
+        height: 28px;
+        border-width: 1px;
+        border-color: i == root.index ? Theme.accent : Theme.line;
+        background: i == root.index ? Theme.surface-2 : hit.has-hover ? Theme.line : Theme.surface;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Label { text: o; color: i == root.index ? Theme.accent : Theme.text; overflow: clip; }
+        }
+        hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+    }
+}
+
+export component Panel inherits Rectangle {
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+}
+
+/// A section title with a thin line, as in the settings.
+export component SectionTitle inherits VerticalLayout {
+    in property <string> text;
+    in property <string> note;
+    padding-top: 8px;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: root.text; font-size: Theme.lg; font-weight: 600; overflow: clip; }
+        Dim { text: root.note; horizontal-stretch: 1; }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+}
+
+/// One line of notice: kind is info, warn or error.
+export component Alert inherits Rectangle {
+    in property <string> kind: "info";
+    in property <string> text;
+    property <color> tone: root.kind == "error" ? Theme.err : root.kind == "warn" ? Theme.warn : Theme.share;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: root.tone;
+    background: root.tone.with-alpha(12%);
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+        VerticalLayout { alignment: start; Icon { glyph: root.kind == "info" ? Mdi.information-outline : Mdi.alert-circle-outline; color: root.tone; } }
+        Text { text: root.text; color: Theme.text; font-size: Theme.md; wrap: word-wrap; horizontal-stretch: 1; }
+        @children
+    }
+}
+
+/// A box over the window; put it last in the tab, under `if open`.
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <length> box-width: 480px;
+    in property <length> max-box-height: root.height - 48px;
+    callback closed;
+    background: #000000a0;
+    // Eats clicks and the wheel, so nothing behind reacts.
+    TouchArea { scroll-event(e) => { accept } }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => { if (e.text == Key.Escape) { root.closed(); return accept; } reject }
+    }
+    Rectangle {
+        width: min(root.box-width, root.width - 24px);
+        height: min(content.preferred-height, root.max-box-height);
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: 5px;
+        clip: true;
+        TouchArea {}
+        content := VerticalLayout {
+            HorizontalLayout {
+                height: 40px;
+                padding-left: 14px;
+                padding-right: 8px;
+                Label { text: root.title; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; IconBtn { glyph: Mdi.close; tip: "關閉"; clicked => { root.closed(); } } }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                vertical-stretch: 1;
+                @children
+            }
+        }
+    }
+}
+
+export component Spinner inherits Rectangle {
+    width: 28px;
+    height: 28px;
+    Path {
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.accent;
+        stroke-width: 3px;
+        property <float> turn: mod(animation-tick(), 1s) / 1s;
+        MoveTo { x: 50 + 42 * sin(parent.turn * 360deg); y: 50 - 42 * cos(parent.turn * 360deg); }
+        ArcTo { x: 50 - 42 * cos(parent.turn * 360deg); y: 50 - 42 * sin(parent.turn * 360deg); radius-x: 42; radius-y: 42; large-arc: true; sweep: true; }
+    }
+}
+
+/// What a list shows while it has nothing.
+export component Empty inherits VerticalLayout {
+    in property <string> text;
+    in property <string> glyph: Mdi.information-outline;
+    alignment: center;
+    spacing: 6px;
+    Icon { glyph: root.glyph; font-size: 28px; color: Theme.dim; }
+    Text { text: root.text; color: Theme.dim; font-size: Theme.md; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+export { Mdi, Theme, ScrollView, ListView }

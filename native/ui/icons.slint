@@ -1,0 +1,168 @@
+// Written by native/tools/subset_icons.py; Material Design Icons, Apache-2.0.
+import "assets/mdi.ttf";
+
+export global Mdi {
+    out property <string> font: "Material Design Icons";
+    /// The character of an icon by its mdi-* name, for names that come from the scripts.
+    public pure function char(name: string) -> string {
+        if (name == "mdi-account-outline") { return "\u{f0013}"; }
+        if (name == "mdi-alert-circle-outline") { return "\u{f05d6}"; }
+        if (name == "mdi-alert-outline") { return "\u{f002a}"; }
+        if (name == "mdi-arrow-all") { return "\u{f0041}"; }
+        if (name == "mdi-backup-restore") { return "\u{f006f}"; }
+        if (name == "mdi-bag-personal-outline") { return "\u{f0e13}"; }
+        if (name == "mdi-calendar") { return "\u{f00ed}"; }
+        if (name == "mdi-camera") { return "\u{f0100}"; }
+        if (name == "mdi-chart-box") { return "\u{f154d}"; }
+        if (name == "mdi-chart-timeline") { return "\u{f066e}"; }
+        if (name == "mdi-chart-timeline-variant") { return "\u{f0e93}"; }
+        if (name == "mdi-check") { return "\u{f012c}"; }
+        if (name == "mdi-check-circle-outline") { return "\u{f05e1}"; }
+        if (name == "mdi-checkbox-blank-outline") { return "\u{f0131}"; }
+        if (name == "mdi-checkbox-marked") { return "\u{f0132}"; }
+        if (name == "mdi-chevron-down") { return "\u{f0140}"; }
+        if (name == "mdi-chevron-left") { return "\u{f0141}"; }
+        if (name == "mdi-chevron-right") { return "\u{f0142}"; }
+        if (name == "mdi-chevron-up") { return "\u{f0143}"; }
+        if (name == "mdi-circle-outline") { return "\u{f0766}"; }
+        if (name == "mdi-clock-outline") { return "\u{f0150}"; }
+        if (name == "mdi-close") { return "\u{f0156}"; }
+        if (name == "mdi-close-circle") { return "\u{f0159}"; }
+        if (name == "mdi-cog") { return "\u{f0493}"; }
+        if (name == "mdi-cog-outline") { return "\u{f08bb}"; }
+        if (name == "mdi-content-copy") { return "\u{f018f}"; }
+        if (name == "mdi-content-save-outline") { return "\u{f0818}"; }
+        if (name == "mdi-delete") { return "\u{f01b4}"; }
+        if (name == "mdi-delete-alert") { return "\u{f10a5}"; }
+        if (name == "mdi-delete-outline") { return "\u{f09e7}"; }
+        if (name == "mdi-dice-5") { return "\u{f01ce}"; }
+        if (name == "mdi-dots-horizontal") { return "\u{f01d8}"; }
+        if (name == "mdi-drag-horizontal-variant") { return "\u{f12f0}"; }
+        if (name == "mdi-export-variant") { return "\u{f0b93}"; }
+        if (name == "mdi-eye") { return "\u{f0208}"; }
+        if (name == "mdi-eye-off") { return "\u{f0209}"; }
+        if (name == "mdi-eye-off-outline") { return "\u{f06d1}"; }
+        if (name == "mdi-eye-outline") { return "\u{f06d0}"; }
+        if (name == "mdi-eyedropper-variant") { return "\u{f020b}"; }
+        if (name == "mdi-file-cog-outline") { return "\u{f107c}"; }
+        if (name == "mdi-file-import-outline") { return "\u{f102f}"; }
+        if (name == "mdi-file-outline") { return "\u{f0224}"; }
+        if (name == "mdi-filter") { return "\u{f0232}"; }
+        if (name == "mdi-folder-open") { return "\u{f0770}"; }
+        if (name == "mdi-folder-open-outline") { return "\u{f0dcf}"; }
+        if (name == "mdi-format-list-bulleted") { return "\u{f0279}"; }
+        if (name == "mdi-help-circle-outline") { return "\u{f0625}"; }
+        if (name == "mdi-history") { return "\u{f02da}"; }
+        if (name == "mdi-human-edit") { return "\u{f14e8}"; }
+        if (name == "mdi-import") { return "\u{f02fa}"; }
+        if (name == "mdi-information-outline") { return "\u{f02fd}"; }
+        if (name == "mdi-layers-outline") { return "\u{f09fe}"; }
+        if (name == "mdi-lock") { return "\u{f033e}"; }
+        if (name == "mdi-lock-open-variant") { return "\u{f0fc6}"; }
+        if (name == "mdi-magnify") { return "\u{f0349}"; }
+        if (name == "mdi-menu-down") { return "\u{f035d}"; }
+        if (name == "mdi-message-text-outline") { return "\u{f036a}"; }
+        if (name == "mdi-minus") { return "\u{f0374}"; }
+        if (name == "mdi-minus-circle-outline") { return "\u{f0377}"; }
+        if (name == "mdi-open-in-new") { return "\u{f03cc}"; }
+        if (name == "mdi-pencil") { return "\u{f03eb}"; }
+        if (name == "mdi-pencil-outline") { return "\u{f0cb6}"; }
+        if (name == "mdi-percent-outline") { return "\u{f1278}"; }
+        if (name == "mdi-play-circle-outline") { return "\u{f040d}"; }
+        if (name == "mdi-plus") { return "\u{f0415}"; }
+        if (name == "mdi-refresh") { return "\u{f0450}"; }
+        if (name == "mdi-restore") { return "\u{f099b}"; }
+        if (name == "mdi-shield-alert-outline") { return "\u{f0ecd}"; }
+        if (name == "mdi-shield-sword-outline") { return "\u{f18bf}"; }
+        if (name == "mdi-star") { return "\u{f04ce}"; }
+        if (name == "mdi-sword-cross") { return "\u{f0787}"; }
+        if (name == "mdi-timeline-text") { return "\u{f0bd3}"; }
+        if (name == "mdi-treasure-chest") { return "\u{f0726}"; }
+        if (name == "mdi-undo") { return "\u{f054c}"; }
+        if (name == "mdi-unfold-more-horizontal") { return "\u{f054f}"; }
+        if (name == "mdi-view-column") { return "\u{f056d}"; }
+        if (name == "mdi-window-maximize") { return "\u{f05af}"; }
+        if (name == "mdi-window-minimize") { return "\u{f05b0}"; }
+        if (name == "mdi-window-restore") { return "\u{f05b2}"; }
+        return "";
+    }
+    out property <string> account-outline: "\u{f0013}";
+    out property <string> alert-circle-outline: "\u{f05d6}";
+    out property <string> alert-outline: "\u{f002a}";
+    out property <string> arrow-all: "\u{f0041}";
+    out property <string> backup-restore: "\u{f006f}";
+    out property <string> bag-personal-outline: "\u{f0e13}";
+    out property <string> calendar: "\u{f00ed}";
+    out property <string> camera: "\u{f0100}";
+    out property <string> chart-box: "\u{f154d}";
+    out property <string> chart-timeline: "\u{f066e}";
+    out property <string> chart-timeline-variant: "\u{f0e93}";
+    out property <string> check: "\u{f012c}";
+    out property <string> check-circle-outline: "\u{f05e1}";
+    out property <string> checkbox-blank-outline: "\u{f0131}";
+    out property <string> checkbox-marked: "\u{f0132}";
+    out property <string> chevron-down: "\u{f0140}";
+    out property <string> chevron-left: "\u{f0141}";
+    out property <string> chevron-right: "\u{f0142}";
+    out property <string> chevron-up: "\u{f0143}";
+    out property <string> circle-outline: "\u{f0766}";
+    out property <string> clock-outline: "\u{f0150}";
+    out property <string> close: "\u{f0156}";
+    out property <string> close-circle: "\u{f0159}";
+    out property <string> cog: "\u{f0493}";
+    out property <string> cog-outline: "\u{f08bb}";
+    out property <string> content-copy: "\u{f018f}";
+    out property <string> content-save-outline: "\u{f0818}";
+    out property <string> delete: "\u{f01b4}";
+    out property <string> delete-alert: "\u{f10a5}";
+    out property <string> delete-outline: "\u{f09e7}";
+    out property <string> dice-5: "\u{f01ce}";
+    out property <string> dots-horizontal: "\u{f01d8}";
+    out property <string> drag-horizontal-variant: "\u{f12f0}";
+    out property <string> export-variant: "\u{f0b93}";
+    out property <string> eye: "\u{f0208}";
+    out property <string> eye-off: "\u{f0209}";
+    out property <string> eye-off-outline: "\u{f06d1}";
+    out property <string> eye-outline: "\u{f06d0}";
+    out property <string> eyedropper-variant: "\u{f020b}";
+    out property <string> file-cog-outline: "\u{f107c}";
+    out property <string> file-import-outline: "\u{f102f}";
+    out property <string> file-outline: "\u{f0224}";
+    out property <string> filter: "\u{f0232}";
+    out property <string> folder-open: "\u{f0770}";
+    out property <string> folder-open-outline: "\u{f0dcf}";
+    out property <string> format-list-bulleted: "\u{f0279}";
+    out property <string> help-circle-outline: "\u{f0625}";
+    out property <string> history: "\u{f02da}";
+    out property <string> human-edit: "\u{f14e8}";
+    out property <string> import: "\u{f02fa}";
+    out property <string> information-outline: "\u{f02fd}";
+    out property <string> layers-outline: "\u{f09fe}";
+    out property <string> lock: "\u{f033e}";
+    out property <string> lock-open-variant: "\u{f0fc6}";
+    out property <string> magnify: "\u{f0349}";
+    out property <string> menu-down: "\u{f035d}";
+    out property <string> message-text-outline: "\u{f036a}";
+    out property <string> minus: "\u{f0374}";
+    out property <string> minus-circle-outline: "\u{f0377}";
+    out property <string> open-in-new: "\u{f03cc}";
+    out property <string> pencil: "\u{f03eb}";
+    out property <string> pencil-outline: "\u{f0cb6}";
+    out property <string> percent-outline: "\u{f1278}";
+    out property <string> play-circle-outline: "\u{f040d}";
+    out property <string> plus: "\u{f0415}";
+    out property <string> refresh: "\u{f0450}";
+    out property <string> restore: "\u{f099b}";
+    out property <string> shield-alert-outline: "\u{f0ecd}";
+    out property <string> shield-sword-outline: "\u{f18bf}";
+    out property <string> star: "\u{f04ce}";
+    out property <string> sword-cross: "\u{f0787}";
+    out property <string> timeline-text: "\u{f0bd3}";
+    out property <string> treasure-chest: "\u{f0726}";
+    out property <string> undo: "\u{f054c}";
+    out property <string> unfold-more-horizontal: "\u{f054f}";
+    out property <string> view-column: "\u{f056d}";
+    out property <string> window-maximize: "\u{f05af}";
+    out property <string> window-minimize: "\u{f05b0}";
+    out property <string> window-restore: "\u{f05b2}";
+}

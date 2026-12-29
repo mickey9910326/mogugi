@@ -37,3 +37,31 @@ pub fn set_overlay_style(w: &slint::Window, through: bool) -> bool {
     }
     true
 }
+
+/// A dark native title bar, to go with the window under it.
+pub fn dark_title_bar(w: &slint::Window) {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+    if let Some(h) = hwnd(w) {
+        let on = 1i32;
+        // SAFETY: the attribute takes a pointer to a BOOL of four bytes.
+        unsafe { DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, (&raw const on).cast(), 4) };
+    }
+}
+
+/// Opens a web page in the default browser; anything else is ignored.
+pub fn open_url(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return;
+    }
+    let wide: Vec<u16> = url.encode_utf16().chain([0]).collect();
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    let null = std::ptr::null();
+    // SAFETY: both texts end with a zero and outlive the call.
+    unsafe { windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), wide.as_ptr(), null, null, SW_SHOWNORMAL) };
+}
+
+pub fn copy_text(text: &str) {
+    if let Err(e) = clipboard_win::set_clipboard_string(text) {
+        eprintln!("copy: {e}");
+    }
+}
