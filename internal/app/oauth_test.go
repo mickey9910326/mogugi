@@ -266,16 +266,11 @@ func TestStartRejectsOtherOrigins(t *testing.T) {
 	}
 }
 
-func TestStartAcceptsOwnFrontends(t *testing.T) {
-	for name, r := range map[string]*http.Request{
-		"browser": startRequest(),
-		"desktop": MarkDesktopRequest(httptest.NewRequest(http.MethodPost, "/api/license/oauth/start", nil)),
-	} {
-		w := httptest.NewRecorder()
-		httpHandlerLicenseOAuthStart(w, r)
-		currentOAuth.replace(func() {})
-		if w.Code != http.StatusOK {
-			t.Errorf("%s: status %d, want 200", name, w.Code)
-		}
+func TestStartAcceptsOwnFrontend(t *testing.T) {
+	w := httptest.NewRecorder()
+	httpHandlerLicenseOAuthStart(w, startRequest())
+	currentOAuth.replace(func() {})
+	if w.Code != http.StatusOK {
+		t.Errorf("status %d, want 200", w.Code)
 	}
 }

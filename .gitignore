@@ -50,3 +50,6 @@ update-sign.key
 
 # scripts bundled for the native UI by front/native.build.mjs
 native/gen/
+
+# the native UI, packed into the exe by build.ps1
+internal/shell/ui/*.gz

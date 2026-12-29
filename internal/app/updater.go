@@ -502,19 +502,6 @@ func loopbackHostHeader(h string) bool {
 	return isLoopbackHost(strings.Trim(h, "[]"))
 }
 
-type desktopOriginKey struct{}
-
-// MarkDesktopRequest tags a request from the Wails asset handler: it comes from
-// the in-process WebView, never a socket, so the loopback checks don't apply.
-func MarkDesktopRequest(r *http.Request) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), desktopOriginKey{}, true))
-}
-
-func fromDesktopWindow(r *http.Request) bool {
-	v, _ := r.Context().Value(desktopOriginKey{}).(bool)
-	return v
-}
-
 func isLoopbackRequest(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -532,7 +519,7 @@ func updateHandler(post func(*Updater, context.Context) UpdateStatus) http.Handl
 		case post == nil && r.Method == http.MethodGet:
 			st = updaterInst.Status()
 		case post != nil && r.Method == http.MethodPost:
-			if !fromDesktopWindow(r) && (!isLoopbackRequest(r) || !loopbackHostHeader(r.Host)) {
+			if !isLoopbackRequest(r) || !loopbackHostHeader(r.Host) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

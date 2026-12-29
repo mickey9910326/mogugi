@@ -1,13 +1,18 @@
 package shell
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -15,28 +20,48 @@ const (
 	maxCrashes  = 3
 	crashWindow = time.Minute
 	quitTimeout = 3 * time.Second
+	// A virus scanner may hold a fresh UI program for some seconds.
+	startRetries = 10
+	startWait    = 500 * time.Millisecond
 )
 
-// UI supervises the UI process. Its stdin carries one command per line and
-// tells it by closing that the backend is gone; exit code 0 means the user
-// quit, anything else is a crash.
+// UI supervises the UI process. Messages are lines of a name, a tab and JSON
+// on its stdin and stdout. A closed stdin tells it that the backend is gone;
+// exit code 0 means the user quit, anything else is a crash.
 type UI struct {
 	Path string
-	Args []string
+	// Args is asked for at every start, so a restart gets the current state.
+	Args func() []string
 	Log  io.Writer
+	// OnStart runs after each start, OnEvent for each message, one at a time.
+	OnStart func()
+	OnEvent func(name string, data json.RawMessage)
 
 	mu    sync.Mutex
 	stdin io.WriteCloser
 }
 
 // Show brings the main window to the front.
-func (u *UI) Show() { u.send("show") }
+func (u *UI) Show() { u.Send("win:show-main", nil) }
 
-func (u *UI) send(cmd string) {
+// Quit asks the UI to save and leave, which ends Run.
+func (u *UI) Quit() { u.Send("win:quit", nil) }
+
+// Send passes one message on; without a running UI it is dropped.
+func (u *UI) Send(name string, data any) {
+	line := []byte(name + "\t")
+	if data != nil {
+		b, err := json.Marshal(data)
+		if err != nil {
+			fmt.Fprintf(u.Log, "send %s: %v\n", name, err)
+			return
+		}
+		line = append(line, b...)
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.stdin != nil {
-		_, _ = io.WriteString(u.stdin, cmd+"\n")
+		_, _ = u.stdin.Write(append(line, '\n'))
 	}
 }
 
@@ -66,24 +91,71 @@ func (u *UI) Run(ctx context.Context) error {
 }
 
 func (u *UI) once(ctx context.Context) error {
-	cmd := exec.CommandContext(ctx, u.Path, u.Args...)
-	cmd.Stdout, cmd.Stderr = u.Log, u.Log
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return err
+	var args []string
+	if u.Args != nil {
+		args = u.Args()
 	}
-	// Closing stdin asks the UI to leave; it is killed only if it does not.
-	cmd.Cancel = in.Close
-	cmd.WaitDelay = quitTimeout
-	if err := cmd.Start(); err != nil {
-		return err
+	var (
+		cmd *exec.Cmd
+		in  io.WriteCloser
+		out io.ReadCloser
+	)
+	for try := 0; ; try++ {
+		cmd = exec.CommandContext(ctx, u.Path, args...)
+		cmd.Stderr = u.Log
+		var err error
+		if in, err = cmd.StdinPipe(); err != nil {
+			return err
+		}
+		if out, err = cmd.StdoutPipe(); err != nil {
+			return err
+		}
+		// Closing stdin asks the UI to leave; it is killed only if it does not.
+		cmd.Cancel = in.Close
+		cmd.WaitDelay = quitTimeout
+		if err = cmd.Start(); err == nil {
+			break
+		}
+		if try >= startRetries || !lockedFile(err) || ctx.Err() != nil {
+			return err
+		}
+		time.Sleep(startWait)
 	}
 	u.mu.Lock()
 	u.stdin = in
 	u.mu.Unlock()
-	err = cmd.Wait()
+	if u.OnStart != nil {
+		u.OnStart()
+	}
+	u.read(out)
+	err := cmd.Wait()
 	u.mu.Lock()
 	u.stdin = nil
 	u.mu.Unlock()
 	return err
+}
+
+func lockedFile(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_ACCESS_DENIED)
+}
+
+// read handles the messages of the UI until it closes its output.
+func (u *UI) read(out io.Reader) {
+	r := bufio.NewReader(out)
+	for {
+		line, err := r.ReadString('\n')
+		line = strings.TrimRight(line, "\r\n")
+		name, data, isMessage := strings.Cut(line, "\t")
+		switch {
+		case !isMessage:
+			if line != "" {
+				fmt.Fprintln(u.Log, line)
+			}
+		case u.OnEvent != nil:
+			u.OnEvent(name, json.RawMessage(data))
+		}
+		if err != nil {
+			return
+		}
+	}
 }

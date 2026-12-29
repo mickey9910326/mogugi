@@ -2,11 +2,12 @@ package shell
 
 import (
 	"bufio"
-	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -18,20 +19,40 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	case "crash":
 		os.Exit(7)
-	case "echo": // ends with 0 on "show" or when stdin closes
+	case "echo": // ends with 0 on the first message or when stdin closes
 		s := bufio.NewScanner(os.Stdin)
 		if s.Scan() {
-			os.Stdout.WriteString("got " + s.Text())
+			os.Stdout.WriteString("got " + strings.ReplaceAll(s.Text(), "\t", " ") + "\nan:event\t[1]\n")
 		} else {
 			os.Stdout.WriteString("stdin closed")
 		}
 	}
 }
 
-func fakeUI(t *testing.T, mode string) (*UI, *bytes.Buffer) {
+// lockedLog takes the output of the UI and its messages at the same time.
+type lockedLog struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func fakeUI(t *testing.T, mode string) (*UI, *lockedLog) {
 	t.Setenv("FAKE_UI", mode)
-	var log bytes.Buffer
-	return &UI{Path: os.Args[0], Log: &log}, &log
+	log := &lockedLog{}
+	return &UI{Path: os.Args[0], Log: log, OnEvent: func(name string, data json.RawMessage) {
+		_, _ = log.Write([]byte(name + string(data)))
+	}}, log
 }
 
 func TestSecondInstanceSignalsTheFirst(t *testing.T) {
@@ -63,7 +84,7 @@ func TestUserQuitEndsRun(t *testing.T) {
 		ui.Show()
 		select {
 		case err := <-done:
-			if err != nil || log.String() != "got show" {
+			if err != nil || log.String() != "got win:show-main \nan:event[1]" {
 				t.Fatalf("Run = %v, log %q", err, log)
 			}
 			return
@@ -79,7 +100,7 @@ func TestBackendQuitClosesTheUI(t *testing.T) {
 	ui, log := fakeUI(t, "echo")
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(300*time.Millisecond, cancel)
-	if err := ui.Run(ctx); err != nil || log.String() != "stdin closed" {
+	if err := ui.Run(ctx); err != nil || log.String() != "stdin closed\n" {
 		t.Fatalf("Run = %v, log %q", err, log)
 	}
 }
@@ -92,7 +113,7 @@ func TestCrashLoopGivesUp(t *testing.T) {
 }
 
 func TestMissingUIFails(t *testing.T) {
-	ui := &UI{Path: "no-such-ui.exe", Log: &bytes.Buffer{}}
+	ui := &UI{Path: "no-such-ui.exe", Log: &lockedLog{}}
 	if err := ui.Run(context.Background()); err == nil {
 		t.Fatal("no error")
 	}

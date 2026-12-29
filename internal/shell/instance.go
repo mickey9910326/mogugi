@@ -7,9 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+const asfwAny = ^uintptr(0)
+
+var allowForeground = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
 
 // ErrRunning means this data dir already has a mogugi, which was asked to
 // show its window.
@@ -21,7 +26,19 @@ type Instance struct{ event windows.Handle }
 
 func eventName(dataDir string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(dataDir)))
-	return `Local\mogugi-slint-` + hex.EncodeToString(sum[:6])
+	return `Local\mogugi-ui-` + hex.EncodeToString(sum[:6])
+}
+
+// openToAll lets a normal start signal an instance that runs as administrator;
+// the default rights of its event would refuse that.
+func openToAll() (*windows.SecurityAttributes, error) {
+	sd, err := windows.SecurityDescriptorFromString("D:(A;;GA;;;WD)S:(ML;;NW;;;LW)")
+	if err != nil {
+		return nil, err
+	}
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa))
+	return sa, nil
 }
 
 // Acquire takes the lock or returns ErrRunning.
@@ -30,9 +47,15 @@ func Acquire(dataDir string) (*Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := windows.CreateEvent(nil, 0, 0, name)
+	sa, err := openToAll()
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateEvent(sa, 0, 0, name)
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		defer windows.CloseHandle(h)
+		// This start holds the right to the foreground; the other one needs it.
+		allowForeground.Call(asfwAny)
 		if err := windows.SetEvent(h); err != nil {
 			return nil, fmt.Errorf("signal the running instance: %w", err)
 		}
@@ -54,14 +77,4 @@ func (i *Instance) OnShow(f func()) {
 			f()
 		}
 	}()
-}
-
-// Dialog shows an error the user has to see before the program ends.
-func Dialog(msg string) {
-	text, err := windows.UTF16PtrFromString(msg)
-	if err != nil {
-		return
-	}
-	title, _ := windows.UTF16PtrFromString("mogugi")
-	_, _ = windows.MessageBox(0, text, title, windows.MB_OK|windows.MB_ICONERROR|windows.MB_SETFOREGROUND)
 }
