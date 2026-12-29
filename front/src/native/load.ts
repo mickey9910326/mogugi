@@ -4,14 +4,18 @@ const MAX_LOAD = 0.1;
 /** Shorter work is not worth waiting for. */
 const FREE_MS = 3;
 let until = 0;
+let inside = false;
 
 /** When work that nobody waits for may run again. */
 export const restUntil = (): number => until;
 
-/** Runs `f` and rests after it in proportion to its cost. */
+/** Runs `f` and rests after it in proportion to its cost; work inside work counts once. */
 export function spend(f: () => void): void {
+    if (inside) { f(); return; }
     const from = Date.now();
+    inside = true;
     try { f(); } finally {
+        inside = false;
         const cost = Date.now() - from;
         if (cost > FREE_MS) until = Math.max(until, Date.now()) + cost / MAX_LOAD;
     }

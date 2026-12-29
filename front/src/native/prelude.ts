@@ -2,6 +2,7 @@
 // Imported first, so every other module finds them.
 
 import { version } from '../../package.json';
+import { spend } from './load';
 
 const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
@@ -43,7 +44,7 @@ function runTimers() {
     for (const [id, t] of [...timers].filter(([, t]) => t.at <= now).sort((a, b) => a[1].at - b[1].at)) {
         if (!timers.has(id)) continue;
         if (t.every) t.at = Math.max(t.at + t.every, now); else timers.delete(id);
-        guarded(t.run);
+        spend(() => guarded(t.run));
     }
 }
 function untilNextTimer(): number {
