@@ -1,0 +1,219 @@
+import { ComboBox, ListView } from "std-widgets.slint";
+
+export struct PlayerRow {
+    id: string, name: string, color: color,
+    total: string, share: float, share-text: string, dps: string, active-dps: string,
+    selected: bool, me: bool,
+}
+export struct SkillRow {
+    name: string, count: string, crit: string, max: string,
+    total: string, dps: string, active-dps: string, share: string,
+}
+export struct Line { color: color, commands: string }
+
+// The colours of front/src/desktop/theme/tokens.css.
+global Theme {
+    out property <color> bg: #16181d;
+    out property <color> surface: #1d2026;
+    out property <color> surface-2: #252932;
+    out property <color> line: #2c2f37;
+    out property <color> text: #d6d9df;
+    out property <color> dim: #7d838e;
+    out property <color> accent: #e8a33d;
+    out property <color> number: #f0c060;
+    out property <color> hp: #b8433d;
+}
+
+component Cell inherits Text {
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    overflow: elide;
+    color: Theme.number;
+}
+component Head inherits Cell { color: Theme.dim; font-size: 12px; }
+component Name inherits Text {
+    horizontal-stretch: 1;
+    min-width: 60px;
+    vertical-alignment: center;
+    overflow: elide;
+    color: Theme.text;
+}
+
+export component MainWindow inherits Window {
+    title: "mogugi（Slint 試作）";
+    preferred-width: 1100px;
+    preferred-height: 760px;
+    min-width: 720px;
+    min-height: 480px;
+    background: Theme.bg;
+    default-font-family: "Microsoft JhengHei";
+    default-font-size: 13px;
+
+    in property <string> status;
+    in property <[string]> targets;
+    in-out property <int> target-index;
+    in-out property <string> target-label;
+    in property <string> fight;
+    in property <float> boss-hp;
+    in property <string> boss-text;
+    in property <[PlayerRow]> players;
+    in property <[SkillRow]> skills;
+    in property <[Line]> lines;
+    in property <string> chart-top;
+    in property <string> chart-end;
+    callback pick-target(int);
+    callback pick-player(string);
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            height: 32px;
+            ComboBox {
+                width: 420px;
+                model: root.targets;
+                // Two-way: a plain binding ends with the first choice the user makes.
+                current-index <=> root.target-index;
+                current-value <=> root.target-label;
+                selected => { root.pick-target(self.current-index); }
+            }
+            Text { text: root.fight; color: Theme.text; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: root.status; color: Theme.dim; vertical-alignment: center; }
+        }
+
+        if root.boss-text != "": Rectangle {
+            height: 22px;
+            background: Theme.surface-2;
+            border-radius: 3px;
+            clip: true;
+            Rectangle { x: 0; width: parent.width * root.boss-hp; background: Theme.hp; }
+            Text { text: root.boss-text; color: white; }
+        }
+
+        Rectangle {
+            height: 220px;
+            background: Theme.surface;
+            clip: true;
+            for i in 3: Rectangle { x: 0; y: parent.height * (i + 1) / 4; width: parent.width; height: 1px; background: Theme.line; }
+            for l in root.lines: Path {
+                x: 0; y: 6px; width: parent.width; height: parent.height - 12px;
+                viewbox-width: 1000; viewbox-height: 300;
+                fit: fill;
+                commands: l.commands;
+                stroke: l.color;
+                stroke-width: 1.5px;
+            }
+            Text { x: 6px; y: 4px; text: root.chart-top; color: Theme.dim; font-size: 11px; }
+            Text { x: parent.width - self.width - 6px; y: parent.height - self.height - 2px; text: root.chart-end; color: Theme.dim; font-size: 11px; }
+            if root.lines.length == 0: Text { text: "還沒有傷害資料"; color: Theme.dim; }
+        }
+
+        HorizontalLayout {
+            height: 20px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            Name { text: "玩家"; color: Theme.dim; font-size: 12px; }
+            Head { width: 100px; text: "傷害"; }
+            Head { width: 100px; text: "DPS"; }
+            Head { width: 100px; text: "有效 DPS"; }
+            Head { width: 70px; text: "佔比"; }
+        }
+        ListView {
+            vertical-stretch: 1;
+            min-height: 100px;
+            for p in root.players: Rectangle {
+                height: 28px;
+                background: p.selected ? Theme.surface-2 : Theme.surface;
+                Rectangle { x: 0; y: parent.height - 2px; height: 2px; width: parent.width * p.share; background: p.color; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Name { text: p.name; color: p.me ? Theme.accent : Theme.text; }
+                    Cell { width: 100px; text: p.total; }
+                    Cell { width: 100px; text: p.dps; }
+                    Cell { width: 100px; text: p.active-dps; }
+                    Cell { width: 70px; text: p.share-text; }
+                }
+                TouchArea { clicked => { root.pick-player(p.id); } }
+            }
+        }
+
+        HorizontalLayout {
+            height: 20px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            Name { text: "技能"; color: Theme.dim; font-size: 12px; }
+            Head { width: 60px; text: "命中"; }
+            Head { width: 70px; text: "爆擊率"; }
+            Head { width: 90px; text: "最高"; }
+            Head { width: 90px; text: "傷害"; }
+            Head { width: 90px; text: "DPS"; }
+            Head { width: 90px; text: "有效 DPS"; }
+            Head { width: 60px; text: "佔比"; }
+        }
+        ListView {
+            vertical-stretch: 1;
+            min-height: 100px;
+            for s in root.skills: HorizontalLayout {
+                height: 24px;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                Name { text: s.name; }
+                Cell { width: 60px; text: s.count; }
+                Cell { width: 70px; text: s.crit; }
+                Cell { width: 90px; text: s.max; }
+                Cell { width: 90px; text: s.total; }
+                Cell { width: 90px; text: s.dps; }
+                Cell { width: 90px; text: s.active-dps; }
+                Cell { width: 60px; text: s.share; }
+            }
+        }
+    }
+}
+
+export component OverlayWindow inherits Window {
+    title: "mogugi overlay（Slint 試作）";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 320px;
+    height: 236px;
+    default-font-family: "Microsoft JhengHei";
+    default-font-size: 13px;
+
+    in property <string> head;
+    in property <[PlayerRow]> players;
+
+    Rectangle {
+        x: 0; y: 0;
+        width: parent.width;
+        height: root.players.length == 0 ? 0px : 28px + root.players.length * 25px;
+        background: #0e1013b0;
+        border-radius: 4px;
+        clip: true;
+        VerticalLayout {
+            alignment: start;
+            padding: 4px;
+            Text { height: 20px; text: root.head; color: Theme.accent; overflow: elide; vertical-alignment: center; }
+            for p in root.players: Rectangle {
+                height: 25px;
+                Rectangle { x: 0; width: parent.width * p.share; background: p.color.with-alpha(35%); }
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 6px;
+                    Name { text: p.name; color: p.me ? Theme.accent : white; }
+                    Cell { width: 80px; text: p.dps; }
+                    Cell { width: 56px; text: p.share-text; color: white; }
+                }
+            }
+        }
+    }
+}
