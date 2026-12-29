@@ -1,8 +1,636 @@
-import { Act, Empty, Theme } from "../widgets.slint";
+import { TextEdit } from "std-widgets.slint";
+import { Act, Btn, IconBtn, Icon, Label, Dim, Empty, Spinner, GameIcon, TipArea, FilterSelect, DateField, DateVm, Field, Theme, Mdi, ListView } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RecordIcon { id: int, count: string, tip: string, initial: string, winner: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RecordLine {
+    key: string, file: string, time: string, time-tip: string, dungeon: string, boss: string, duration: string, cleared: string,
+    player: string, dps: string, dps-tip: string, best: bool, active-dps: string, party: string, arcana: [RecordIcon], sep: bool,
+    music: int, music-tip: string, music-pct: string, chest: [RecordIcon], rare: [RecordIcon], client: string,
+    // Index into `details`, -1 while folded.
+    detail: int,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct DetailPlayer { name: string, arcana: int, arcana-tip: string, damage: string, dps: string, active: string, share: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ChestLine { who: string, opened: bool, items: [RecordIcon] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct DetailVm {
+    file: string, players: [DetailPlayer], no-party: bool, rewards: bool, party: [RecordIcon], chest-title: string,
+    lines: [ChestLine], note: string, dirty: bool,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RecordColumn { key: string, title: string, sortable: bool, right: bool, width: float }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RecordHead { columns: [RecordColumn], min: float }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct FilterOptions { items: [string] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ColumnToggle { key: string, label: string, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RecordsBar {
+    picked: [int], from: DateVm, to: DateVm, page-size: string, count: string, files: string, size: string, chip: string,
+    loading: bool, shows: string, sheet: string, error: string, page: int, pages: [int], page-count: int, columns: [ColumnToggle],
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct RecordsState { armed: string, loading: string }
 
 export global Records {
+    in property <RecordHead> head;
+    in property <[RecordLine]> rows;
+    in property <[DetailVm]> details;
+    in property <[FilterOptions]> options;
+    in property <RecordsBar> bar;
+    in property <RecordsState> state;
+    // Kept while the tab is closed.
+    in-out property <length> scroll;
 }
 
-export component RecordsTab inherits Rectangle {
-    Empty { text: "尚未完成"; }
+export { DateVm }
+
+/// A tooltip that passes a right click on to the row's menu.
+component Tip inherits TipArea {
+    callback menu(length, length);
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+            self.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+}
+
+/// An item with its count, as ItemIcon.vue draws it; `kind` picks other pictures.
+component Pic inherits Rectangle {
+    in property <RecordIcon> it;
+    in property <string> kind: "item";
+    callback menu(length, length);
+    width: 20px;
+    height: 20px;
+    if root.kind == "item": Rectangle { background: Theme.surface-2; border-width: 1px; border-color: Theme.line; border-radius: 4px; }
+    img := GameIcon { kind: root.kind; id: root.it.id; width: 20px; }
+    if root.kind == "item" && img.source.width == 0: Dim { width: 20px; horizontal-alignment: center; text: root.it.initial; font-size: Theme.xs; }
+    if root.it.count != "": Rectangle {
+        x: parent.width - self.width + 5px;
+        y: parent.height - self.height + 5px;
+        width: number.preferred-width + 6px;
+        height: 12px;
+        border-radius: 3px;
+        background: #000000cc;
+        number := Text { text: root.it.count; color: Theme.number; font-size: 10px; }
+    }
+    Tip { tip: root.it.tip; menu(x, y) => { root.menu(x, y); } }
+}
+
+component Column inherits Rectangle {
+    in property <RecordColumn> spec;
+    min-width: self.spec.width * 1px;
+    preferred-width: self.spec.width * 1px;
+    max-width: 10000px;
+    horizontal-stretch: 1;
+}
+
+component TextCell inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> right;
+    in property <color> ink: Theme.text;
+    in property <string> font;
+    callback menu(length, length);
+    Label {
+        x: 8px;
+        width: parent.width - 16px;
+        text: root.text;
+        color: root.ink;
+        font-family: root.font;
+        horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+    Tip { tip: root.tip; menu(x, y) => { root.menu(x, y); } }
+}
+
+/// The actions column of a row.
+component Actions inherits HorizontalLayout {
+    in property <RecordLine> line;
+    width: 168px;
+    padding-left: 8px;
+    spacing: 4px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        IconBtn { glyph: Mdi.chevron-down; tip: "隊友與筆記"; active: root.line.detail >= 0; clicked => { Act.text("records.expand", root.line.key); } }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconBtn { glyph: Mdi.folder-open; tip: "開啟檔案位置"; clicked => { Act.text("records.reveal", root.line.file); } }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconBtn { glyph: Mdi.chart-box; tip: "載入並切到戰鬥分頁"; enabled: Records.state.loading != root.line.file; clicked => { Act.text("records.load", root.line.file); } }
+    }
+    // Both stay, one hidden: a button that goes away under the pointer leaves its tooltip behind.
+    Rectangle {
+        property <bool> armed: Records.state.armed == root.line.file;
+        width: 68px;
+        IconBtn {
+            x: 0;
+            visible: !parent.armed;
+            glyph: Mdi.delete-outline;
+            tip: "刪除（移到資源回收桶）";
+            clicked => { Act.text("records.remove", root.line.file); }
+        }
+        Btn {
+            x: 0;
+            width: 68px;
+            visible: parent.armed;
+            small: true;
+            danger: true;
+            text: "確認刪除";
+            tip: "再按一次確認刪除（整個檔案，含同場其他王戰）";
+            clicked => { Act.text("records.remove", root.line.file); }
+        }
+    }
+}
+
+component Line inherits TouchArea {
+    in property <RecordLine> line;
+    /// Where the actions sit: at the right edge of the view, however far the table is scrolled.
+    in property <length> pinned;
+    function menu(x: length, y: length) { Act.at("records.menu", root.line.key, x, y); }
+    height: 34px;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+            root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+    Rectangle { background: root.has-hover ? Theme.surface : transparent; }
+    HorizontalLayout {
+        for col in Records.head.columns: Column {
+            spec: col;
+            if col.key == "startedAt": TextCell { text: root.line.time; tip: root.line.time-tip; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "dungeon": TextCell { text: root.line.dungeon; tip: root.line.dungeon; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "bossName": TextCell { text: root.line.boss; tip: root.line.boss; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "duration": TextCell { text: root.line.duration; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "player": TextCell { text: root.line.player; tip: root.line.player; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "activeDps": TextCell { text: root.line.active-dps; right: true; ink: Theme.number; font: Theme.num-font; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "partySize": TextCell { text: root.line.party; right: true; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "client": TextCell { text: root.line.client; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "cleared" && root.line.cleared == "": TextCell { text: "-"; menu(x, y) => { root.menu(x, y); } }
+            if col.key == "cleared" && root.line.cleared != "": Icon {
+                x: 8px;
+                width: 18px;
+                glyph: root.line.cleared == "yes" ? Mdi.check : Mdi.close;
+                color: root.line.cleared == "yes" ? Theme.ok : Theme.err;
+            }
+            if col.key == "dps": HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 3px;
+                alignment: end;
+                if root.line.best: Rectangle {
+                    width: 14px;
+                    Icon { glyph: Mdi.star; color: Theme.number; font-size: 14px; }
+                    Tip { tip: "這場是同 BOSS 的個人最佳"; menu(x, y) => { root.menu(x, y); } }
+                }
+                Label {
+                    text: root.line.dps;
+                    color: Theme.number;
+                    font-family: Theme.num-font;
+                    overflow: clip;
+                    Tip { tip: root.line.dps-tip; menu(x, y) => { root.menu(x, y); } }
+                }
+            }
+            if col.key == "arcana": HorizontalLayout {
+                padding-left: 8px;
+                spacing: 2px;
+                alignment: start;
+                if root.line.arcana.length == 0: Label { text: "-"; }
+                for a[i] in root.line.arcana: HorizontalLayout {
+                    spacing: 2px;
+                    if i == 1 && root.line.sep: Dim { text: "|"; overflow: clip; }
+                    VerticalLayout { alignment: center; Pic { it: a; kind: "arcana"; menu(x, y) => { root.menu(x, y); } } }
+                }
+            }
+            if col.key == "music" && root.line.music != 0: HorizontalLayout {
+                padding-left: 8px;
+                spacing: 2px;
+                alignment: start;
+                VerticalLayout { alignment: center; Pic { it: { id: root.line.music, tip: root.line.music-tip }; kind: "cc"; menu(x, y) => { root.menu(x, y); } } }
+                Label { text: root.line.music-pct; overflow: clip; }
+            }
+            if col.key == "partyChest" || col.key == "rareDrop": HorizontalLayout {
+                property <[RecordIcon]> items: col.key == "partyChest" ? root.line.chest : root.line.rare;
+                padding-left: 8px;
+                spacing: 8px;
+                alignment: start;
+                if self.items.length == 0: Dim { text: "—"; overflow: clip; }
+                for it in self.items: VerticalLayout { alignment: center; Pic { it: it; menu(x, y) => { root.menu(x, y); } } }
+            }
+        }
+        Rectangle { width: 168px; }
+    }
+    Rectangle {
+        x: root.pinned;
+        width: 168px;
+        background: root.has-hover ? Theme.surface : Theme.bg;
+        // Keeps what scrolls underneath from taking the click.
+        TouchArea {}
+        Actions { line: root.line; }
+    }
+}
+
+component Head inherits Text {
+    color: Theme.dim;
+    font-size: Theme.sm;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Box inherits Rectangle {
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 4px;
+}
+
+/// The expanded part of a row: party table, chests and note, wrapping like the web's flex box.
+component Detail inherits Rectangle {
+    in property <DetailVm> d;
+    property <length> gap: 16px;
+    property <length> room: root.width - 16px;
+    // Party chest items with their winners, in as many columns as fit.
+    property <length> cell-w: 124px;
+    property <int> per-line: max(1, floor((root.room - 16px) / root.cell-w));
+    background: Theme.surface;
+
+    property <length> a-w: root.d.players.length > 0 ? 484px : root.d.no-party ? 140px : 0px;
+    property <length> a-h: root.d.players.length > 0 ? 22px * (root.d.players.length + 1) : root.d.no-party ? 22px : 0px;
+    property <length> b-w: b.preferred-width;
+    property <length> b-x: root.a-w == 0px || root.a-w + root.gap + root.b-w > root.room ? 0px : root.a-w + root.gap;
+    property <length> b-y: root.b-x == 0px && root.a-w > 0px ? root.a-h + root.gap : 0px;
+    property <length> b-row: root.b-x == 0px ? b.preferred-height : max(root.a-h, b.preferred-height);
+    property <length> c-w: root.d.rewards ? c.preferred-width : 0px;
+    property <bool> c-wrap: root.b-x + root.b-w + root.gap + root.c-w > root.room;
+    property <length> c-x: !root.d.rewards ? root.b-x : root.c-wrap ? 0px : root.b-x + root.b-w + root.gap;
+    property <length> c-y: root.c-wrap && root.d.rewards ? root.b-y + root.b-row + root.gap : root.b-y;
+    property <length> c-h: root.d.rewards ? c.preferred-height : 0px;
+    property <length> c-row: root.c-wrap && root.d.rewards ? root.c-h : max(root.b-row, root.c-h);
+    property <length> end: root.d.rewards ? root.c-x + root.c-w : root.b-x + root.b-w;
+    property <bool> n-wrap: root.end + root.gap + 260px > root.room;
+    property <length> n-x: root.n-wrap ? 0px : root.end + root.gap;
+    property <length> n-y: root.n-wrap ? root.c-y + root.c-row + root.gap : root.c-y;
+    height: max(root.n-y + 84px, max(root.c-y + root.c-row, root.a-h)) + 16px;
+
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: root.room;
+        if root.d.players.length > 0: VerticalLayout {
+            x: 0;
+            y: 0;
+            width: root.a-w;
+            height: root.a-h;
+            HorizontalLayout {
+                height: 22px;
+                spacing: 12px;
+                Head { width: 100px; text: "隊友"; }
+                Head { width: 32px; text: "秘法"; }
+                Head { width: 76px; text: "傷害"; horizontal-alignment: right; }
+                Head { width: 76px; text: "DPS"; horizontal-alignment: right; }
+                Head { width: 76px; text: "活躍 DPS"; horizontal-alignment: right; }
+                Head { width: 52px; text: "佔比"; horizontal-alignment: right; }
+            }
+            for p in root.d.players: HorizontalLayout {
+                height: 22px;
+                spacing: 12px;
+                Label { width: 100px; text: p.name; font-size: Theme.sm; }
+                Rectangle {
+                    width: 32px;
+                    if p.arcana == 0: Label { x: 0; text: "-"; font-size: Theme.sm; }
+                    if p.arcana != 0: Pic { x: 0; it: { id: p.arcana, tip: p.arcana-tip }; kind: "arcana"; }
+                }
+                Label { width: 76px; text: p.damage; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 76px; text: p.dps; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 76px; text: p.active; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 52px; text: p.share; font-size: Theme.sm; horizontal-alignment: right; }
+            }
+        }
+        if root.d.no-party: Dim { x: 0; y: 0; height: 22px; text: "此紀錄沒有隊伍資料"; }
+        b := Box {
+            x: root.b-x;
+            y: root.b-y;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            VerticalLayout {
+                if !root.d.rewards: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Dim { text: "沒有獎勵紀錄"; overflow: clip; } }
+                if root.d.rewards: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Label { text: "隊伍寶箱"; font-weight: 600; overflow: clip; } }
+                if root.d.rewards: Rectangle { height: 1px; background: Theme.line; }
+                if root.d.rewards && root.d.party.length == 0: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Dim { text: "沒有隊伍寶箱"; overflow: clip; } }
+                if root.d.rewards && root.d.party.length > 0: Rectangle {
+                    width: min(root.d.party.length, root.per-line) * root.cell-w + 16px;
+                    height: ceil(root.d.party.length / root.per-line) * 26px + 8px;
+                    for it[i] in root.d.party: HorizontalLayout {
+                        x: 12px + mod(i, root.per-line) * root.cell-w;
+                        y: 4px + floor(i / root.per-line) * 26px;
+                        width: root.cell-w - 8px;
+                        height: 26px;
+                        spacing: 4px;
+                        alignment: start;
+                        VerticalLayout { alignment: center; Pic { it: it; } }
+                        if it.winner != "": Dim { text: it.winner; max-width: root.cell-w - 32px; }
+                    }
+                }
+            }
+        }
+        c := Box {
+            visible: root.d.rewards;
+            x: root.c-x;
+            y: root.c-y;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            VerticalLayout {
+                HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Label { text: root.d.chest-title; font-weight: 600; overflow: clip; } }
+                Rectangle { height: 1px; background: Theme.line; }
+                for l in root.d.lines: HorizontalLayout {
+                    height: 30px;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    alignment: start;
+                    Label { width: 96px; text: l.who; font-size: Theme.sm; }
+                    if !l.opened: Dim { text: "沒看到開箱"; overflow: clip; }
+                    if l.opened: HorizontalLayout {
+                        spacing: 9px;
+                        for it in l.items: VerticalLayout { alignment: center; Pic { it: it; } }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            x: root.n-x;
+            y: root.n-y;
+            width: min(420px, root.room - root.n-x);
+            height: 84px;
+            spacing: 4px;
+            note := TextEdit {
+                height: 56px;
+                wrap: word-wrap;
+                placeholder-text: "筆記";
+                accessible-label: "筆記";
+                text: root.d.note;
+                edited(t) => { Act.pair("records.draft", root.d.file, t); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Btn { small: true; text: "儲存筆記"; enabled: root.d.dirty; clicked => { Act.text("records.save", root.d.file); } }
+            }
+        }
+    }
+    // Typing breaks the binding above, so a new stored text is put in by hand.
+    property <string> stored: root.d.note;
+    changed stored => { if (!note.has-focus) { note.text = root.stored; } }
+}
+
+/// The toolbar; items wrap to new lines like the web's.
+component Toolbar inherits Rectangle {
+    function picked(which: int) -> int { return which < Records.bar.picked.length ? Records.bar.picked[which] : -1; }
+    height: tail.y + 44px;
+    code := FilterSelect {
+        x: 0; y: 0; width: 170px; placeholder: "副本";
+        options: Records.options[0].items; index: root.picked(0);
+        picked(i) => { Act.range("records.pick", 0, i); }
+    }
+    boss := FilterSelect {
+        x: code.x + code.width + 8px + self.width > root.width ? 0px : code.x + code.width + 8px;
+        y: self.x == 0px ? code.y + 34px : code.y;
+        width: 160px; placeholder: "BOSS 名稱";
+        options: Records.options[1].items; index: root.picked(1);
+        picked(i) => { Act.range("records.pick", 1, i); }
+    }
+    player := FilterSelect {
+        x: boss.x + boss.width + 8px + self.width > root.width ? 0px : boss.x + boss.width + 8px;
+        y: self.x == 0px ? boss.y + 34px : boss.y;
+        width: 130px; placeholder: "角色";
+        options: Records.options[2].items; index: root.picked(2);
+        picked(i) => { Act.range("records.pick", 2, i); }
+    }
+    cleared := FilterSelect {
+        x: player.x + player.width + 8px + self.width > root.width ? 0px : player.x + player.width + 8px;
+        y: self.x == 0px ? player.y + 34px : player.y;
+        width: 110px; placeholder: "通關";
+        options: Records.options[3].items; index: root.picked(3);
+        picked(i) => { Act.range("records.pick", 3, i); }
+    }
+    size := Rectangle {
+        x: cleared.x + cleared.width + 8px + self.width > root.width ? 0px : cleared.x + cleared.width + 8px;
+        y: self.x == 0px ? cleared.y + 34px : cleared.y;
+        width: 100px; height: 28px;
+        Field {
+            x: 0; width: parent.width - 24px; placeholder: "顯示列數";
+            value: Records.bar.page-size;
+            committed(t) => { Act.text("records.pageSize", t); }
+        }
+        choose := IconBtn {
+            x: parent.width - self.width; glyph: Mdi.menu-down; tip: "顯示列數";
+            clicked => { Act.at("records.sizeMenu", "", self.pointer-x, self.pointer-y); }
+        }
+    }
+    from := DateField {
+        x: size.x + size.width + 8px + self.width > root.width ? 0px : size.x + size.width + 8px;
+        y: self.x == 0px ? size.y + 34px : size.y;
+        width: 144px; placeholder: "從";
+        value: Records.bar.from;
+        edited(t) => { Act.pair("records.date", "from", t); }
+    }
+    to := DateField {
+        x: from.x + from.width + 8px + self.width > root.width ? 0px : from.x + from.width + 8px;
+        y: self.x == 0px ? from.y + 34px : from.y;
+        width: 144px; placeholder: "到";
+        value: Records.bar.to;
+        edited(t) => { Act.pair("records.date", "to", t); }
+    }
+    low := HorizontalLayout {
+        x: to.x + to.width + 8px + self.width > root.width ? 0px : to.x + to.width + 8px;
+        y: self.x == 0px ? to.y + 34px : to.y;
+        width: 144px; height: 28px; spacing: 4px;
+        Dim { text: "版本從"; overflow: clip; }
+        FilterSelect { width: 100px; options: Records.options[4].items; index: root.picked(4); picked(i) => { Act.range("records.pick", 4, i); } }
+    }
+    high := HorizontalLayout {
+        x: low.x + low.width + 8px + self.width > root.width ? 0px : low.x + low.width + 8px;
+        y: self.x == 0px ? low.y + 34px : low.y;
+        width: 144px; height: 28px; spacing: 4px;
+        Dim { text: "版本到"; overflow: clip; }
+        FilterSelect { width: 100px; options: Records.options[5].items; index: root.picked(5); picked(i) => { Act.range("records.pick", 5, i); } }
+    }
+    tail := Rectangle {
+        x: root.width - self.width;
+        y: high.x + high.width + 8px + self.width > root.width ? high.y + 34px : high.y;
+        width: 178px; height: 44px;
+        IconBtn { x: 0; y: 2px; glyph: Mdi.refresh; tip: "重新整理"; enabled: !Records.bar.loading; clicked => { Act.run("records.reload"); } }
+        IconBtn { x: 32px; y: 2px; glyph: Mdi.view-column; tip: "顯示欄位"; clicked => { columns.show(); } }
+        VerticalLayout {
+            x: 64px;
+            width: 114px;
+            Dim { text: Records.bar.count; font-size: Theme.xs; }
+            Dim { text: Records.bar.files; font-size: Theme.xs; }
+            Dim { text: Records.bar.size; font-size: Theme.xs; }
+        }
+        columns := PopupWindow {
+            property <int> dragging: -1;
+            property <int> over: -1;
+            x: 32px;
+            y: 30px;
+            width: 170px;
+            height: Records.bar.columns.length * 24px + 8px;
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.line;
+                border-radius: Theme.radius;
+                for c[i] in Records.bar.columns: Rectangle {
+                    x: 4px;
+                    y: 4px + i * 24px;
+                    width: parent.width - 8px;
+                    height: 24px;
+                    border-radius: Theme.radius;
+                    border-width: columns.dragging >= 0 && columns.over == i && columns.dragging != i ? 1px : 0px;
+                    border-color: Theme.accent;
+                    background: columns.dragging == i || hit.has-hover ? Theme.line : transparent;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        spacing: 6px;
+                        Icon { glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
+                        Icon { glyph: c.on ? Mdi.checkbox-marked : Mdi.checkbox-blank-outline; color: c.on ? Theme.accent : Theme.dim; }
+                        Label { text: c.label; font-size: Theme.sm; horizontal-stretch: 1; }
+                    }
+                    hit := TouchArea {
+                        mouse-cursor: pointer;
+                        moved => {
+                            if (self.pressed && (columns.dragging >= 0 || abs(self.mouse-y - self.pressed-y) > 5px)) {
+                                columns.dragging = i;
+                                columns.over = max(0, min(Records.bar.columns.length - 1, i + floor(self.mouse-y / 24px)));
+                            }
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                                if (columns.dragging >= 0) {
+                                    if (columns.over != columns.dragging) { Act.move("records.moveColumn", "", columns.dragging, columns.over); }
+                                    columns.dragging = -1;
+                                } else if (self.has-hover) {
+                                    Act.text("records.column", c.key);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Pager inherits HorizontalLayout {
+    alignment: center;
+    spacing: 4px;
+    height: 26px;
+    IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 18px; enabled: Records.bar.page > 1; clicked => { Act.int("records.page", Records.bar.page - 1); } }
+    for p in Records.bar.pages: Rectangle {
+        min-width: 26px;
+        border-radius: Theme.radius;
+        background: p == Records.bar.page ? Theme.accent : p != 0 && hit.has-hover ? Theme.surface-2 : transparent;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            Label { text: p == 0 ? "…" : p; color: p == Records.bar.page ? Theme.bg-deep : p == 0 ? Theme.dim : Theme.text; horizontal-alignment: center; overflow: clip; }
+        }
+        hit := TouchArea { enabled: p != 0; mouse-cursor: pointer; clicked => { Act.int("records.page", p); } }
+    }
+    IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 18px; enabled: Records.bar.page < Records.bar.page-count; clicked => { Act.int("records.page", Records.bar.page + 1); } }
+}
+
+export component RecordsTab inherits VerticalLayout {
+    padding: 8px;
+    spacing: 8px;
+    property <string> shows: Records.bar.shows;
+    changed shows => { list.content-y = 0; }
+    // The list has no height to scroll in before its first layout.
+    restore := Timer {
+        property <bool> done;
+        interval: 30ms;
+        triggered => { self.running = false; list.content-y = Records.scroll; self.done = true; }
+    }
+
+    Toolbar {}
+    if Records.bar.chip != "": HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            height: 22px;
+            border-radius: 11px;
+            border-width: 1px;
+            border-color: Theme.line;
+            background: Theme.surface-2;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 8px;
+                spacing: 4px;
+                Label { text: Records.bar.chip; font-size: Theme.sm; overflow: clip; }
+                Icon { glyph: Mdi.close; font-size: 13px; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { Act.run("records.unchip"); } }
+        }
+    }
+    if Records.bar.sheet == "error" || Records.bar.sheet == "empty": HorizontalLayout {
+        padding: 16px;
+        Text {
+            text: Records.bar.sheet == "error" ? Records.bar.error : "目前沒有戰鬥紀錄，只有白名單內的副本會被記錄（舊版紀錄不會列在這裡）。";
+            color: Theme.dim; font-size: Theme.md; wrap: word-wrap;
+        }
+    }
+    if Records.bar.sheet == "loading": HorizontalLayout { padding: 16px; alignment: start; Spinner { width: 16px; height: 16px; } }
+    // Kept in place while hidden, so the scroll position holds.
+    Rectangle {
+        height: 30px;
+        clip: true;
+        visible: Records.bar.sheet == "";
+        HorizontalLayout {
+            x: list.content-x;
+            width: list.content-width;
+            for col in Records.head.columns: Column {
+                spec: col;
+                Head {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    text: col.title;
+                    horizontal-alignment: col.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    color: col.sortable && sorter.has-hover ? Theme.text : Theme.dim;
+                }
+                sorter := TouchArea {
+                    enabled: col.sortable;
+                    mouse-cursor: col.sortable ? pointer : default;
+                    clicked => { Act.text("records.sort", col.key); }
+                }
+            }
+            Rectangle { width: 168px; }
+        }
+        // Over the pinned actions column.
+        Rectangle { x: list.visible-width - 168px; width: 168px; background: Theme.bg; }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    }
+    list := ListView {
+        vertical-stretch: 1;
+        visible: Records.bar.sheet == "";
+        content-width: max(self.visible-width, Records.head.min * 1px + 168px);
+        property <length> at: self.content-y;
+        changed at => { if (restore.done) { Records.scroll = self.at; } }
+        for row in Records.rows: VerticalLayout {
+            width: list.content-width;
+            Line { line: row; pinned: list.visible-width - list.content-x - 168px; }
+            if row.detail >= 0: Rectangle {
+                height: detail.height;
+                // Stays in view when the table is scrolled sideways.
+                detail := Detail { x: -list.content-x; y: 0; d: Records.details[row.detail]; width: list.visible-width; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+        }
+    }
+    if Records.bar.pages.length > 0 && Records.bar.sheet == "": Pager {}
 }

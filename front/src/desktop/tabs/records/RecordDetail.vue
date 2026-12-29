@@ -7,25 +7,20 @@ import { partyShare, sortedPlayers } from '@/lib/battleRecordsView';
 import ItemIcon from '../../ui/ItemIcon.vue';
 import DButton from '../../ui/DButton.vue';
 import DTextarea from '../../ui/DTextarea.vue';
+import { partyRewards } from './recordCells';
 
 // Expanded row: party table and the per-file note.
 const props = defineProps<{ row: BattleRow; draft?: string }>();
 const emit = defineEmits<{ 'update:draft': [value: string]; save: [note: string] }>();
 
 const players = computed(() => sortedPlayers(props.row));
-const party = computed(() => props.row.rewards?.PartyChest);
-const chests = computed(() => props.row.rewards?.Chests ?? []);
-const chestOf = (id: string) => chests.value.find(c => c.Owner === id);
-// Members are entity ids; fall back to everyone when the party list is missing.
-const roster = computed(() => {
-    const all = props.row.players ?? [];
-    const members = party.value?.Members ?? [];
-    const inParty = all.filter(p => members.includes(p.EntityId));
-    return inParty.length ? inParty : all;
-});
-const total = computed(() => props.row.partySize || roster.value.length);
-// Rewards-only runs carry no party: list each chest under its opener.
-const byChest = computed(() => !roster.value.length);
+const rewards = computed(() => partyRewards(props.row));
+const party = computed(() => rewards.value.party);
+const chests = computed(() => rewards.value.chests);
+const chestOf = (id: string) => rewards.value.chestOf(id);
+const roster = computed(() => rewards.value.roster);
+const total = computed(() => rewards.value.total);
+const byChest = computed(() => rewards.value.byChest);
 const saved = computed(() => props.row.note ?? '');
 const text = ref(props.draft ?? saved.value);
 watch(() => props.draft, v => { if (v !== undefined && v !== text.value) text.value = v; });
