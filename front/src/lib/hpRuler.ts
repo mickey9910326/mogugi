@@ -20,9 +20,10 @@ export function hpCurve(i: HpInput): HpCurve {
     const pts: Pt[] = [];
     let dealt = 0;
     if (i.start < firstSample) pts.push([i.start, 100]);
-    for (const d of [...i.damages].sort((a, b) => a.At - b.At)) {
+    // Later hits add no point, and there can be thousands of them.
+    for (const d of i.damages.filter(d => d.At < firstSample && d.At <= i.end).sort((a, b) => a.At - b.At)) {
         dealt += d.Damage;
-        if (d.At < firstSample && d.At <= i.end) pts.push([d.At, clampPct((i.maxLife - dealt) / i.maxLife * 100)]);
+        pts.push([d.At, clampPct((i.maxLife - dealt) / i.maxLife * 100)]);
     }
     for (const s of life) pts.push([s.At, clampPct(s.Life / i.maxLife * 100)]);
     const d = i.downAt;

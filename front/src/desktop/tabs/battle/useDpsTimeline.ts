@@ -81,6 +81,17 @@ export function useDpsTimeline(props: {
         ].filter(g => g.rows.length > 0);
     }
 
+    // The merged list is kept until something was added: a new list costs a new index of it all.
+    let selfMemo: { of: unknown[]; history: EntityConditionState[] } | null = null;
+    function selfHistoryOf(self: EntityActor | undefined): EntityConditionState[] {
+        const { bardsongEvents, bardsongPulses, ownerHistory: owners } = actorManager.value;
+        const of = [self, self?.conditionHistory, ...[self?.conditionHistory ?? [], bardsongEvents, bardsongPulses, owners].map(l => l.length)];
+        if (!selfMemo || of.some((v, i) => v !== selfMemo!.of[i])) {
+            selfMemo = { of, history: buildSelfHistory({ self, bardsongEvents, bardsongPulses, owners }) };
+        }
+        return selfMemo.history;
+    }
+
     function build() {
         const span = fightSpan(props.entities);
         if (!span) {
@@ -101,9 +112,7 @@ export function useDpsTimeline(props: {
         // The local player at the fight start; no self section when unknown.
         const owner = fightOwner(am.ownerHistory, span.start);
         const selfActor = owner ? am.entityMap[owner] : undefined;
-        const selfFull = buildSelfHistory({
-            self: selfActor, bardsongEvents: am.bardsongEvents, bardsongPulses: am.bardsongPulses, owners: am.ownerHistory,
-        });
+        const selfFull = selfHistoryOf(selfActor);
         const selfHistory = selfActor ? clipToWindow(selfFull, span.start, span.end) : [];
         const selfIds = selfActor ? laneIds(selfTrackedCCIds.value, selfChartHiddenCCIds.value, selfHistory) : [];
         coverageInput = { boss: merged, self: selfActor ? selfFull : null, start: span.start, end: span.end };

@@ -1,16 +1,6 @@
 import type { EntityConditionState, EntityDamage } from '@/eventActor';
-import { idsBetween, onAtState } from './conditionIndex';
+import { idsBetween, lastIdxAt, onAtState } from './conditionIndex';
 import { canonCC, CC_MERGE_MAP, mergedIds } from './effectTimeline';
-
-/** Last state index with At <= at, or -1. */
-function lastIdxAt(history: EntityConditionState[], at: number): number {
-    let lo = 0, hi = history.length - 1, idx = -1;
-    while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (history[mid].At <= at) { idx = mid; lo = mid + 1; } else hi = mid - 1;
-    }
-    return idx;
-}
 
 /** Canonical CC id plus all its aliases; alias ids resolve to the same group. */
 const groupIds = (ccId: number) => mergedIds(CC_MERGE_MAP[ccId] ?? ccId);

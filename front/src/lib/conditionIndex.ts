@@ -91,6 +91,31 @@ function lastLe(list: readonly number[], v: number): number {
     return at;
 }
 
+/** The state in force at a time, or -1 before the first one. */
+export function lastIdxAt(history: readonly EntityConditionState[], at: number): number {
+    let lo = 0, hi = history.length - 1, idx = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (history[mid].At <= at) { idx = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return idx;
+}
+
+/**
+ * Per CC, what is in force in state `from` and each change up to state `to`. The states'
+ * lists are not read: they are stored as changes and costly to put together.
+ */
+export function* changesOf(history: readonly EntityConditionState[], from: number, to: number): Generator<[ccId: number, Step[]]> {
+    for (const [id, t] of indexOf(history).tracks) {
+        const steps: Step[] = [];
+        for (let k = Math.max(0, lastLe(t.at, from)); k < t.at.length && t.at[k] <= to; k++) {
+            const i = Math.max(from, t.at[k]);
+            steps.push({ i, At: history[i].At, cond: t.cond[k] });
+        }
+        if (steps.some(s => s.cond)) yield [id, steps];
+    }
+}
+
 /** Whether one of the CCs is in force in state `i`. */
 export function onAtState(history: readonly EntityConditionState[], ccIds: readonly number[], i: number): boolean {
     const x = indexOf(history);

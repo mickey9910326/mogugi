@@ -17,8 +17,10 @@ export function rollingDamageSeries(
 ): [number, number][] {
     if (damages.length === 0 || windowSec <= 0) return [];
 
-    const sorted = damages.map(d => ({ rel: d.At - origin, dmg: d.Damage }))
-        .sort((a, b) => a.rel - b.rel);
+    // Hits share their second with many others, so far fewer entries get sorted.
+    const perTime = new Map<number, number>();
+    for (const d of damages) perTime.set(d.At, (perTime.get(d.At) ?? 0) + d.Damage);
+    const sorted = [...perTime].map(([at, dmg]) => ({ rel: at - origin, dmg })).sort((a, b) => a.rel - b.rel);
     const maxRel = sorted[sorted.length - 1].rel;
     const half = windowSec / 2;
 
