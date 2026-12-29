@@ -5,7 +5,7 @@ import { memberCellDisabled, memberRows, storedMember, type MemberKey } from '@/
 import type { ComponentDef } from '@/lib/overlayComponents';
 import type { Rect } from '@/lib/overlayLayout';
 import { OV, type Anchor } from '@/lib/overlayProtocol';
-import { liveParty, ownerCharacterName } from '@/store';
+import { actorManager, liveParty, ownerCharacterName } from '@/store';
 import { bgOf, fontPxOf, frameName, labelOf, padOf, textPxOf, tileLook } from '@/overlay/sectionView';
 import { useOverlayFrames } from '@/overlay/useOverlayFrames';
 import type { Side } from '@/overlay/layoutDrag';
@@ -44,6 +44,7 @@ const dashedBox = (r: Rect) => dashed(r.l, r.t, r.l + r.w, r.t, 6, 4) + dashed(r
     + dashed(r.l, r.t + r.h, r.l + r.w, r.t + r.h, 6, 4) + dashed(r.l, r.t, r.l, r.t + r.h, 6, 4);
 
 export function start(): void {
+    actorManager.value.currentOnly = true;
     mount(() => {
         const size = reactive({ w: 1920, h: 1080 });
         const known = ref(false);

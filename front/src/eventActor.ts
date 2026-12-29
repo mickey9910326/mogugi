@@ -21,6 +21,12 @@ export class ActorManager {
     constructor(private _damageCollector: DamageCollectorManager) {
     }
 
+    /**
+     * For the overlay, which shows the present only: of the conditions and the life the
+     * latest state is kept, and no hits per target. In a raid that is half its memory.
+     */
+    public currentOnly = false;
+
     public entityMap: Record<string, EntityActor> = shallowReactive<Record<string, EntityActor>>({});
     public groupMap: Record<string, GroupActor> = shallowReactive<Record<string, GroupActor>>({});
     // shallowReactive so a push() here is what invalidates computeds that
@@ -73,7 +79,7 @@ export class ActorManager {
                     const summon = ActorManager.isSummonRace(entity.raceId);
                     const owner = summon ? this.entityMap[entity.ownerId] : undefined;
                     this._damageCollector.reattribute(entity.id, entity.ownerId, summon ? '' : entity.id,
-                        owner && (at => owner.conditionStateAt(at)));
+                        owner && !this.currentOnly ? at => owner.conditionStateAt(at) : undefined);
                 }
                 this.endPreviousForm(entity.raceId, event.At);
                 break;
@@ -479,7 +485,7 @@ export abstract class BaseActor implements IEventActor, IUpdateCallback {
     public onTakeDamage(hit: EntityDamage): void {
         this.vueUpdateRequest();
         this._totalTakeDamage += hit.Damage;
-        this._takeDamages.push(hit);
+        if (!this.mgr.currentOnly) this._takeDamages.push(hit);
     }
 
     public onCharacterConditionEnable(_event: protocols.eventCharacterConditionEnable): void {
@@ -605,6 +611,7 @@ export class EntityActor extends BaseActor {
         let i = h.length;
         while (i > 0 && h[i - 1].At > event.At) i--;
         h.splice(i, 0, { At: event.At, Life: event.Life });
+        if (this.mgr.currentOnly) h.splice(0, h.length - 1);
     }
 
     protected _downAt: number | null = null;
@@ -757,7 +764,9 @@ export class EntityActor extends BaseActor {
     public onApplyDamage(event: protocols.eventDamage, target: EntityActor): EntityDamage {
         this.vueUpdateRequest();
 
-        const hit = new EntityDamage(event, this.conditionStateAt(event.At), target.conditionStateAt(event.At));
+        // A hit would keep the states it was judged by.
+        const judged = !this.mgr.currentOnly;
+        const hit = new EntityDamage(event, judged ? this.conditionStateAt(event.At) : null, judged ? target.conditionStateAt(event.At) : null);
 
         // apply의 경우 pet 대신 pc가 공격한 것 처럼 처리
         // Redirect an owned unit's damage onto its owner. A summon (人偶) is the
@@ -770,7 +779,7 @@ export class EntityActor extends BaseActor {
             } else {
                 // A 人偶 hit is judged by its summoner's buffs, not its own.
                 const owner = this.mgr.entityMap[this.ownerId];
-                if (owner) hit.judgeBy(owner.conditionStateAt(event.At));
+                if (owner && judged) hit.judgeBy(owner.conditionStateAt(event.At));
             }
         }
 
@@ -836,7 +845,9 @@ export class EntityActor extends BaseActor {
         const last = this._conditionHistory.at(-1) ?? null;
         // Integer-like keys are listed in ascending order, which is the CCId order.
         const current = Object.values(this._conditionMap);
-        if (conditionStateChanged(last?.List ?? [], current)) this._conditionHistory.push(new ConditionState(at, current, last));
+        if (!conditionStateChanged(last?.List ?? [], current)) return;
+        if (this.mgr.currentOnly) this._conditionHistory.length = 0;
+        this._conditionHistory.push(new ConditionState(at, current, this.mgr.currentOnly ? null : last));
     }
 
     public override onClockShift(event: protocols.eventClockShift): void {
@@ -885,6 +896,12 @@ export class EntityActor extends BaseActor {
     public conditionStateAt(at: number): EntityConditionState | null {
         const idx = bounds.le<{ At: number }>(this._conditionHistory, { At: at }, (a, b) => a.At - b.At);
         return idx < 0 ? null : this._conditionHistory[idx];
+    }
+
+    /** Drops the casts, and the skill uses when they have been read too, for a reader that keeps its own notes. */
+    public dropRead(uses: boolean): void {
+        this._casts.length = 0;
+        if (uses) this._skillUses.length = 0;
     }
 
     public override evictBefore(t: number): void {

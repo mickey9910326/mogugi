@@ -972,3 +972,31 @@ describe('ActorManager party roster', () => {
         expect(m.partyHistory).toHaveLength(0);
     });
 });
+
+describe('currentOnly', () => {
+    const enable = (At: number, CCId: number): protocols.eventCharacterConditionEnable =>
+        ({ EventId: protocols.eventIdCharacterConditionEnable, At, Id: MOB_ID, CCId, DisableAt: At + 60, AttackerId: PC_ID, Params: {} });
+    const feed = (currentOnly: boolean) => {
+        const { dc, mgr } = setup();
+        mgr.currentOnly = currentOnly;
+        for (let i = 0; i < 20; i++) {
+            mgr.onEvent(enable(1784805901 + i, 100 + i));
+            mgr.onEvent({ EventId: protocols.eventIdEntityLife, At: 1784805901 + i, Id: MOB_ID, Life: 1000 - i } as protocols.eventEntityLife);
+            mgr.onEvent({ ...damage(PC_ID, 58101, 10), At: 1784805901 + i });
+        }
+        mgr.onEvent({ EventId: protocols.eventIdCharacterConditionDisable, At: 1784805930, Id: MOB_ID, CCId: 100 } as protocols.eventCharacterConditionDisable);
+        return { dc, mob: mgr.entityMap[MOB_ID] };
+    };
+
+    it('shows the same present without the past', () => {
+        const full = feed(false), now = feed(true);
+        expect(now.mob.conditionMap).toEqual(full.mob.conditionMap);
+        expect(now.mob.conditionHistory.at(-1)!.List).toEqual(full.mob.conditionHistory.at(-1)!.List);
+        expect(now.mob.lifeAt(null)).toBe(full.mob.lifeAt(null));
+        expect(now.mob.totalTakeDamage).toBe(full.mob.totalTakeDamage);
+        expect(now.mob.casts).toEqual(full.mob.casts);
+        expect(now.dc.damages.map(d => [d.Id, d.At, d.Damage])).toEqual(full.dc.damages.map(d => [d.Id, d.At, d.Damage]));
+        expect([now.mob.conditionHistory.length, now.mob.lifeHistory.length, now.mob.takeDamages.length]).toEqual([1, 1, 0]);
+        expect(now.dc.damages[5].TargetConditions).toEqual([]);
+    });
+});

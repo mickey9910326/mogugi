@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
-import type { DamageCollectorBase, DualGroupedDamageCollector, GroupedDamageCollector } from '@/actionCollector';
-import type { EntityActor } from '@/eventActor';
+import type { DamageCollectorBase, GroupedDamageCollector } from '@/actionCollector';
+import { ActorManager, type EntityActor } from '@/eventActor';
 import { createBackendSession } from '@/lib/backendSession';
 import { createAlertTracker, type AlertFire, type AlertStep } from '@/lib/alertRules';
 import { buildPlayerRows } from '@/lib/battleStats';
@@ -147,8 +147,8 @@ export function useOverlayData(): OverlayData {
     }
     const replaying = computed(() => session.source.value?.Mode === 'replay');
     const collectors: Record<string, DamageCollectorBase> = {};
-    const dcOf = (attackerId: string) => (collectors[attackerId] ??= dcManager.value.getDualGroupedDamageCollector(
-        v => v.Id == attackerId, v => v.TargetId, v => `${v.SkillId}`)) as DualGroupedDamageCollector;
+    const dcOf = (attackerId: string) => (collectors[attackerId] ??= dcManager.value.getGroupedDamageCollector(
+        v => v.Id == attackerId, v => v.TargetId)) as GroupedDamageCollector;
     const targetDC = () => (collectors['*target'] ??= dcManager.value.getGroupedDamageCollector(
         () => true, v => v.TargetId)) as GroupedDamageCollector;
 
@@ -257,8 +257,16 @@ export function useOverlayData(): OverlayData {
         const next = buildTiles({ now, actors, ownerId, party, boss: alive ? b : null });
         const sig = sigOf(next);
         if (sig !== tileSig) { tileSig = sig; tiles.value = next; }
+        if (am.currentOnly) dropRead(real);
 
         announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all')), step);
+    }
+
+    // Both trackers note what they read; a summon's uses wait for its owner to be known.
+    function dropRead(actors: Record<string, EntityActor>) {
+        for (const a of Object.values(actors)) {
+            if (a.casts.length || a.skillUses.length) a.dropRead(!ActorManager.isSummonRace(a.raceId) || !!actors[a.ownerId]?.isPC);
+        }
     }
 
     function buildTiles(o: {
@@ -306,6 +314,7 @@ export function useOverlayData(): OverlayData {
     // Replay data never reaches the overlay or its trackers.
     function blank() {
         skipAll();
+        if (actorManager.value.currentOnly) dropRead(actorManager.value.entityMap);
         if (dps.value.rows.length || dps.value.boss) { dpsSig = ''; dps.value = { boss: null, fightSec: null, partyDps: 0, rows: [] }; }
         const empty = emptyTiles();
         const sig = sigOf(empty);

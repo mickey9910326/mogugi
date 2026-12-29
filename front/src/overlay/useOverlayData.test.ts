@@ -62,11 +62,16 @@ beforeEach(() => {
     speechMock.say.mockClear();
     actorManager.value.clear();
     actorManager.value.partyHistory.length = 0;
+    for (const id of Object.keys(actorManager.value.entityMap)) delete actorManager.value.entityMap[id];
     dcManager.value.clear();
 });
 afterEach(() => { w?.unmount(); w = null; vi.useRealTimers(); });
 
-describe('useOverlayData', () => {
+// The desktop overlay keeps the present only; it must show the same.
+describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
+    beforeEach(() => { actorManager.value.currentOnly = currentOnly; });
+    afterEach(() => { actorManager.value.currentOnly = false; });
+
     it('closes its socket on unmount', async () => {
         await mountHook();
         sessionMock.close.mockClear();
@@ -515,6 +520,14 @@ describe('useOverlayData', () => {
             expect(data.dps.value.rows.map(r => r.total)).toEqual([100]);
         });
 
+        it('lets go of the casts the trackers have read', async () => {
+            await mountHook();
+            appear('b1', BOSS_RACE, 100);
+            for (let i = 0; i < 3; i++) cc('b1', 803, 100 + i * 20, 160 + i * 40);
+            await tick();
+            expect(actorManager.value.entityMap.b1.casts.length).toBe(currentOnly ? 0 : 3);
+        });
+
         it('a CC cast seen only during a replay never starts a cooldown back in live', async () => {
             vi.setSystemTime(2_000_000_000_000);
             await mountHook();
@@ -563,7 +576,7 @@ describe('useOverlayData', () => {
     describe('member filter', () => {
         const member = (name: string, over: object = {}) => ({ name, all: true, ccParty: true, cooldown: true, ...over });
         const cast = (who: string, At: number) => actorManager.value.onEvent({
-            EventId: 4, At: At - 100, Id: 'bF', CCId: 803, DisableAt: At - 40, AttackerId: who, Params: {},
+            EventId: 4, At: At - 100, Id: who === 'me' ? 'b1' : 'bF', CCId: 803, DisableAt: At - 40, AttackerId: who, Params: {},
         } as unknown as eventBase);
 
         async function setup() {
@@ -574,6 +587,7 @@ describe('useOverlayData', () => {
             actorManager.value.onEvent({ EventId: 14, At: 100, Id: 'me', Name: 'Me' } as unknown as eventBase);
             appear('p1', 8001, 100, 'Alice');
             appear('p2', 8001, 100, 'Bob');
+            appear('b1', BOSS_RACE, 100);
             // Newer than any other test's boss, so it is the one watched.
             appear('bF', BOSS_RACE, Date.now() / 1000 + 5000);
             party(100, 'me', 'p1', 'p2');
@@ -627,7 +641,6 @@ describe('useOverlayData', () => {
             cast('p1', now);
             cast('me', now);
             await tick(250);
-            // Cast lists outlive actorManager.clear(), so other members may carry over; only p1 is under test.
             const holders = tilesOf('cooldown', '59005').map(t => t.holderId);
             expect(holders).toContain('me');
             expect(holders).not.toContain('p1');
