@@ -11,6 +11,7 @@ import DCheckbox from '../../ui/DCheckbox.vue';
 import DSegmented from '../../ui/DSegmented.vue';
 import PanelBgField from './PanelBgField.vue';
 import SizeField, { type SizeValue } from './SizeField.vue';
+import { ARRANGE, CD_NAMES, followOptions, GAP, namesOptions } from './lookChoices';
 
 // `follow`: null on the main frame; on a pulled frame true = same look as the main frame.
 const props = defineProps<{ look: SectionLook; section: SectionId; follow: boolean | null; mainTitle?: string }>();
@@ -21,15 +22,8 @@ const isCooldown = computed(() => props.section === 'cooldown');
 const cc = computed(() => props.look as CcLook);
 const patch = (p: Record<string, unknown>) => emit('update:look', { ...props.look, ...p } as SectionLook);
 
-const FOLLOW = computed(() => [
-    { value: 'follow', label: `跟『${props.mainTitle ?? COMPONENT_NAMES[props.section]}』一樣` }, { value: 'own', label: '自訂' },
-]);
-const NAMES = computed(() => props.section === 'ccParty'
-    ? [{ value: 'label', label: '文字' }, { value: 'member', label: '隊友名' }, { value: 'none', label: '無' }]
-    : [{ value: 'label', label: '文字' }, { value: 'none', label: '無' }]);
-const CD_NAMES = [{ value: 'on', label: '玩家名稱' }, { value: 'off', label: '不顯示' }];
-const ARRANGE = [{ value: 'flow', label: '平鋪' }, { value: 'byMember', label: '依隊友排列' }];
-const GAP = [{ value: 'keep', label: '留空對齊' }, { value: 'pack', label: '往左補齊' }];
+const FOLLOW = computed(() => followOptions(props.section, props.mainTitle));
+const NAMES = computed(() => namesOptions(props.section));
 
 function setText(e: Event) {
     if ((e as InputEvent).isComposing) return;

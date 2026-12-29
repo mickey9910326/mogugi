@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { ARCANA_NAMES } from '@/lib/arcanaTable';
+import { ARCANA, toggleArcana } from './arcanaChoices';
 
 // Empty = 不限.
 const model = defineModel<number[]>({ required: true });
-const ARCANA = Object.entries(ARCANA_NAMES).map(([id, name]) => ({ id: Number(id), name }));
-const toggle = (id: number) => {
-    model.value = model.value.includes(id) ? model.value.filter(x => x !== id) : [...model.value, id].sort((a, b) => a - b);
-};
+const toggle = (id: number) => { model.value = toggleArcana(model.value, id); };
 </script>
 
 <template>

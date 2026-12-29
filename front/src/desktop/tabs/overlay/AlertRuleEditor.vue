@@ -8,40 +8,20 @@ import DNumberField from '../../ui/DNumberField.vue';
 import DButton from '../../ui/DButton.vue';
 import DIconButton from '../../ui/DIconButton.vue';
 import CcPicker from './CcPicker.vue';
-import { DEFAULT_CC_ID, parseTimes } from './ruleSummary';
+import {
+    addedCond, COND_MODES, defaultSentence as sentenceOf, editedCond, JOINS, kindPatch, KINDS,
+    placeholders as placeholdersOf, removedCond, TARGETS,
+} from './ruleEdit';
+import { parseTimes } from './ruleSummary';
 
 const props = defineProps<{ rule: AlertRule }>();
 const emit = defineEmits<{ 'update:rule': [rule: AlertRule]; preview: [] }>();
-
-const KINDS: { value: AlertKind; label: string }[] = [
-    { value: 'countdown', label: '倒數提醒' },
-    { value: 'appear', label: '出現時' },
-    { value: 'periodic', label: '定時檢查' },
-];
-const TARGETS: { value: AlertTarget; label: string }[] = [
-    { value: 'boss', label: 'BOSS' },
-    { value: 'self', label: '自身' },
-    { value: 'all', label: '全隊（包含自身）' },
-    { value: 'party', label: '其他隊友' },
-];
-const COND_MODES = [
-    { value: 'present', label: '有' },
-    { value: 'absent', label: '沒有' },
-] as const;
-const JOINS = [
-    { value: 'and', label: '全部成立（且）' },
-    { value: 'or', label: '任一成立（或）' },
-] as const;
 
 const patch = (p: Partial<AlertRule>) => emit('update:rule', { ...props.rule, ...p });
 const isCountdown = computed(() => props.rule.kind === 'countdown');
 const watchesCc = computed(() => props.rule.kind !== 'periodic');
 
-const setKind = (kind: AlertKind) => {
-    if (kind === 'periodic') patch({ kind, ccId: 0, times: [] });
-    else if (kind === 'appear') patch({ kind, ccId: props.rule.ccId || DEFAULT_CC_ID, times: [] });
-    else patch({ kind, ccId: props.rule.ccId || DEFAULT_CC_ID, times: props.rule.times.length ? props.rule.times : [10] });
-};
+const setKind = (kind: AlertKind) => patch(kindPatch(props.rule, kind));
 
 const timesText = ref(props.rule.times.join(', '));
 watch(() => [props.rule.id, props.rule.kind], () => { timesText.value = props.rule.times.join(', '); });
@@ -53,14 +33,13 @@ const onTimes = (text: string) => {
 const tidyTimes = () => { timesText.value = props.rule.times.join(', '); };
 
 const setConds = (conds: AlertCond[]) => patch({ conds });
-const addCond = () => setConds([...props.rule.conds, { mode: 'absent', ccId: props.rule.ccId || DEFAULT_CC_ID }]);
-const editCond = (i: number, p: Partial<AlertCond>) =>
-    setConds(props.rule.conds.map((c, j) => j === i ? { ...c, ...p } : c));
-const removeCond = (i: number) => setConds(props.rule.conds.filter((_, j) => j !== i));
+const addCond = () => setConds(addedCond(props.rule));
+const editCond = (i: number, p: Partial<AlertCond>) => setConds(editedCond(props.rule, i, p));
+const removeCond = (i: number) => setConds(removedCond(props.rule, i));
 
 const patchDismiss = (p: Partial<AlertRule['dismiss']>) => patch({ dismiss: { ...props.rule.dismiss, ...p } });
-const placeholders = computed(() => isCountdown.value ? '{名字}、{CC}、{秒}' : watchesCc.value ? '{名字}、{CC}' : '{名字}');
-const defaultSentence = computed(() => isCountdown.value ? '{名字} {CC} 剩 {秒} 秒' : watchesCc.value ? '{名字} {CC}' : '{名字} 條件成立');
+const placeholders = computed(() => placeholdersOf(props.rule));
+const defaultSentence = computed(() => sentenceOf(props.rule));
 </script>
 
 <template>

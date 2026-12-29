@@ -1,42 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { DISCORD_LIMIT, encodeShare, shareFileName } from '@/lib/overlayShareCodec';
+import { watch } from 'vue';
+import { shareFileName } from '@/lib/overlayShareCodec';
 import { downloadText } from '@/lib/csvExport';
-import { overlaySettings } from '../../overlay/overlayLink';
-import { useOverlayState } from '../../overlay/useOverlayState';
 import DDialog from '../../ui/DDialog.vue';
 import DButton from '../../ui/DButton.vue';
 import DTextarea from '../../ui/DTextarea.vue';
+import { useShareExport } from './useShareExport';
 
 const open = defineModel<boolean>({ default: false });
-const { state } = useOverlayState();
+const { text, copied, count, tooLong, refresh, reset, copy } = useShareExport();
 
-const text = ref('');
-const copied = ref(false);
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-const count = computed(() => text.value.length.toLocaleString('en-US'));
-const tooLong = computed(() => text.value.length > DISCORD_LIMIT);
-
-watch(open, async v => {
-    if (!v) { copied.value = false; clearTimeout(timer); return; }
-    text.value = '';
-    text.value = await encodeShare(overlaySettings.value, state.value?.layout);
+watch(open, v => {
+    if (!v) { reset(); return; }
+    void refresh();
 }, { immediate: true });
 
-async function copy() {
-    try {
-        await navigator.clipboard.writeText(text.value);
-    } catch {
-        return;
-    }
-    copied.value = true;
-    clearTimeout(timer);
-    timer = setTimeout(() => { copied.value = false; }, 2000);
-}
-
 const save = () => downloadText(shareFileName(new Date()), text.value);
-onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>

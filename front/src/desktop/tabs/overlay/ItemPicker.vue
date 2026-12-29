@@ -1,8 +1,9 @@
 <script lang="ts">
 import { computed, ref } from 'vue';
+import { PICKER_TAG as TAG, searchPicks, type PickerItem, type PickerMark } from './pickerItems';
 
-export interface PickerItem { id: number; name: string; sub?: string }
-export type PickerMark = '' | 'added' | 'cur';
+export type { PickerItem, PickerMark };
+
 type View = 'grid' | 'list';
 // Remembered for the session, shared by every picker.
 const view = ref<View>('grid');
@@ -25,12 +26,8 @@ const emit = defineEmits<{ pick: [id: number]; close: []; 'update:source': [v: s
 const VIEWS: { value: View; label: string }[] = [{ value: 'grid', label: '圖示' }, { value: 'list', label: '清單' }];
 const q = ref('');
 const hover = ref<PickerItem | null>(null);
-const shown = computed(() => {
-    const s = q.value.trim();
-    return s ? props.items.filter(x => x.name.includes(s) || String(x.id).includes(s)) : props.items;
-});
+const shown = computed(() => searchPicks(props.items, q.value));
 const choose = (x: PickerItem) => { if (props.markOf(x.id) !== 'added') emit('pick', x.id); };
-const TAG: Record<PickerMark, string> = { '': '', added: '已加入', cur: '使用中' };
 </script>
 
 <template>

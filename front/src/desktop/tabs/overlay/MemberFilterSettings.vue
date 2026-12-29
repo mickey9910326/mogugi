@@ -1,18 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { liveParty, ownerCharacterName } from '@/store';
-import { memberCellDisabled, memberRows, moveMember, removeMember, setMember, storedMember, type MemberKey } from '@/lib/memberFilter';
-import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
+import { ref } from 'vue';
+import { ownerCharacterName } from '@/store';
+import { overlaySettings } from '../../overlay/overlayLink';
 import DCheckbox from '../../ui/DCheckbox.vue';
+import { MEMBER_COLS as COLS, useMemberFilter } from './useMemberFilter';
 
-const COLS: { key: MemberKey; label: string }[] = [
-    { key: 'all', label: '整體' }, { key: 'ccParty', label: '隊伍CC' }, { key: 'cooldown', label: '冷卻' },
-];
-const rows = computed(() => memberRows(liveParty.value, ownerCharacterName.value));
-const stored = (name: string) => storedMember(overlaySettings.value.members, name);
-const set = (name: string, key: MemberKey, v: boolean) => updateOverlaySettings(s => { s.members = setMember(s.members, name, key, v); });
-const disabled = (name: string, key: MemberKey, isSelf: boolean) =>
-    memberCellDisabled(overlaySettings.value.members, name, key, isSelf);
+const { rows, stored, set, disabled, move, remove } = useMemberFilter();
 
 const dragIdx = ref(-1);
 function onDragStart(e: DragEvent, i: number) {
@@ -24,7 +17,7 @@ function onDragOver(e: DragEvent, i: number) {
     e.preventDefault();
     const from = dragIdx.value;
     if (from < 0 || from === i) return;
-    updateOverlaySettings(s => { s.members = moveMember(s.members, from, i); });
+    move(from, i);
     dragIdx.value = i;
 }
 </script>
@@ -63,7 +56,7 @@ function onDragOver(e: DragEvent, i: number) {
           @update:model-value="(v: boolean) => set(m.name, c.key, v)"
         />
       </span>
-      <button type="button" class="ovs-mini" data-member-delete @click="updateOverlaySettings(s => { s.members = removeMember(s.members, m.name); })">刪除</button>
+      <button type="button" class="ovs-mini" data-member-delete @click="remove(m.name)">刪除</button>
     </div>
     <p v-if="!overlaySettings.members.length" class="ovs-dim">沒有已過濾的角色</p>
   </div>

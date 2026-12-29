@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { keyEventToHotkey } from '@/lib/hotkey';
+import { HOTKEY_INVALID, hotkeyKey } from './hotkeyKeys';
 
 defineProps<{ hotkey: string }>();
 const emit = defineEmits<{ setHotkey: [hotkey: string] }>();
 
 const listening = ref(false);
 const error = ref('');
-const MODIFIERS = ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'];
-
 function start() {
     listening.value = true;
     error.value = '';
@@ -20,16 +18,15 @@ function stop() {
 }
 function onKeydown(e: KeyboardEvent) {
     if (!listening.value) return;
-    // A bare Tab is navigation, never a hotkey; let focus move on.
-    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { stop(); return; }
+    const r = hotkeyKey(e);
+    if (r.do === 'leave') { stop(); return; }
     e.preventDefault();
-    if (e.key === 'Escape') { stop(); return; }
-    if (MODIFIERS.includes(e.key)) return;
-    const hk = keyEventToHotkey(e);
-    if (!hk) { error.value = '需包含 Ctrl 或 Alt，加上英數字或 F1–F12'; return; }
+    if (r.do === 'cancel') { stop(); return; }
+    if (r.do === 'wait') return;
+    if (r.do === 'invalid') { error.value = HOTKEY_INVALID; return; }
     error.value = '';
     stop();
-    emit('setHotkey', hk);
+    emit('setHotkey', r.hotkey);
 }
 </script>
 

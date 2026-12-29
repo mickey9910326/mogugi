@@ -1,57 +1,28 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue';
-import { decodeShare, MAX_TEXT, SHARE_ERROR_TEXT, type ShareError, type SharePayload } from '@/lib/overlayShareCodec';
-import {
-    REGIONS, applyOps, mergeImport, regionSummary, undoOps,
-    type Layouts, type RegionId, type RegionPick,
-} from '@/lib/overlayShareMerge';
-import type { OverlaySettings } from '@/lib/overlaySettings';
-import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
-import { useOverlayState } from '../../overlay/useOverlayState';
+import { onBeforeUnmount, ref, watch } from 'vue';
+import { MAX_TEXT, SHARE_ERROR_TEXT } from '@/lib/overlayShareCodec';
+import { REGIONS, regionSummary } from '@/lib/overlayShareMerge';
 import DDialog from '../../ui/DDialog.vue';
 import DButton from '../../ui/DButton.vue';
 import DCheckbox from '../../ui/DCheckbox.vue';
 import DTextarea from '../../ui/DTextarea.vue';
+import { useShareImport } from './useShareImport';
 
 const open = defineModel<boolean>({ default: false });
-const { state, replaceLayouts } = useOverlayState();
-
-const text = ref('');
-const error = ref<ShareError | null>(null);
-// Shallow: mergeImport structuredClones it, which fails on reactive proxies.
-const payload = shallowRef<SharePayload | null>(null);
-const picks = reactive({}) as Record<RegionId, RegionPick>;
-const applied = ref<{ regions: number; withPos: number } | null>(null);
-const undone = ref(false);
+const {
+    text, error, payload, picks, applied, undone, reset: resetImport, claim, current, parse, repaste, setAll, onImportToggle,
+    importCount, apply, undo,
+} = useShareImport();
 const fileInput = ref<HTMLInputElement>();
 
 let debounce: ReturnType<typeof setTimeout> | undefined;
-let seq = 0;
-// Taken at apply time; dropped when the dialog closes.
-let snapshot: { settings: OverlaySettings; layouts: Layouts; ops: ReturnType<typeof mergeImport> } | null = null;
 
 function reset() {
     clearTimeout(debounce);
-    seq++;
-    text.value = '';
-    error.value = null;
-    payload.value = null;
-    applied.value = null;
-    undone.value = false;
-    snapshot = null;
+    resetImport();
 }
 watch(open, v => { if (!v) reset(); });
 onBeforeUnmount(() => clearTimeout(debounce));
-
-async function parse(raw: string, mine = ++seq) {
-    if (!raw.trim()) { error.value = null; return; }
-    const r = await decodeShare(raw);
-    if (mine !== seq) return;
-    if (!r.ok) { error.value = r.error; return; }
-    error.value = null;
-    for (const reg of REGIONS) picks[reg.id] = { import: true, position: false };
-    payload.value = r.payload;
-}
 
 function onInput() {
     clearTimeout(debounce);
@@ -64,63 +35,12 @@ async function onFile(e: Event) {
     input.value = '';
     if (!file) return;
     clearTimeout(debounce);
-    const mine = ++seq;
+    const mine = claim();
     if (file.size > MAX_TEXT) { error.value = 'tooBig'; return; }
     const raw = await file.text();
-    // Closing or re-pasting during the read bumps seq; drop the late result.
-    if (mine !== seq) return;
+    // Closing or re-pasting during the read claims again; drop the late result.
+    if (!current(mine)) return;
     await parse(raw, mine);
-}
-
-function repaste() {
-    seq++;
-    text.value = '';
-    error.value = null;
-    payload.value = null;
-}
-
-function setAll(col: 'import' | 'position', on: boolean) {
-    for (const r of REGIONS) {
-        if (col === 'import') {
-            picks[r.id].import = on;
-            if (!on) picks[r.id].position = false;
-        } else if (r.hasPosition && picks[r.id].import) {
-            picks[r.id].position = on;
-        }
-    }
-}
-function onImportToggle(id: RegionId) {
-    if (!picks[id].import) picks[id].position = false;
-}
-
-const importCount = computed(() => payload.value ? REGIONS.filter(r => picks[r.id]?.import).length : 0);
-
-function apply() {
-    const p = payload.value;
-    if (!p || importCount.value === 0) return;
-    const eff: Partial<Record<RegionId, RegionPick>> = {};
-    for (const r of REGIONS) eff[r.id] = { import: picks[r.id].import, position: r.hasPosition && picks[r.id].position };
-    const layouts: Layouts = { ...(state.value?.layout ?? {}) };
-    // Plain copies: reactive proxies cannot be structuredCloned.
-    const settingsBefore = JSON.parse(JSON.stringify(overlaySettings.value)) as OverlaySettings;
-    const r = mergeImport(settingsBefore, JSON.parse(JSON.stringify(layouts)) as Layouts, p, eff);
-    snapshot = { settings: settingsBefore, layouts: JSON.parse(JSON.stringify(layouts)) as Layouts, ops: r };
-    replaceLayouts(r.saves, r.removes);
-    // members stay local: an import never touches them.
-    updateOverlaySettings(s => { Object.assign(s, r.settings, { members: s.members }); });
-    applied.value = {
-        regions: REGIONS.filter(x => eff[x.id]!.import).length,
-        withPos: REGIONS.filter(x => eff[x.id]!.import && eff[x.id]!.position).length,
-    };
-}
-
-function undo() {
-    if (!snapshot) return;
-    const u = undoOps(snapshot.layouts, applyOps(snapshot.layouts, snapshot.ops));
-    replaceLayouts(u.saves, u.removes);
-    const before = snapshot.settings;
-    updateOverlaySettings(s => { Object.assign(s, JSON.parse(JSON.stringify(before)), { members: s.members }); });
-    undone.value = true;
 }
 </script>
 
