@@ -1,5 +1,5 @@
 // Links the shared logic to the windows: views go out as JSON, user actions come in.
-import { effect, nextTick, onScopeDispose, stop } from 'vue';
+import { effect, getCurrentScope, nextTick, onScopeDispose, stop } from 'vue';
 import { restUntil, spend } from './load';
 import { onHost } from './prelude';
 
@@ -47,10 +47,11 @@ export function sendPending(): void { for (const p of publishers) p.run(); }
 
 const actions = new Map<string, (arg: never) => unknown>();
 
-/** Names what the windows can ask for; the argument is the JSON they send. */
+/** Names what the windows can ask for, until the scope ends; the argument is the JSON they send. */
 export function onAction(name: string, f: (arg: never) => unknown): void {
     if (actions.has(name)) throw new Error(`duplicate action ${name}`);
     actions.set(name, f);
+    if (getCurrentScope()) onScopeDispose(() => { actions.delete(name); });
 }
 export function onActions(prefix: string, map: Record<string, (arg: never) => unknown>): void {
     for (const [k, f] of Object.entries(map)) onAction(`${prefix}.${k}`, f);

@@ -77,27 +77,34 @@ macro_rules! views {
 }
 
 /// Connects what every window with script content has: actions, tooltips and drawings.
+/// The actions of a chart window start with its prefix.
 #[macro_export]
 macro_rules! wire_common {
-    ($ui:expr, $engine:expr) => {{
+    ($ui:expr, $engine:expr) => {
+        $crate::wire_common!($ui, $engine, "")
+    };
+    ($ui:expr, $engine:expr, $prefix:expr) => {{
         let ui = $ui;
         let a = slint::ComponentHandle::global::<$crate::Act>(ui);
-        let e = $engine.clone();
-        a.on_run(move |n| e.call_raw(&n, ""));
-        let e = $engine.clone();
-        a.on_text(move |n, v| e.call(&n, v.as_str()));
-        let e = $engine.clone();
-        a.on_int(move |n, v| e.call(&n, v));
-        let e = $engine.clone();
-        a.on_flag(move |n, v| e.call(&n, v));
-        let e = $engine.clone();
-        a.on_pair(move |n, a, b| e.call(&n, [a.as_str(), b.as_str()]));
-        let e = $engine.clone();
-        a.on_at(move |n, key, x, y| e.call(&n, serde_json::json!({ "key": key.as_str(), "x": x, "y": y })));
-        let e = $engine.clone();
-        a.on_range(move |n, a, b| e.call(&n, [a, b]));
-        let e = $engine.clone();
-        a.on_move(move |n, key, a, b| e.call(&n, serde_json::json!({ "key": key.as_str(), "from": a, "to": b })));
+        let engine = $engine.clone();
+        let prefix = String::from($prefix);
+        let (e, p) = (engine.clone(), prefix.clone());
+        a.on_run(move |n| e.call_raw(&format!("{p}{n}"), ""));
+        let send = std::rc::Rc::new(move |n: slint::SharedString, v: serde_json::Value| engine.call(&format!("{prefix}{n}"), v));
+        let e = send.clone();
+        a.on_text(move |n, v| e(n, v.as_str().into()));
+        let e = send.clone();
+        a.on_int(move |n, v| e(n, v.into()));
+        let e = send.clone();
+        a.on_flag(move |n, v| e(n, v.into()));
+        let e = send.clone();
+        a.on_pair(move |n, a, b| e(n, serde_json::json!([a.as_str(), b.as_str()])));
+        let e = send.clone();
+        a.on_at(move |n, key, x, y| e(n, serde_json::json!({ "key": key.as_str(), "x": x, "y": y })));
+        let e = send.clone();
+        a.on_range(move |n, a, b| e(n, serde_json::json!([a, b])));
+        let e = send;
+        a.on_move(move |n, key, a, b| e(n, serde_json::json!({ "key": key.as_str(), "from": a, "to": b })));
         $crate::plot::wire(&slint::ComponentHandle::global::<$crate::Plot>(ui));
         $crate::icons::wire(&slint::ComponentHandle::global::<$crate::GameIcons>(ui));
     }};

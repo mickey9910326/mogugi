@@ -1,0 +1,708 @@
+// The chart windows (front/src/native/charts.ts): one of 單一技能分析, 技能時間軸 and 狀態時間軸.
+import { Act, Btn, Check, Dim, Empty, Field, GameIcon, Icon, IconBtn, Label, Mdi, Plot, ScrollView, Segmented, Theme, TipArea } from "widgets.slint";
+import { TipBox } from "shell.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkStat { label: string, text: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkHead { ready: bool, head: string, icon: int, timeline: bool, stats: [SkStat] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkCond { side: string, id: int, name: string, has: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkGroup { id: string, name: string, on: bool, base: bool, conds: [SkCond] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkNumber { text: string, diff: string, tone: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkLine { label: string, cells: [SkNumber] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkGroups { full: bool, single: bool, only: bool, active: bool, groups: [SkGroup], rows: [SkLine] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkSide { label: string, hidden: int, x: float, sep: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkSlot { id: int, name: string, tip: string, x: float, sep: bool, lit: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkColumns { width: float, sides: [SkSide], slots: [SkSlot] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkHit { time: string, skill: int, name: string, damage: string, crit: bool, delayed: bool, dim: bool, /* one per slot */ marks: [bool] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SkList { total: int, first: int, rows: [SkHit] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CondVm {
+    ready: bool, player: string, arcana: string, time: string, sorts: [string], sort: int, gaps: bool,
+    has-win: bool, from: float, to: float, inv: string, more: int,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CondRow {
+    id: int, name: string, lane: int, segs: string, gaps: string,
+    n: string, all: string, all-tone: string, active: string, active-tone: string, gap: string,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PickItem { id: int, name: string, note: string, tip: string, used: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PickSection { key: string, label: string, items: [PickItem] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct PickVm { shown: bool, x: float, y: float, caption: string, empty: string, sections: [PickSection] }
+
+export global ChartVms {
+    in property <string> title;
+    in property <SkHead> head;
+    in property <SkGroups> groups;
+    /// Height of the upper block of a skill window, in px.
+    in property <float> split: 280;
+    in property <SkColumns> columns;
+    in property <SkList> list;
+    in property <CondVm> cond;
+    in property <[CondRow]> rows;
+    in property <PickVm> picker;
+}
+
+component Chip inherits Rectangle {
+    in property <SkCond> c;
+    in property <string> group;
+    in property <int> index;
+    property <color> tone: root.c.has ? Theme.ok : Theme.err;
+    height: 26px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface-2;
+    TipArea { tip: root.c.name; mouse-cursor: pointer; clicked => { Act.pair("skill.toggleCond", root.group, root.index); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 6px;
+        Dim { text: root.c.side; font-size: 10px; overflow: clip; }
+        VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.c.id; width: 16px; } }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                border-radius: 9px;
+                background: root.tone.with-alpha(20%);
+                HorizontalLayout { padding-left: 8px; padding-right: 8px; Label { text: root.c.has ? "有" : "沒有"; color: root.tone; font-size: Theme.xs; overflow: clip; } }
+            }
+        }
+        VerticalLayout { alignment: center; IconBtn { size: 12px; glyph: Mdi.close; tip: "移除"; clicked => { Act.pair("skill.removeCond", root.group, root.index); } } }
+    }
+}
+
+component Dashed inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked(length, length);
+    height: 26px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: hit.has-hover && root.enabled ? Theme.accent : Theme.line;
+    opacity: root.enabled ? 1 : 0.4;
+    horizontal-stretch: 0;
+    HorizontalLayout { padding-left: 10px; padding-right: 10px; Dim { text: root.text; overflow: clip; } }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(self.absolute-position.x, self.absolute-position.y + self.height); } }
+}
+
+component GroupCard inherits Rectangle {
+    in property <SkGroup> g;
+    in property <int> index;
+    in-out property <int> dragging;
+    in-out property <int> over;
+    callback dropped;
+    /// Where the pointer is while the handle is dragged, in the window.
+    callback dragged(x: length, y: length);
+    property <bool> editing;
+    min-width: 200px;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: root.g.on ? Theme.accent : root.over == root.index && root.dragging >= 0 && root.dragging != root.index ? Theme.share : Theme.line;
+    background: Theme.surface;
+    opacity: root.dragging == root.index ? 0.4 : 1;
+    TouchArea { mouse-cursor: pointer; clicked => { Act.text("skill.select", root.g.id); } }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 24px;
+            spacing: 6px;
+            Rectangle {
+                width: 16px;
+                Icon { glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
+                handle := TipArea {
+                    tip: "拖曳排序";
+                    mouse-cursor: grab;
+                    moved => {
+                        if (self.pressed) {
+                            root.dragging = root.index;
+                            root.dragged(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.up && root.dragging >= 0) { root.dropped(); }
+                        if (e.kind == PointerEventKind.cancel) { root.dragging = -1; }
+                    }
+                }
+            }
+            if root.editing: Field {
+                width: 120px;
+                height: 24px;
+                value: root.g.name;
+                init => { self.grab(); }
+                committed(t) => { if (root.editing) { root.editing = false; Act.pair("skill.rename", root.g.id, t); } }
+                cancelled => { root.editing = false; }
+            }
+            if !root.editing: Rectangle {
+                horizontal-stretch: 0;
+                name := Label { text: root.g.name; overflow: clip; }
+                TipArea { tip: "點兩下改名"; mouse-cursor: pointer; clicked => { Act.text("skill.select", root.g.id); } double-clicked => { Act.text("skill.choose", root.g.id); root.editing = true; } }
+                min-width: name.preferred-width;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if !ChartVms.head.timeline: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 18px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: root.g.base ? Theme.share : Theme.line;
+                    background: root.g.base ? Theme.share : transparent;
+                    HorizontalLayout { padding-left: 5px; padding-right: 5px; Label { text: root.g.base ? "基準" : "設為基準"; font-size: 10px; color: root.g.base ? Theme.bg : Theme.dim; overflow: clip; } }
+                    if !root.g.base: TouchArea { mouse-cursor: pointer; clicked => { Act.text("skill.base", root.g.id); Act.text("skill.choose", root.g.id); } }
+                }
+            }
+            if !ChartVms.groups.single: VerticalLayout { alignment: center; IconBtn { size: 12px; glyph: Mdi.close; tip: "刪除組別"; clicked => { Act.text("skill.remove", root.g.id); } } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for c[i] in root.g.conds: Chip { c: c; group: root.g.id; index: i; }
+            Dashed { text: "+ 條件"; clicked(x, y) => { Act.text("skill.choose", root.g.id); Act.at("skill.addCond", root.g.id, x, y); } }
+        }
+    }
+}
+
+component Groups inherits VerticalLayout {
+    property <int> dragging: -1;
+    property <int> over: -1;
+    spacing: 8px;
+    Dim {
+        text: ChartVms.head.timeline ? "組別（拖曳左邊的把手排序；點組別來選取，再點一次取消）" : "組別（拖曳左邊的把手排序；點組別來選取；「基準」那組是比較的對象）";
+        font-size: Theme.xs;
+    }
+    FlexboxLayout {
+        spacing: 8px;
+        alignment: start;
+        for g[i] in ChartVms.groups.groups: GroupCard {
+            g: g;
+            index: i;
+            dragging <=> root.dragging;
+            over <=> root.over;
+            property <{x: length, y: length}> drag;
+            dragged(x, y) => { root.at-x = x; root.at-y = y; }
+            property <bool> under: root.dragging >= 0
+                && root.at-x >= self.absolute-position.x && root.at-x < self.absolute-position.x + self.width
+                && root.at-y >= self.absolute-position.y && root.at-y < self.absolute-position.y + self.height;
+            changed under => { if (self.under) { root.over = i; } else if (root.over == i) { root.over = -1; } }
+            dropped => {
+                if (root.over >= 0 && root.over != root.dragging) { Act.move("skill.move", "", root.dragging, root.over); }
+                root.dragging = -1;
+                root.over = -1;
+            }
+        }
+        Dashed { text: "+ 組別"; enabled: !ChartVms.groups.full; clicked => { Act.run("skill.add"); } }
+    }
+    property <length> at-x;
+    property <length> at-y;
+    if ChartVms.groups.rows.length > 0: VerticalLayout {
+        HorizontalLayout {
+            height: 24px;
+            Rectangle { width: 90px; }
+            for g in ChartVms.groups.groups: Rectangle {
+                horizontal-stretch: 1;
+                min-width: 80px;
+                HorizontalLayout {
+                    padding-right: 8px;
+                    spacing: 4px;
+                    alignment: end;
+                    Label { text: g.name; font-size: Theme.sm; color: g.on ? Theme.accent : Theme.text; }
+                    if g.base: Label { text: "基準"; font-size: 10px; color: Theme.share; overflow: clip; }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { Act.text("skill.choose", g.id); } }
+            }
+        }
+        for r in ChartVms.groups.rows: Rectangle {
+            height: 24px;
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                Dim { width: 90px; text: r.label; }
+                for c in r.cells: HorizontalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 80px;
+                    padding-right: 8px;
+                    spacing: 5px;
+                    alignment: end;
+                    Label { text: c.text; font-family: Theme.num-font; overflow: clip; }
+                    if c.diff != "": Label { text: c.diff; font-family: Theme.num-font; font-size: Theme.xs; color: Theme.tone(c.tone); overflow: clip; }
+                }
+            }
+        }
+    }
+}
+
+component HitCell inherits Rectangle {
+    in property <SkSlot> s;
+    in property <int> index;
+    in property <bool> on;
+    width: 24px;
+    background: root.s.lit ? Theme.accent.with-alpha(14%) : transparent;
+    if root.s.sep: Rectangle { x: 0; width: 1px; background: Theme.dim; }
+    if root.on: Rectangle {
+        width: 20px;
+        height: 20px;
+        border-width: root.s.lit ? 1px : 0;
+        border-color: Theme.accent;
+        GameIcon { kind: "cc"; id: root.s.id; width: 18px; opacity: root.s.lit ? 1 : 0.8; }
+    }
+    if !root.on: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: Theme.line; }
+    TipArea {
+        tip: root.on ? root.s.tip : "";
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Act.int("skill.hide", root.index); } }
+    }
+}
+
+component HitRow inherits Rectangle {
+    in property <SkHit> h;
+    in property <length> fixed;
+    /// How far the list is scrolled sideways; time, skill and damage stay in sight.
+    in property <length> shift;
+    height: 28px;
+    for s[i] in ChartVms.columns.slots: HitCell {
+        x: root.fixed + s.x * 1px;
+        height: parent.height;
+        s: s;
+        index: i;
+        on: root.h.marks[i];
+        opacity: root.h.dim ? 0.35 : 1;
+    }
+    Rectangle {
+        x: root.shift;
+        width: root.fixed;
+        background: Theme.bg;
+        HorizontalLayout {
+            padding-left: 12px;
+            opacity: root.h.dim ? 0.35 : 1;
+            Dim { width: 56px; text: root.h.time; font-family: Theme.num-font; font-size: Theme.md; overflow: clip; }
+            if ChartVms.head.timeline: HorizontalLayout {
+                width: 150px;
+                spacing: 5px;
+                VerticalLayout { alignment: center; GameIcon { id: root.h.skill; width: 18px; } }
+                Label { text: root.h.name; horizontal-stretch: 1; }
+            }
+            Rectangle {
+                width: 110px;
+                Label { width: 100%; text: root.h.damage; font-family: Theme.num-font; horizontal-alignment: right; color: root.h.delayed ? Theme.dim : Theme.number; overflow: clip; }
+                if root.h.delayed: TipArea { tip: "追加傷害（非獨立攻擊）"; }
+            }
+            Label { width: 32px; text: root.h.crit ? "爆" : ""; horizontal-alignment: center; color: Theme.err; }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component HitList inherits VerticalLayout {
+    property <length> fixed: ChartVms.head.timeline ? 360px : 210px;
+    property <length> total: self.fixed + ChartVms.columns.width * 1px;
+    property <length> row-h: 28px;
+    function seen() { Act.range("skill.list", -scroll.content-y / root.row-h, ceil(scroll.visible-height / root.row-h) + 1); }
+    Rectangle {
+        height: 40px;
+        clip: true;
+        for c in ChartVms.columns.sides: Rectangle {
+            x: root.fixed + scroll.content-x + c.x * 1px;
+            y: 0;
+            width: 230px;
+            height: 14px;
+            if c.sep: Rectangle { x: 0; width: 1px; background: Theme.dim; }
+            HorizontalLayout {
+                padding-left: 4px;
+                spacing: 6px;
+                alignment: start;
+                Dim { text: c.label; font-size: 10px; overflow: clip; }
+                Dim { text: "右鍵可以隱藏CC"; font-size: 10px; opacity: 0.7; overflow: clip; }
+                if c.hidden > 0: Rectangle {
+                    border-width: 1px;
+                    border-radius: Theme.radius;
+                    border-color: Theme.accent;
+                    HorizontalLayout { padding-left: 4px; padding-right: 4px; Label { text: "重設（" + c.hidden + "）"; font-size: 10px; color: Theme.accent; overflow: clip; } }
+                    TouchArea { mouse-cursor: pointer; clicked => { Act.int("skill.unhide", c.x == 0 ? 0 : 1); } }
+                }
+            }
+        }
+        for s[i] in ChartVms.columns.slots: HitCell { x: root.fixed + scroll.content-x + s.x * 1px; y: 14px; height: 25px; s: s; index: i; on: true; }
+        Rectangle {
+            x: 0;
+            width: root.fixed;
+            background: Theme.bg;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-top: 16px;
+                Dim { width: 56px; text: "時間"; font-size: Theme.xs; }
+                if ChartVms.head.timeline: Dim { width: 150px; text: "技能"; font-size: Theme.xs; }
+                Dim { width: 110px; text: "傷害"; font-size: Theme.xs; horizontal-alignment: right; }
+                Rectangle {}
+            }
+        }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        scroll := ScrollView {
+            content-width: max(root.total, self.visible-width);
+            content-height: ChartVms.list.total * root.row-h;
+            init => { root.seen(); }
+            changed visible-height => { root.seen(); }
+            changed content-y => { root.seen(); }
+            changed content-height => { if (-self.content-y > max(0px, self.content-height - self.visible-height)) { self.content-y = -max(0px, self.content-height - self.visible-height); } }
+            for h[i] in ChartVms.list.rows: HitRow {
+                x: 0;
+                y: (ChartVms.list.first + i) * root.row-h;
+                width: scroll.content-width;
+                h: h;
+                fixed: root.fixed;
+                shift: -scroll.content-x;
+            }
+        }
+    }
+}
+
+component SkillPage inherits Rectangle {
+    changed height => { Act.int("skill.height", self.height / 1px); }
+    init => { Act.int("skill.height", self.height / 1px); }
+    property <length> top-h: ChartVms.head.timeline ? min(ChartVms.split * 1px, page.preferred-height) : ChartVms.split * 1px;
+    ScrollView {
+        x: 0;
+        y: 0;
+        height: root.top-h;
+        content-width: self.visible-width;
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: parent.width;
+            padding: 8px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 6px;
+                if ChartVms.head.icon > 0: GameIcon { id: ChartVms.head.icon; width: 24px; }
+                Label { text: ChartVms.head.head; horizontal-stretch: 1; min-height: 24px; }
+            }
+            if ChartVms.head.stats.length > 0: Rectangle {
+                height: ceil(ChartVms.head.stats.length / 5) * 42px;
+                for s[i] in ChartVms.head.stats: VerticalLayout {
+                    x: mod(i, 5) * parent.width / 5;
+                    y: floor(i / 5) * 42px;
+                    width: parent.width / 5 - 6px;
+                    height: 38px;
+                    Dim { text: s.label; font-size: Theme.xs; }
+                    Label { text: s.text; font-family: Theme.num-font; font-size: 16px; color: Theme.number; }
+                }
+            }
+            Groups {}
+            HorizontalLayout {
+                Check { text: "只看符合條件的"; enabled: ChartVms.groups.active; checked: ChartVms.groups.only; toggled(v) => { Act.flag("skill.only", v); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+    }
+    splitter := Rectangle {
+        y: root.top-h;
+        height: 6px;
+        property <bool> hot: bar.has-hover || bar.pressed || keys.has-focus;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: self.hot ? Theme.accent : Theme.line;
+        Rectangle { width: 28px; height: 2px; border-radius: 1px; background: splitter.hot ? Theme.accent : Theme.dim; }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.UpArrow) { Act.int("skill.splitStep", -20); return accept; }
+                if (e.text == Key.DownArrow) { Act.int("skill.splitStep", 20); return accept; }
+                reject
+            }
+        }
+        bar := TouchArea {
+            mouse-cursor: row-resize;
+            property <length> from;
+            double-clicked => { Act.run("skill.splitReset"); }
+            moved => { if (self.pressed) { Act.int("skill.splitBy", (self.absolute-position.y + self.mouse-y - self.from) / 1px); } }
+            pointer-event(e) => {
+                if (e.button != PointerEventButton.left) { return; }
+                if (e.kind == PointerEventKind.down) {
+                    keys.focus();
+                    self.from = self.absolute-position.y + self.mouse-y;
+                    Act.int("skill.splitFrom", root.top-h / 1px);
+                } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    Act.run("skill.splitEnd");
+                }
+            }
+        }
+    }
+    HitList { y: root.top-h + 6px; height: root.height - self.y; }
+}
+
+component CondHead inherits Dim {
+    in property <string> tip;
+    horizontal-alignment: right;
+    overflow: clip;
+    if root.tip != "": TipArea { tip: root.tip; }
+}
+
+component Track inherits TipArea {
+    property <float> w: self.width / 1px;
+    out property <bool> selecting: self.pressed && abs(self.mouse-x - self.pressed-x) > 8px;
+    out property <length> sel-from: max(0px, min(self.width, min(self.pressed-x, self.mouse-x)));
+    out property <length> sel-to: max(0px, min(self.width, max(self.pressed-x, self.mouse-x)));
+    public pure function ms(x: length) -> float { return ChartVms.cond.from + x / self.width * (ChartVms.cond.to - ChartVms.cond.from); }
+    enabled: ChartVms.cond.has-win;
+    mouse-cursor: col-resize;
+    pointer-event(e) => {
+        // `pressed` is already off here.
+        if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && abs(self.mouse-x - self.pressed-x) > 8px) {
+            Act.range("cond.zoom", self.ms(self.sel-from), self.ms(self.sel-to));
+        }
+    }
+}
+
+component CondLine inherits Rectangle {
+    in property <CondRow> r;
+    out property <bool> selecting: track.selecting;
+    out property <length> sel-from: track.sel-from;
+    out property <length> sel-to: track.sel-to;
+    property <float> w: track.width / 1px;
+    height: 18px;
+    background: over.has-hover || track.has-hover ? Theme.surface : transparent;
+    over := TouchArea {}
+    Rectangle { y: 0; height: 1px; background: Theme.lane-grid; }
+    HorizontalLayout {
+        HorizontalLayout {
+            width: 132px;
+            padding-left: 8px;
+            padding-right: 4px;
+            spacing: 4px;
+            VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.r.id; width: 16px; } }
+            Rectangle {
+                horizontal-stretch: 1;
+                Dim { x: 0; width: 100%; text: root.r.name; font-size: Theme.xs; }
+                TipArea { tip: root.r.name; }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            if !ChartVms.cond.has-win: Dim { x: 8px; text: "沒有資料"; font-size: Theme.xs; opacity: 0.6; }
+            if ChartVms.cond.has-win && ChartVms.cond.inv != "": Path {
+                width: 100%; height: 100%;
+                viewbox-width: root.w; viewbox-height: 18;
+                commands: Plot.bars(ChartVms.cond.inv, true, root.w, 18, ChartVms.cond.from, ChartVms.cond.to);
+                fill: Theme.err.with-alpha(12%);
+            }
+            if root.r.segs != "": Path {
+                width: 100%; height: 100%;
+                viewbox-width: root.w; viewbox-height: 18;
+                commands: Plot.bars(root.r.segs, true, root.w, 18, ChartVms.cond.from, ChartVms.cond.to);
+                fill: Theme.lanes[root.r.lane].with-alpha(60%);
+            }
+            if root.r.gaps != "": Path {
+                width: 100%; height: 100%;
+                viewbox-width: root.w; viewbox-height: 18;
+                commands: Plot.dashes(root.r.gaps, root.w, 9, ChartVms.cond.from, ChartVms.cond.to);
+                stroke: Theme.dim;
+                stroke-width: 1px;
+            }
+            track := Track { tip-key: self.has-hover && !self.pressed ? "cond.at:" + root.r.id + "/" + round(self.ms(self.mouse-x)) : ""; }
+        }
+        Label { width: 40px; text: root.r.n; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; }
+        Label { width: 60px; text: root.r.all; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; color: root.r.all-tone == "" ? Theme.text : Theme.tone(root.r.all-tone); }
+        Label { width: 60px; text: root.r.active; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; color: root.r.active-tone == "" ? Theme.text : Theme.tone(root.r.active-tone); }
+        Label { width: 56px; text: root.r.gap; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; }
+        VerticalLayout { width: 24px; alignment: center; IconBtn { size: 10px; glyph: Mdi.close; tip: "移除"; clicked => { Act.int("cond.remove", root.r.id); } } }
+    }
+}
+
+component CondPage inherits ScrollView {
+    property <length> track-x: 132px;
+    property <length> track-w: root.visible-width - 372px;
+    property <bool> selecting;
+    property <length> sel-from;
+    property <length> sel-to;
+    content-width: self.visible-width;
+    content-height: page.preferred-height;
+    page := VerticalLayout {
+        width: root.visible-width;
+        HorizontalLayout {
+            height: 26px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            Label { text: ChartVms.cond.player; font-weight: 600; overflow: clip; }
+            Dim { text: ChartVms.cond.arcana; horizontal-stretch: 1; min-width: 40px; }
+            Dim { text: ChartVms.cond.time; overflow: clip; }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding: 6px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            Segmented { options: ChartVms.cond.sorts; index: ChartVms.cond.sort; picked(i) => { Act.int("cond.sort", i); } }
+            Check { height: 28px; text: "標出斷掉的空檔"; checked: ChartVms.cond.gaps; toggled(v) => { Act.flag("cond.gaps", v); } }
+            Rectangle { horizontal-stretch: 1; }
+            Btn { text: "重設縮放"; clicked => { Act.run("cond.unzoom"); } }
+        }
+        HorizontalLayout {
+            height: 20px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 6px;
+            VerticalLayout { alignment: center; Rectangle { width: 12px; height: 8px; background: Theme.err.with-alpha(35%); } }
+            Dim { text: "無敵"; font-size: Theme.xs; overflow: clip; }
+            Rectangle { width: 14px; for i in 3: Rectangle { x: i * 5px; width: 3px; height: 1px; background: Theme.dim; } }
+            Dim { text: "斷掉的空檔"; font-size: Theme.xs; overflow: clip; }
+            Dim { text: "色塊顏色依狀態（跟戰鬥分頁時間軸同色），施加者看滑鼠提示"; font-size: Theme.xs; horizontal-stretch: 1; min-width: 40px; }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle {
+            background: Theme.bg-deep;
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 26px;
+                    padding-left: 8px;
+                    Dim { width: 124px; text: "狀態"; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        clip: true;
+                        axis := Track {}
+                        if ChartVms.cond.has-win: Rectangle {
+                            for t in Plot.clock(axis.width / 1px, ChartVms.cond.from, ChartVms.cond.to): Dim {
+                                x: max(0px, min(parent.width - self.width, t.x * 1px - self.width / 2));
+                                height: 100%;
+                                text: t.text;
+                                font-size: Theme.xs;
+                                overflow: clip;
+                            }
+                        }
+                    }
+                    CondHead { width: 40px; text: "次數"; }
+                    CondHead { width: 60px; text: "一般覆蓋"; tip: "開著的時間／範圍時間"; }
+                    CondHead { width: 60px; text: "活躍覆蓋"; tip: "都扣掉 BOSS 無敵、自身死亡的時段"; }
+                    CondHead { width: 56px; text: "最長斷"; }
+                    Rectangle { width: 24px; }
+                }
+                for r in ChartVms.rows: CondLine {
+                    r: r;
+                    changed selecting => { root.selecting = self.selecting; }
+                    changed sel-from => { root.sel-from = self.sel-from; }
+                    changed sel-to => { root.sel-to = self.sel-to; }
+                }
+                Rectangle { height: 1px; background: Theme.lane-grid; }
+                if ChartVms.rows.length == 0: HorizontalLayout {
+                    padding: 8px;
+                    Text { text: "還沒挑選狀態。按下方「+ 加狀態」從這個角色出現過的狀態裡挑，或按「重設」改用戰鬥分頁的自身 CC 清單。"; color: Theme.dim; font-size: Theme.sm; wrap: word-wrap; }
+                }
+                HorizontalLayout {
+                    padding: 6px;
+                    padding-left: 8px;
+                    spacing: 8px;
+                    Btn { small: true; text: "+ 加狀態"; clicked => { Act.at("cond.add", "", self.absolute-position.x, self.absolute-position.y + self.height); } }
+                    Dim { text: "還有 " + ChartVms.cond.more + " 個狀態出現過，沒有顯示"; overflow: clip; }
+                    Btn { small: true; text: "重設"; tip: "清除這個秘法的挑選，改用戰鬥分頁的自身 CC 清單"; clicked => { Act.run("cond.reset"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if root.selecting || axis.selecting: Rectangle {
+                x: root.track-x + (axis.selecting ? axis.sel-from : root.sel-from);
+                width: axis.selecting ? axis.sel-to - axis.sel-from : root.sel-to - root.sel-from;
+                background: Theme.accent.with-alpha(15%);
+                border-width: 1px;
+                border-color: Theme.accent;
+            }
+        }
+    }
+}
+
+component Picker inherits Rectangle {
+    TouchArea { clicked => { Act.run("picker.close"); } scroll-event(e) => { accept } }
+    box := Rectangle {
+        property <length> below: root.height - ChartVms.picker.y * 1px - 16px;
+        property <length> cap: root.height * 0.6;
+        property <bool> down: self.below >= min(self.cap, 240px) || self.below >= ChartVms.picker.y * 1px - 40px;
+        property <int> columns: max(1, floor((self.width - 26px) / 170px));
+        width: min(720px, root.width - 32px);
+        height: min(max(160px, min(self.cap, self.down ? self.below : ChartVms.picker.y * 1px - 40px)), search.height + items.preferred-height + 26px + (note.visible ? note.height : 0px));
+        x: max(16px, min(ChartVms.picker.x * 1px, root.width - self.width - 16px));
+        y: self.down ? ChartVms.picker.y * 1px + 4px : ChartVms.picker.y * 1px - self.height - 32px;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        TouchArea {}
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            search := Field {
+                property <string> typed;
+                placeholder: "搜尋名稱或編號";
+                init => { self.grab(); }
+                edited(t) => { self.typed = t; Act.text("picker.query", t); }
+                // Esc clears the search first; a second one closes.
+                cancelled => { if (self.typed == "") { Act.run("picker.close"); } else { self.typed = ""; Act.text("picker.query", ""); } }
+            }
+            note := Dim { text: ChartVms.picker.caption; font-size: Theme.xs; height: 16px; }
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: items.preferred-height;
+                items := VerticalLayout {
+                    width: parent.width;
+                    if ChartVms.picker.empty != "": Dim { height: 26px; text: ChartVms.picker.empty; }
+                    for s in ChartVms.picker.sections: VerticalLayout {
+                        if s.label != "": Dim { height: 18px; text: s.label; font-size: 10px; }
+                        Rectangle {
+                            height: ceil(s.items.length / box.columns) * 26px;
+                            for o[i] in s.items: Rectangle {
+                                width: parent.width / box.columns;
+                                height: 26px;
+                                x: mod(i, box.columns) * self.width;
+                                y: floor(i / box.columns) * 26px;
+                                border-radius: Theme.radius;
+                                background: hit.has-hover ? Theme.surface : transparent;
+                                opacity: o.used ? 0.5 : 1;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 6px;
+                                    VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: o.id; width: 16px; } }
+                                    Dim { text: o.name; font-size: Theme.xs; horizontal-stretch: 1; min-width: 0; }
+                                    Dim { text: o.note; font-size: Theme.xs; font-family: Theme.num-font; overflow: clip; }
+                                }
+                                hit := TipArea { tip: o.tip; mouse-cursor: pointer; clicked => { Act.pair("picker.pick", s.key, o.id); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ChartWindow inherits Window {
+    in property <bool> skill;
+    title: ChartVms.title;
+    icon: @image-url("assets/tray.png");
+    preferred-width: root.skill ? 880px : 640px;
+    preferred-height: root.skill ? 640px : 420px;
+    min-width: 480px;
+    min-height: 280px;
+    background: Theme.bg;
+    default-font-family: "Microsoft JhengHei";
+    default-font-size: 13px;
+    if root.skill && ChartVms.head.ready: SkillPage {}
+    if !root.skill && ChartVms.cond.ready: CondPage { width: parent.width; height: parent.height; }
+    if root.skill ? !ChartVms.head.ready : !ChartVms.cond.ready: Empty { text: "等待主視窗…"; }
+    if ChartVms.picker.shown: Picker {}
+    TipBox { width: root.width; height: root.height; }
+}

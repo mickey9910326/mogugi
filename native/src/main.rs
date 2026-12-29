@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod charts;
 mod dialog;
 mod icons;
 mod overlay;
@@ -15,6 +16,7 @@ use mogugi_native::engine::{Engine, Mailbox, Out, Setup};
 use slint::{ComponentHandle, Weak};
 use std::{
     cell::RefCell,
+    collections::HashMap,
     io::{BufRead, Write},
     path::PathBuf,
     sync::Arc,
@@ -73,6 +75,7 @@ struct App {
     tray: Tray,
     engine: Engine,
     overlay: RefCell<Option<overlay::Overlay>>,
+    charts: charts::Charts,
     args: Args,
     tray_hint: std::cell::Cell<bool>,
 }
@@ -88,7 +91,7 @@ fn with_app(f: impl FnOnce(&App) + Send + 'static) {
 
 impl App {
     fn view(&self, channel: &str, json: &str) {
-        if !(shell::apply(&self.ui, channel, json) || tabs::apply(&self.ui, channel, json)) {
+        if !(self.charts.view(channel, json) || shell::apply(&self.ui, channel, json) || tabs::apply(&self.ui, channel, json)) {
             eprintln!("no view {channel}");
         }
     }
@@ -101,6 +104,12 @@ impl App {
         match name {
             "win:show-main" => self.show_main(),
             "win:quit" => leave(&self.engine),
+            "win:chart-open" => {
+                if let Err(e) = self.charts.open(&self.engine, json) {
+                    eprintln!("chart window: {e}");
+                }
+            }
+            "win:chart-close" => self.charts.close(&serde_json::from_str::<String>(json).unwrap_or_default()),
             "replay:open" => {
                 let import = serde_json::from_str::<serde_json::Value>(json).is_ok_and(|v| v["importBattles"] == true);
                 dialog::pick_recording(move |path| {
@@ -193,7 +202,10 @@ fn start_engine(role: &'static str, script: &'static str, a: &Args, deliver: fn(
 }
 
 fn leave(engine: &Engine) {
-    with_app(|a| places::save_now(&a.ui, "main"));
+    with_app(|a| {
+        places::save_now(&a.ui, "main");
+        a.charts.save_places();
+    });
     // The script saves pending settings first, then answers with host:left.
     engine.message("leaving", "");
     slint::Timer::single_shot(std::time::Duration::from_secs(1), || {
@@ -253,7 +265,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let child = args.child;
     APP.with(|a| {
         let tray_hint = std::cell::Cell::new(args.tray_hint);
-        let _ = a.set(App { ui, tray, engine, overlay: RefCell::default(), args, tray_hint });
+        let _ = a.set(App { ui, tray, engine, overlay: RefCell::default(), charts: Default::default(), args, tray_hint });
     });
     if child {
         listen_to_backend();
@@ -264,6 +276,9 @@ fn main() -> Result<(), slint::PlatformError> {
             let a = a.get()?;
             if name == "picture" {
                 return tabs::battle::picture(&a.ui, "context", "note").ok();
+            }
+            if name.starts_with("skill") || name.starts_with("condition") {
+                return a.charts.picture(name);
             }
             if name.starts_with("overlay") { a.overlay.borrow().as_ref()?.snapshot(name) } else { a.ui.window().take_snapshot().ok() }
         })

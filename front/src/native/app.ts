@@ -13,6 +13,7 @@ import { captureStatus } from '@/store';
 import { onHost } from './prelude';
 import { mount } from './vue';
 import { onActions, publish, sendPending } from './view';
+import { chartsOpen, startCharts } from './charts';
 import { TABS } from './tabs';
 import { startMenus } from './menus';
 
@@ -22,7 +23,7 @@ onHost('shown', on => { shown.value = on === '1'; if (shown.value) sendPending()
 
 export function start(): void {
     mount(() => {
-        const app = useDesktopApp({ tabs: Object.keys(TABS), startCharts: async () => () => {} });
+        const app = useDesktopApp({ tabs: Object.keys(TABS), startCharts });
         const on = () => shown.value;
         const session = app.session;
         const source = computed(() => session.value?.source.value ?? null);
@@ -49,7 +50,9 @@ export function start(): void {
             if (!opened.has(id)) {
                 opened.add(id);
                 const active = () => on() && app.tab.value === id && app.phase.value === 'ready';
-                scope.run(() => mount(() => TABS[id](active, active)));
+                // The chart windows show the fight the battle tab works out, so it goes on for them.
+                const needed = () => active() || (id === 'battle' && chartsOpen.value);
+                scope.run(() => mount(() => TABS[id](active, needed)));
             }
             sendPending();
         }, { immediate: true });

@@ -9,6 +9,7 @@ pub fn wire(p: &Plot) {
     p.on_line(|s, w, h, from, to, top| line(&s, Area { w, h, from, to }, top).into());
     p.on_bars(|s, pairs, w, h, from, to| bars(&s, pairs, Area { w, h, from, to }).into());
     p.on_marks(|s, w, h, from, to| marks(&s, Area { w, h, from, to }).into());
+    p.on_dashes(|s, w, y, from, to| dashes(&s, y, Area { w, h: 0.0, from, to }).into());
     p.on_clock(|w, from, to| clock(Area { w, h: 0.0, from, to }));
     p.on_ruler(|s, w, from, to| ruler(&s, Area { w, h: 0.0, from, to }));
 }
@@ -75,6 +76,18 @@ fn bars(s: &str, as_pairs: bool, a: Area) -> String {
     }
     if let (Some(from), Some(last)) = (on, points.last()) {
         add(from, last.0);
+    }
+    out
+}
+
+fn dashes(s: &str, y: f32, a: Area) -> String {
+    let mut out = String::new();
+    for (from, to) in pairs(s) {
+        let (mut x, end) = (a.x(from).max(0.0), a.x(to).min(a.w));
+        while x < end {
+            let _ = write!(out, "M{x:.1} {y:.1}L{:.1} {y:.1}", (x + 3.0).min(end));
+            x += 6.0;
+        }
     }
     out
 }
@@ -150,6 +163,12 @@ mod tests {
     fn switches_become_boxes_within_the_view() {
         assert_eq!(bars("0 1 1500 0 1800 1 5000 1", false, A), "M0.0 0L50.0 0L50.0 10.0L0.0 10.0ZM80.0 0L100.0 0L100.0 10.0L80.0 10.0Z");
         assert_eq!(bars("1100 1200", true, A), "M10.0 0L20.0 0L20.0 10.0L10.0 10.0Z");
+    }
+
+    #[test]
+    fn dashes_stay_within_their_gap() {
+        assert_eq!(dashes("1100 1200", 5.0, A), "M10.0 5.0L13.0 5.0M16.0 5.0L19.0 5.0");
+        assert_eq!(dashes("0 1020", 5.0, A), "M0.0 5.0L2.0 5.0");
     }
 
     #[test]
