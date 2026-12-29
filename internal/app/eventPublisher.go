@@ -128,7 +128,7 @@ type eventPublisher struct {
 
 	// hist is the bounded event history of the current source (guarded by the mutex).
 	hist        eventHistory
-	histPacking bool // a goroutine is compressing finished segments
+	histPacking bool // a goroutine is compressing full chunks
 	// inWhitelistRun is true while inside a whitelisted dungeon run.
 	inWhitelistRun atomic.Bool
 
@@ -3074,6 +3074,12 @@ func (t *eventPublisher) addClientWithHistory(ctx context.Context, ch chan []eve
 	if o.filter != nil {
 		kept := backlog[:0:0]
 		for _, b := range backlog {
+			if pc, ok := b[0].(*packedChunk); ok {
+				if pc = pc.filtered(o.filter); pc != nil {
+					kept = append(kept, []event.IEvent{pc})
+				}
+				continue
+			}
 			if f := filterEvents(b, o.filter); len(f) > 0 {
 				kept = append(kept, f)
 			}

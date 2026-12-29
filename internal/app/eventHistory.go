@@ -30,11 +30,12 @@ type histSegment struct {
 	events       [][]event.IEvent
 	n            int
 
-	// packed replaces events once a finished segment is compressed.
+	// packed holds the compressed chunks; events holds what follows them.
 	seq       uint64
 	packed    []*packedChunk
-	noPack    bool         // compressing failed; keep the events
-	lastOwner event.IEvent // last owner change, kept readable
+	packSeen  map[condKey]bool // enables listed in packed; only packHistory uses it
+	noPack    bool             // compressing failed; keep the events
+	lastOwner event.IEvent     // last owner change, kept readable
 }
 
 // eventHistory keeps the current source's events in battle segments so the
@@ -142,26 +143,45 @@ func (h *eventHistory) addSegment(s histSegment) {
 	h.segs = append(h.segs, s)
 }
 
-// unpacked returns the oldest finished segment still worth compressing.
-func (h *eventHistory) unpacked() (seq uint64, chunks [][]event.IEvent, ok bool) {
-	for i := 0; i < len(h.segs)-1; i++ {
-		if s := &h.segs[i]; s.packed == nil && !s.noPack && s.n >= packMinEvents {
-			return s.seq, s.events, true
-		}
-	}
-	return 0, nil, false
+// packJob is a run of chunks that no longer change, first in their segment.
+type packJob struct {
+	seq    uint64
+	chunks [][]event.IEvent
+	seen   map[condKey]bool
 }
 
-// setPacked swaps a segment's events for their compressed chunks; nil marks
-// it as not compressible. A segment that is gone is ignored.
-func (h *eventHistory) setPacked(seq uint64, packed []*packedChunk) {
+// unpacked returns the oldest chunks still worth compressing: all of a
+// finished segment, or the full chunks of the running one.
+func (h *eventHistory) unpacked() (packJob, bool) {
 	for i := range h.segs {
-		if s := &h.segs[i]; s.seq == seq {
+		s := &h.segs[i]
+		k := len(s.events)
+		if i == len(h.segs)-1 {
+			k-- // still being filled
+		}
+		if k <= 0 || s.noPack || s.n < packMinEvents {
+			continue
+		}
+		if s.packSeen == nil {
+			s.packSeen = map[condKey]bool{}
+		}
+		return packJob{s.seq, s.events[:k:k], s.packSeen}, true
+	}
+	return packJob{}, false
+}
+
+// setPacked swaps the job's chunks for their compressed form; nil marks the
+// segment as not compressible. A segment that is gone is ignored.
+func (h *eventHistory) setPacked(j packJob, packed []*packedChunk) {
+	for i := range h.segs {
+		if s := &h.segs[i]; s.seq == j.seq {
 			if packed == nil {
 				s.noPack = true
-			} else {
-				s.packed, s.events = packed, nil
+				return
 			}
+			s.packed = append(s.packed, packed...)
+			// A copy, so the old array does not keep the swapped events alive.
+			s.events = append([][]event.IEvent(nil), s.events[len(j.chunks):]...)
 			return
 		}
 	}
@@ -179,12 +199,16 @@ func (h *eventHistory) chunks() [][]event.IEvent {
 		out = append(out, []event.IEvent{h.lostOwner})
 	}
 	for i := range h.segs {
-		for _, pc := range h.segs[i].packed {
-			out = append(out, []event.IEvent{pc})
-		}
-		out = append(out, h.segs[i].events...)
+		out = h.segs[i].appendChunks(out)
 	}
 	return out
+}
+
+func (s *histSegment) appendChunks(out [][]event.IEvent) [][]event.IEvent {
+	for _, pc := range s.packed {
+		out = append(out, []event.IEvent{pc})
+	}
+	return append(out, s.events...)
 }
 
 // currentChunks is lostOwner plus the last segment only.
@@ -194,7 +218,7 @@ func (h *eventHistory) currentChunks() [][]event.IEvent {
 		out = append(out, []event.IEvent{h.lostOwner})
 	}
 	if n := len(h.segs); n > 0 {
-		out = append(out, h.segs[n-1].events...)
+		out = h.segs[n-1].appendChunks(out)
 	}
 	return out
 }

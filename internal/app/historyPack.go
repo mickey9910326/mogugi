@@ -19,7 +19,7 @@ type condKey struct {
 	cc uint32
 }
 
-// packedChunk is one history chunk of a finished battle, stored as the
+// packedChunk is one full history chunk, stored as the
 // compressed JSON array the clients get. It travels alone in its batch.
 type packedChunk struct {
 	event.EventBase
@@ -27,6 +27,9 @@ type packedChunk struct {
 	// enables are the conditions switched on in the chunk, less those the
 	// segment's earlier chunks already list.
 	enables []condKey
+	// ids are the event types in the chunk; drop lists those a client does not want.
+	ids  map[event.EventId]bool
+	drop map[event.EventId]bool
 }
 
 func packChunk(evs []event.IEvent, seen map[condKey]bool) (*packedChunk, error) {
@@ -45,8 +48,9 @@ func packChunk(evs []event.IEvent, seen map[condKey]bool) (*packedChunk, error) 
 	if err := w.Close(); err != nil {
 		return nil, err
 	}
-	pc := &packedChunk{EventBase: event.EventBase{EventId: event.EventIdPackedHistory}, data: bytes.Clone(z.Bytes())}
+	pc := &packedChunk{EventBase: event.EventBase{EventId: event.EventIdPackedHistory}, data: bytes.Clone(z.Bytes()), ids: map[event.EventId]bool{}}
 	for _, e := range evs {
+		pc.ids[e.GetEventId()] = true
 		if ce, ok := e.(*event.EventCharacterConditionEnable); ok {
 			if k := (condKey{ce.Id, ce.CCId}); !seen[k] {
 				seen[k] = true
@@ -57,9 +61,48 @@ func packChunk(evs []event.IEvent, seen map[condKey]bool) (*packedChunk, error) 
 	return pc, nil
 }
 
+// filtered returns the chunk as a client with filter f gets it, nil when
+// nothing is left. f must decide by event type alone. The events are only
+// read when the chunk is sent, so the publisher lock is not held for it.
+func (p *packedChunk) filtered(f func(event.IEvent) bool) *packedChunk {
+	drop := map[event.EventId]bool{}
+	for id := range p.ids {
+		if !f(&event.EventBase{EventId: id}) {
+			drop[id] = true
+		}
+	}
+	switch len(drop) {
+	case 0:
+		return p
+	case len(p.ids):
+		return nil
+	}
+	c := *p
+	c.drop = drop
+	return &c
+}
+
 // text returns the JSON array of the chunk's events.
 func (p *packedChunk) text() ([]byte, error) {
-	return io.ReadAll(flate.NewReader(bytes.NewReader(p.data)))
+	all, err := io.ReadAll(flate.NewReader(bytes.NewReader(p.data)))
+	if err != nil || len(p.drop) == 0 {
+		return all, err
+	}
+	var evs []json.RawMessage
+	if err := json.Unmarshal(all, &evs); err != nil {
+		return nil, err
+	}
+	kept := evs[:0]
+	for _, e := range evs {
+		var head struct{ EventId event.EventId }
+		if err := json.Unmarshal(e, &head); err != nil {
+			return nil, err
+		}
+		if !p.drop[head.EventId] {
+			kept = append(kept, e)
+		}
+	}
+	return json.Marshal(kept)
 }
 
 // sendBatch writes one batch as a JSON array; a packed chunk becomes the
@@ -77,25 +120,25 @@ func sendBatch(ws *websocket.Conn, events []event.IEvent) error {
 	return websocket.JSON.Send(ws, events)
 }
 
-// packHistoryLocked starts compressing finished segments unless that already
+// packHistoryLocked starts compressing full chunks unless that already
 // runs. The caller holds the publisher lock.
 func (t *eventPublisher) packHistoryLocked() {
 	if t.histPacking {
 		return
 	}
-	if _, _, ok := t.hist.unpacked(); !ok {
+	if _, ok := t.hist.unpacked(); !ok {
 		return
 	}
 	t.histPacking = true
 	go t.packHistory()
 }
 
-// packHistory compresses outside the lock: events of a finished segment
-// never change, and setPacked ignores a segment evicted meanwhile.
+// packHistory compresses outside the lock: the events of a job never
+// change, and setPacked ignores a segment evicted meanwhile.
 func (t *eventPublisher) packHistory() {
 	for {
 		t.Lock()
-		seq, chunks, ok := t.hist.unpacked()
+		job, ok := t.hist.unpacked()
 		if !ok {
 			t.histPacking = false
 			t.Unlock()
@@ -103,10 +146,9 @@ func (t *eventPublisher) packHistory() {
 		}
 		t.Unlock()
 
-		seen := map[condKey]bool{}
-		packed := make([]*packedChunk, 0, len(chunks))
-		for _, c := range chunks {
-			pc, err := packChunk(c, seen)
+		packed := make([]*packedChunk, 0, len(job.chunks))
+		for _, c := range job.chunks {
+			pc, err := packChunk(c, job.seen)
 			if err != nil {
 				logger.Println("history: segment stays uncompressed:", err)
 				packed = nil
@@ -115,7 +157,7 @@ func (t *eventPublisher) packHistory() {
 			packed = append(packed, pc)
 		}
 		t.Lock()
-		t.hist.setPacked(seq, packed)
+		t.hist.setPacked(job, packed)
 		t.Unlock()
 	}
 }

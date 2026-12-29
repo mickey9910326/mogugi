@@ -33,7 +33,7 @@ func waitPacked(t *testing.T, p *eventPublisher) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
 		p.Lock()
-		_, _, left := p.hist.unpacked()
+		_, left := p.hist.unpacked()
 		busy := p.histPacking
 		p.Unlock()
 		if !left && !busy {
@@ -59,18 +59,92 @@ func TestPackedChunkKeepsTheExactJSON(t *testing.T) {
 	}
 }
 
-func TestOnlyFinishedSegmentsArePacked(t *testing.T) {
+func TestFullChunksArePacked(t *testing.T) {
 	_, p, _ := sourceFixture(t)
 	fight(p, 1000, 3000, 1)
 	fight(p, 2000, 3000, 2)
 	waitPacked(t, p)
 	p.Lock()
 	defer p.Unlock()
-	if s := p.hist.segs[0]; s.packed == nil || s.events != nil {
-		t.Fatal("the finished fight is not compressed")
+	if s := p.hist.segs[0]; len(s.packed) != 2 || len(s.events) != 0 {
+		t.Fatalf("finished fight: %d packed, %d plain chunks", len(s.packed), len(s.events))
 	}
-	if s := p.hist.segs[1]; s.packed != nil || len(s.events) == 0 {
-		t.Fatal("the running fight must stay readable")
+	if s := p.hist.segs[1]; len(s.packed) != 1 || len(s.events) != 1 {
+		t.Fatalf("running fight: %d packed, %d plain chunks, want the full one packed", len(s.packed), len(s.events))
+	}
+}
+
+// backlogJSON is every event a client connecting now gets, as sent.
+func backlogJSON(t *testing.T, p *eventPublisher, o historyOpts) []string {
+	t.Helper()
+	ch := make(chan []event.IEvent, 1000)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.addClientWithHistory(ctx, ch, o)
+	var out []string
+	for _, b := range drainAll(ch) {
+		text, err := json.Marshal(b)
+		if pc, ok := b[0].(*packedChunk); ok {
+			text, err = pc.text()
+		}
+		var evs []json.RawMessage
+		if err == nil {
+			err = json.Unmarshal(text, &evs)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range evs {
+			out = append(out, string(e))
+		}
+	}
+	return out
+}
+
+// mixedFight has one event in three that overlays do not get.
+func mixedFight(p *eventPublisher, n int) {
+	for i := 0; i < n; i++ {
+		at := int64(1000 + i/100)
+		p.publish(condAt(at, "7", uint32(i%7)))
+		p.publish(dmgAt(at))
+		p.publish(&event.EventSkillStop{EventBase: event.EventBase{EventId: event.EventIdSkillStop, At: at, Id: "7"}})
+		if i%500 == 0 {
+			p.flushNow()
+		}
+	}
+	p.flushNow()
+}
+
+func TestMidFightClientGetsTheSameEventsPackedOrNot(t *testing.T) {
+	_, plain, _ := sourceFixture(t)
+	plain.histPacking = true // as if a run never ended: nothing gets compressed
+	mixedFight(plain, 3000)
+	_, packed, _ := sourceFixture(t)
+	mixedFight(packed, 3000)
+	waitPacked(t, packed)
+	if s := packed.hist.segs[0]; len(s.packed) == 0 || len(plain.hist.segs[0].packed) != 0 {
+		t.Fatal("the fixture compares nothing")
+	}
+	for name, o := range map[string]func(*eventPublisher) historyOpts{
+		"main window": func(*eventPublisher) historyOpts { return historyOpts{} },
+		"overlay": func(p *eventPublisher) historyOpts {
+			return historyOpts{currentOnly: true, filter: p.overlayFilter, overlay: true}
+		},
+	} {
+		want, got := backlogJSON(t, plain, o(plain)), backlogJSON(t, packed, o(packed))
+		if len(want) < 6000 || strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("%s: got %d events, want the same %d", name, len(got), len(want))
+		}
+	}
+}
+
+func TestReplayStaysHiddenFromOverlaysWhenPacked(t *testing.T) {
+	_, p, _ := sourceFixture(t)
+	mixedFight(p, 1500)
+	waitPacked(t, p)
+	p.SetOverlayGated(true)
+	if got := backlogJSON(t, p, historyOpts{currentOnly: true, filter: p.overlayFilter, overlay: true}); len(got) != 0 {
+		t.Fatalf("an overlay got %d replay events", len(got))
 	}
 }
 
@@ -123,7 +197,8 @@ func TestEvictedPackedSegmentKeepsItsOwner(t *testing.T) {
 	h.startSegment(100, false)
 	h.append([]event.IEvent{dmgAt(100)})
 	pc, _ := packChunk(h.segs[0].events[0], map[condKey]bool{})
-	h.setPacked(h.segs[0].seq, []*packedChunk{pc})
+	job := packJob{h.segs[0].seq, h.segs[0].events, nil}
+	h.setPacked(job, []*packedChunk{pc})
 	h.setBudget(1)
 	h.append([]event.IEvent{dmgAt(101)})
 	if len(h.segs) != 1 || h.lostOwner == nil {
@@ -134,7 +209,7 @@ func TestEvictedPackedSegmentKeepsItsOwner(t *testing.T) {
 func TestSetPackedIgnoresAnOldSource(t *testing.T) {
 	var h eventHistory
 	h.append([]event.IEvent{dmgAt(1)})
-	old := h.segs[0].seq
+	old := packJob{h.segs[0].seq, h.segs[0].events, nil}
 	h.reset()
 	h.append([]event.IEvent{dmgAt(1)})
 	h.setPacked(old, []*packedChunk{{}})
