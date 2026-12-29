@@ -6,13 +6,7 @@ import type { CcCover } from '@/lib/skillCcCoverage';
 import type { CcValueSummary } from '@/lib/ccValues';
 import DTooltip from '../../ui/DTooltip.vue';
 import CcTip from './CcTip.vue';
-
-export interface DetailLine {
-    key: string;
-    label: string;
-    /** Chip groups, drawn left to right with a divider between. A chip with total 0 is an empty slot. */
-    sections: { key: string; chips: CcCover[] }[];
-}
+import type { DetailLine } from './skillTableModel';
 
 defineProps<{
     lines: DetailLine[];

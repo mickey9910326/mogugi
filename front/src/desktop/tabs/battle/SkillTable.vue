@@ -8,43 +8,14 @@ const openPlus = sharedRef<{ owner: symbol; skillId: number } | null>(null);
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getMabiNameColor, humanReadableNumber } from '@/lib/util';
-import type { DetailColumn } from '@/lib/skillColumns';
-import { buildSkillRows, limitRows, type SkillRow } from '@/lib/skillRows';
-import { CC_MERGE_MAP } from '@/lib/effectTimeline';
-import { skillCcCoverage } from '@/lib/skillCcCoverage';
-import { plusCandidates } from '@/lib/skillCcCandidates';
-import { ARCANA_NAMES, type ArcanaId } from '@/lib/arcanaTable';
-import { effectiveSkillCcs } from '@/lib/skillCcLists';
-import type { EntityConditionState, EntityDamage } from '@/eventActor';
-import { useContextMenu, type MenuItem } from '../../ui/useContextMenu';
-import {
-    setSkillCcList, skillCcModel,
-} from './skillCcSettings';
+import { limitRows, type SkillRow } from '@/lib/skillRows';
+import { useContextMenu } from '../../ui/useContextMenu';
+import { addCcItems, allSkillRows, detailLines, removeCcItems, trackableCcs, type SkillTableProps } from './skillTableModel';
 import CcIconGrid from './CcIconGrid.vue';
-import SkillDetailLines, { type DetailLine } from './SkillDetailLines.vue';
+import SkillDetailLines from './SkillDetailLines.vue';
 import { numWidth } from './playerColumns';
-import type { CcValueSummary } from '@/lib/ccValues';
-import type { PlayerVM } from './battleTypes';
 
-const props = defineProps<{
-    vm: PlayerVM;
-    columns: DetailColumn[];
-    /** 0 = unlimited */
-    limit: number;
-    showAll: boolean;
-    showPet: boolean;
-    minAt: number | null;
-    maxAt: number | null;
-    skillName: (id: number) => string;
-    /** 詳細 mode: a detail block under each skill row. */
-    detailed: boolean;
-    /** Boss history for the hit's target, or the player's own for common/arcana. */
-    historyOf: (section: 'boss' | 'self', hit: EntityDamage) => EntityConditionState[];
-    /** CCs seen in the fight on the targets hit / on the player; unseen ones are hidden. */
-    seen: { boss: Set<number>; self: Set<number> };
-    /** CC value summaries for the tooltips, built once per player and range. */
-    values?: { boss: Map<number, CcValueSummary>; self: Map<number, CcValueSummary> };
-}>();
+const props = defineProps<SkillTableProps>();
 const emit = defineEmits<{
     hits: [skillId: number];
     menu: [e: MouseEvent, row: SkillRow];
@@ -52,18 +23,7 @@ const emit = defineEmits<{
     'update:detailed': [value: boolean];
 }>();
 
-const all = computed(() => buildSkillRows({
-    damages: props.vm.damages,
-    skillUses: props.vm.skillUses,
-    showPet: props.showPet,
-    minAt: props.minAt,
-    maxAt: props.maxAt,
-    skillName: props.skillName,
-    playerSpanSec: props.vm.spanSec,
-    activeSec: props.vm.activeSec,
-    excluded: props.vm.excluded,
-    totalDamage: props.vm.total,
-}));
+const all = computed(() => allSkillRows(props));
 const limited = computed(() => limitRows(all.value, props.limit, props.showAll));
 
 // The last four tracks reuse the player row's widths; the table shares the row's
@@ -73,44 +33,15 @@ const cols = computed(() => ['minmax(120px,1fr)', '60px']
     .concat((['total', 'dps', 'active', 'share'] as const).map(numWidth))
     .join(' '));
 
-// A player's merged lists (通用 + 秘法), filtered by what was seen on this player's fight.
-const effective = computed(() => effectiveSkillCcs(skillCcModel.value, props.vm.arcana || null));
-const slots = computed(() => {
-    const keep = (ids: number[], side: 'boss' | 'self') => ids.filter(id => props.seen[side].has(CC_MERGE_MAP[id] ?? id));
-    return { boss: keep(effective.value.boss, 'boss'), self: keep(effective.value.self, 'self') };
-});
-
 // Every skill row renders every slot, so the same CC lines up down the table.
-const linesBySkill = computed(() => {
-    const out = new Map<number, DetailLine[]>();
-    if (!props.detailed) return out;
-    const defs = [
-        { key: 'boss' as const, ids: slots.value.boss },
-        { key: 'self' as const, ids: slots.value.self },
-    ].filter(d => d.ids.length > 0);
-    for (const row of limited.value.rows) {
-        const sections = defs.map(d => ({
-            key: d.key,
-            chips: skillCcCoverage({ hits: row.hits, ccIds: d.ids, historyOf: h => props.historyOf(d.key, h) }),
-        }));
-        // Always present so the ＋ stays reachable even with nothing tracked yet.
-        out.set(row.skillId, [{ key: 'cc', label: 'CC 覆蓋', sections }]);
-    }
-    return out;
-});
+const linesBySkill = computed(() => detailLines(props, limited.value.rows));
 
 const ctx = useContextMenu();
-const arcanaName = () => (props.vm.arcana ? ARCANA_NAMES[props.vm.arcana as ArcanaId] : undefined);
-const canon = (id: number) => CC_MERGE_MAP[id] ?? id;
-const KIND_LABEL = { boss: 'BOSS', self: '自身' } as const;
 
 // ＋ popover: seen-but-untracked CCs, one popover open at a time.
 const uid = Symbol('skillTable');
 const plusFor = computed(() => (openPlus.value?.owner === uid ? openPlus.value.skillId : null));
-const candidates = computed(() => plusCandidates({
-    targetSeen: props.seen.boss, selfSeen: props.seen.self,
-    boss: effective.value.boss, common: effective.value.self, arcana: null,
-}));
+const candidates = computed(() => trackableCcs(props));
 
 // Fixed to the viewport (teleported), so the table's scroller never clips it.
 const GAP = 2;
@@ -158,36 +89,10 @@ onBeforeUnmount(() => {
     if (openPlus.value?.owner === uid) openPlus.value = null;
 });
 
-function pickCandidate(e: MouseEvent, kind: 'boss' | 'self', id: number) {
-    const m = skillCcModel.value;
-    const items: MenuItem[] = [
-        { label: '加到通用', action: () => setSkillCcList('common', kind, [...m.common[kind], id]) },
-    ];
-    const an = arcanaName();
-    const a = props.vm.arcana;
-    if (an && a) {
-        items.push({ label: `加到〈${an}〉`, action: () => setSkillCcList(a, kind, [...(m.arcana[a]?.[kind] ?? []), id]) });
-    }
-    ctx.open(e, items);
-}
-
+const pickCandidate = (e: MouseEvent, kind: 'boss' | 'self', id: number) => ctx.open(e, addCcItems(props.vm.arcana, kind, id));
 function chipMenu(e: MouseEvent, section: string, id: number) {
     if (section !== 'boss' && section !== 'self') return;
-    const kind = section;
-    const m = skillCcModel.value;
-    const drop = (l: number[]) => l.filter(x => canon(x) !== canon(id));
-    const has = (l: number[]) => l.some(x => canon(x) === canon(id));
-    const items: MenuItem[] = [];
-    if (has(m.common[kind])) {
-        items.push({ label: `從通用 ${KIND_LABEL[kind]} 移除`, action: () => setSkillCcList('common', kind, drop(m.common[kind])) });
-    }
-    const a = props.vm.arcana;
-    if (a && has(m.arcana[a]?.[kind] ?? [])) {
-        items.push({
-            label: `從〈${arcanaName() ?? ''}〉${KIND_LABEL[kind]} 移除`,
-            action: () => setSkillCcList(a, kind, drop(m.arcana[a]?.[kind] ?? [])),
-        });
-    }
+    const items = removeCcItems(props.vm.arcana, section, id);
     if (items.length) ctx.open(e, items);
 }
 
