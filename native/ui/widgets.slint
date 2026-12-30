@@ -133,11 +133,13 @@ export component Btn inherits Rectangle {
     min-width: root.text == "" ? self.height : 0px;
     border-radius: Theme.radius;
     border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : root.primary ? Theme.accent : root.danger ? Theme.err : root.active ? Theme.accent : Theme.line;
-    background: root.primary ? (area.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
+    // Dark text on a faded accent cannot be read.
+    property <bool> filled: root.primary && root.enabled;
+    border-color: focus.has-focus ? Theme.accent : root.filled ? Theme.accent : root.danger ? Theme.err : root.active ? Theme.accent : Theme.line;
+    background: root.filled ? (area.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
         : area.has-hover && root.enabled ? Theme.line : Theme.surface-2;
     opacity: root.enabled ? 1 : 0.45;
-    property <color> ink: root.primary ? #16181d : root.danger ? Theme.err : root.active ? Theme.accent : Theme.text;
+    property <color> ink: root.filled ? #16181d : root.danger ? Theme.err : root.active ? Theme.accent : Theme.text;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
@@ -1005,7 +1007,7 @@ export component LabelSwitch inherits HorizontalLayout {
     accessible-label: root.text;
     accessible-checked: root.checked;
     accessible-action-default => { root.toggled(!root.checked); }
-    TouchArea {
+    area := TouchArea {
         horizontal-stretch: 0;
         mouse-cursor: pointer;
         clicked => { root.toggled(!root.checked); }
@@ -1018,7 +1020,7 @@ export component LabelSwitch inherits HorizontalLayout {
                     height: 16px;
                     border-radius: 7px;
                     border-width: 1px;
-                    border-color: root.checked ? Theme.accent : Theme.line;
+                    border-color: root.checked ? Theme.accent : area.has-hover ? Theme.dim : Theme.line;
                     background: root.checked ? Theme.accent : Theme.bg-deep;
                     Rectangle { x: root.checked ? 16px : 2px; y: 2px; width: 10px; height: 10px; border-radius: 5px; background: root.checked ? Theme.bg-deep : Theme.dim; }
                 }
