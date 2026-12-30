@@ -1,4 +1,4 @@
 pub mod engine;
 mod pages;
-mod speech;
+pub mod speech;
 mod text;

@@ -22,6 +22,19 @@ use tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 /// One message for the scripts: `__on(kind, a, b)`.
 struct Msg(&'static str, String, String);
 
+/// The kind of the message that ends the engine; the scripts never see it.
+const STOP: &str = "stop";
+
+/// The scripts' sockets by id. Their threads follow the flags, also once the engine is gone.
+#[derive(Default)]
+struct Sockets(HashMap<u32, Arc<AtomicBool>>);
+
+impl Drop for Sockets {
+    fn drop(&mut self) {
+        self.0.values().for_each(|closed| closed.store(true, Ordering::Relaxed));
+    }
+}
+
 /// What the scripts send out.
 pub enum Out {
     /// The newest state of a view.
@@ -76,6 +89,11 @@ impl Engine {
         let _ = self.tx.send(Msg(kind, a.into(), b.into()));
     }
 
+    /// Ends the scripts and their thread; anything sent later is dropped.
+    pub fn stop(&self) {
+        let _ = self.tx.send(Msg(STOP, String::new(), String::new()));
+    }
+
     /// Delivers a desktop event; `json` may be empty.
     pub fn event(&self, name: &str, json: &str) {
         let _ = self.tx.send(Msg("event", name.into(), json.into()));
@@ -99,9 +117,8 @@ fn run(s: Setup, tx: Sender<Msg>, rx: Receiver<Msg>, out: Rc<dyn Fn(Out)>) {
         let r = install(&c, &s, tx, out).and_then(|()| c.eval::<(), _>(s.script));
         r.catch(&c).map_err(|e| eprintln!("{role}: {e}")).is_ok()
     });
-    if !started {
-        return;
-    }
+    // Without its script a window would stay empty for good; see the panic hook in main.
+    assert!(started, "the {role} script did not start");
     loop {
         // Stops at each job that throws; the rejection handler above has logged it.
         ctx.with(|c| while c.drain_jobs().is_err() {});
@@ -116,6 +133,9 @@ fn run(s: Setup, tx: Sender<Msg>, rx: Receiver<Msg>, out: Rc<dyn Fn(Out)>) {
             Err(RecvTimeoutError::Timeout) => Msg("timer", String::new(), String::new()),
             Err(RecvTimeoutError::Disconnected) => return,
         };
+        if kind == STOP {
+            return;
+        }
         ctx.with(|c| {
             let r = c.globals().get::<_, Function>("__on").and_then(|f| f.call::<_, ()>((kind, a, b)));
             if let Err(e) = r.catch(&c) {
@@ -161,11 +181,11 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) ->
     host.set("voices", Function::new(c.clone(), || serde_json::to_string(&crate::speech::voices()).unwrap_or_default())?)?;
     host.set("textWidth", Function::new(c.clone(), |t: String, bold: bool, mono: bool| crate::text::width(&t, bold, mono))?)?;
 
-    let open: Rc<RefCell<HashMap<u32, Arc<AtomicBool>>>> = Default::default();
+    let open: Rc<RefCell<Sockets>> = Default::default();
     let o = open.clone();
     let ws_open = move |id: u32, url: String| {
         let closed = Arc::new(AtomicBool::new(false));
-        o.borrow_mut().insert(id, closed.clone());
+        o.borrow_mut().0.insert(id, closed.clone());
         let t = tx.clone();
         std::thread::spawn(move || {
             if let Err(e) = follow_socket(port, &url, &closed, |kind, text| t.send(Msg(kind, id.to_string(), text)).is_ok()) {
@@ -176,7 +196,7 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) ->
     };
     host.set("wsOpen", Function::new(c.clone(), ws_open)?)?;
     let ws_close = move |id: u32| {
-        if let Some(closed) = open.borrow_mut().remove(&id) {
+        if let Some(closed) = open.borrow_mut().0.remove(&id) {
             closed.store(true, Ordering::Relaxed);
         }
     };

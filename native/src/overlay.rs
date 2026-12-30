@@ -3,6 +3,7 @@
 //! Only while the layout is edited there is one over the whole game.
 
 use crate::{Args, Engine, GameIcons, Out, OverlayEditor, OverlayInput, OverlayWindow, OvCell, OvEdit, OvLayer, OvMember, OvPath, OvRect, OvText, OvTile, adopt, icons, start_engine, view, win, wire_common, with_app};
+use mogugi_native::speech;
 use serde::Deserialize;
 use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, Timer, TimerMode};
 use std::{
@@ -245,7 +246,10 @@ impl Overlay {
         });
     }
 
+    /// Ends the script too; dropping an overlay without this leaves it running.
     pub fn stop(&self) {
+        self.engine.stop();
+        speech::stop();
         self.tidy.stop();
         self.close();
     }

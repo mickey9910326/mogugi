@@ -149,10 +149,12 @@ impl App {
 
     fn overlay_command(&self, command: &str, json: &str) {
         match command {
-            "open" => drop(self.overlay.replace(Some(overlay::Overlay::new(&self.args)))),
-            "close" => {
+            "open" | "close" => {
                 if let Some(o) = self.overlay.take() {
                     o.stop();
+                }
+                if command == "open" {
+                    self.overlay.replace(Some(overlay::Overlay::new(&self.args)));
                 }
             }
             _ => {
@@ -213,7 +215,18 @@ fn leave(engine: &Engine) {
     });
 }
 
+/// A panic on any thread ends the program, so the backend starts it anew
+/// instead of leaving a window that shows nothing more.
+fn end_on_panic() {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        report(p);
+        std::process::exit(101);
+    }));
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    end_on_panic();
     let args = args();
     win::start()?;
     places::load(&args.windows);
