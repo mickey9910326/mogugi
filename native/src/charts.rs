@@ -87,6 +87,10 @@ impl Charts {
         }
     }
 
+    pub fn use_font(&self) {
+        self.0.borrow().values().for_each(|c| view::use_font(&c.ui));
+    }
+
     pub fn save_places(&self) {
         self.0.borrow().values().for_each(|c| places::save_now(&c.ui, c.kind));
     }

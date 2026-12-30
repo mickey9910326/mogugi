@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Act, Alert, Btn, Dialog, Dim, Field, Icon, IconBtn, Label, LabelSwitch, Mdi, Segmented, Theme, TipArea } from "../widgets.slint";
+import { Act, Alert, Btn, Dialog, Dim, Field, FilterSelect, Icon, IconBtn, Label, LabelSwitch, Mdi, Segmented, Theme, TipArea } from "../widgets.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct SetCheck { label: string, ok: bool, dim: bool }
@@ -7,7 +7,7 @@ export struct SetCheck { label: string, ok: bool, dim: bool }
 export struct SettingsVm {
     loaded: bool, path: string, load-error: string, fetch-error: string,
     mem: string, mem-error: string, auto-port: bool, port: string, port-error: string,
-    labels: int, place: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
+    fonts: [string], font: int, labels: int, place: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
     url: string, url-copied: bool, allow-lan: bool, lan-urls: [string], lan-hint: string,
     pcap: bool, packet-log: bool, packing: bool, log-usage: string, pcap-usage: string, chat-usage: string,
     armed: string, chat-confirm: bool, can-save: bool, save-error: string, saved: bool, hints: [string],
@@ -170,6 +170,12 @@ export component SettingsTab inherits Rectangle {
                     }
                     Section {
                         title: "介面";
+                        Name { text: "字體"; }
+                        HorizontalLayout {
+                            alignment: start;
+                            FilterSelect { width: 277px; options: root.vm.fonts; index: root.vm.font; placeholder: "預設（微軟正黑體）"; picked(i) => { Act.int("settings.font", i); } }
+                        }
+                        Hint { text: "主視窗、圖表視窗與 overlay 的文字；表格裡的數字維持等寬字體。只列出支援繁體中文的字體。立即生效。"; }
                         Name { text: "分頁位置"; }
                         HorizontalLayout {
                             alignment: start;

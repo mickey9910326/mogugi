@@ -1,5 +1,6 @@
 // Works out where everything in an overlay frame goes, so the windows only draw boxes, icons and texts.
 // Positions are in stage units, before the scale setting.
+import { ref } from 'vue';
 import type { DpsOverlayVM } from '@/lib/overlayModel';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';
@@ -30,8 +31,13 @@ export interface Box { h: number; /** What is painted, panel and glow included. 
 export const emptyLayer = (): Layer => ({ paths: [], rects: [], tiles: [], texts: [] });
 
 const widths = new Map<string, number>();
+const fonts = ref(0);
+/** Forgets the widths, and works out again what was placed by them. */
+export function fontChanged(): void { widths.clear(); fonts.value++; }
+
 /** The width of a text in px. */
 export function textWidth(text: string, size: number, bold = false, mono = false): number {
+    void fonts.value;
     const key = `${+bold}${+mono}${text}`;
     let w = widths.get(key);
     if (w === undefined) {

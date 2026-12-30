@@ -45,6 +45,7 @@ pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
 pub fn picture(ui: &MainWindow, context: &str, note: &str) -> Result<SharedPixelBuffer<Rgba8Pixel>, slint::PlatformError> {
     let shot = crate::win::quiet(BattleShot::new)?;
     icons::wire(&shot.global::<GameIcons>());
+    view::use_font(&shot);
     plot::wire(&shot.global::<Plot>());
     let (from, to) = (ui.global::<Battle>(), shot.global::<Battle>());
     macro_rules! copy { ($($p:ident),*) => { paste::paste! { $( to.[<set_ $p>](from.[<get_ $p>]()); )* } } }

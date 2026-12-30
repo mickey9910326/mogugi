@@ -76,6 +76,14 @@ macro_rules! views {
     } };
 }
 
+/// Every window has globals of its own, so each new one is told the font.
+pub fn use_font<'a, T: slint::ComponentHandle>(ui: &'a T)
+where
+    crate::Theme<'a>: slint::Global<'a, T>,
+{
+    ui.global::<crate::Theme>().set_font(mogugi_native::fonts::current().into());
+}
+
 /// Connects what every window with script content has: actions, tooltips and drawings.
 /// The actions of a chart window start with its prefix.
 #[macro_export]
@@ -107,5 +115,6 @@ macro_rules! wire_common {
         a.on_move(move |n, key, a, b| e(n, serde_json::json!({ "key": key.as_str(), "from": a, "to": b })));
         $crate::plot::wire(&slint::ComponentHandle::global::<$crate::Plot>(ui));
         $crate::icons::wire(&slint::ComponentHandle::global::<$crate::GameIcons>(ui));
+        $crate::view::use_font(ui);
     }};
 }

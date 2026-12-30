@@ -1,6 +1,7 @@
 import { computed, effectScope, ref, watch } from 'vue';
 import { useDesktopApp } from '@/desktop/useDesktopApp';
 import { captureView } from '@/desktop/shell/captureView';
+import { uiFont } from '@/desktop/uiFont';
 import { useToast } from '@/desktop/ui/useToast';
 import { tabLabelMode, tabPlace } from '@/desktop/tabLabelMode';
 import { emitDesktop } from '@/lib/desktopBridge';
@@ -36,6 +37,7 @@ export function start(): void {
             replay: sourceBannerText(source.value), replaying: source.value?.Mode === 'replay',
             message: session.value?.messageBox.value ?? '',
         })); // Also while hidden: the taskbar shows the window title.
+        watch(uiFont, f => emitDesktop('win:font', f), { immediate: true });
         const { items } = useToast();
         publish('toasts', () => items.map(t => t.text), { every: 0 });
         startMenus();

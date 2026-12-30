@@ -15,6 +15,7 @@ Why: the rules exist once, their vitest tests hold for both UIs, and no browser 
 | Where | What |
 |---|---|
 | `front/src/native/` | browser stand-ins, `publish`, `onActions`, one file per tab in `tabs/` |
+| `native/src/fonts.rs` | the font of all windows (`Theme.font`), chosen in the settings; a new window calls `view::use_font` |
 | `front/native.build.mjs` | bundles them to `native/gen/main.js` and `overlay.js` |
 | `native/src/engine.rs` | the interpreter on its own thread, with HTTP, sockets and SQLite |
 | `native/src/view.rs` | JSON → Slint globals: `views!`, `adopt!`, `wire_common!` |

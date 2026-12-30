@@ -36,6 +36,7 @@ const ENTRIES: Entry[] = [
     { key: 'chatKindVisibility', section: 'ui', name: 'chatKinds', json: true },
     { key: 'tabLabelMode', section: 'ui', name: 'tabLabels', json: false },
     { key: 'tabPlace', section: 'ui', name: 'tabPlace', json: false },
+    { key: 'font', section: 'ui', name: 'font', json: false },
 ];
 const byKey = new Map(ENTRIES.map(e => [e.key, e]));
 

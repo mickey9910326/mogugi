@@ -698,7 +698,7 @@ export component ChartWindow inherits Window {
     min-width: 554px;
     min-height: 323px;
     background: Theme.bg;
-    default-font-family: "Microsoft JhengHei";
+    default-font-family: Theme.font;
     default-font-size: 15px;
     if root.skill && ChartVms.head.ready: SkillPage {}
     if !root.skill && ChartVms.cond.ready: CondPage { width: parent.width; height: parent.height; }

@@ -14,7 +14,7 @@ import { onHost } from './prelude';
 import { onActions, publish } from './view';
 import { mount } from './vue';
 import {
-    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, gridBox, rect, text, tilesBox, textWidth, union,
+    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fontChanged, gridBox, rect, text, tilesBox, textWidth, union,
     type Box, type Layer, type TileStyle,
 } from './overlayDraw';
 
@@ -50,6 +50,7 @@ export function start(): void {
     mount(() => {
         const size = reactive({ w: 1920, h: 1080 });
         const known = ref(false);
+        onHost('font', fontChanged);
         onHost('stage', (w, h) => { size.w = +w; size.h = +h; known.value = true; });
 
         const f = useOverlayFrames({

@@ -1,7 +1,8 @@
 // The settings tab; the same choices as SettingsTab.vue and AboutSection.vue.
-import { watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useSession } from '@/desktop/session';
 import { setTabLabelMode, setTabPlace, TAB_LABEL_OPTIONS, TAB_PLACES, tabLabelMode, tabPlace } from '@/desktop/tabLabelMode';
+import { setUiFont, uiFont } from '@/desktop/uiFont';
 import { NPCAP_URL, useCaptureChecks, useSettings } from '@/desktop/tabs/settings/useSettings';
 import { humanReadableBytes } from '@/lib/battleFilter';
 import type { LogKind } from '@/lib/logsApi';
@@ -17,6 +18,9 @@ export const settings: TabSetup = active => {
     // The tab is kept between switches; sizes may have changed meanwhile.
     watch(active, on => { if (on) void s.refreshUsage(); });
 
+    // Looked up when the tab is first open, as it goes through every font of the system.
+    const fonts = computed<string[]>(() => JSON.parse(__host.fonts()));
+
     publish('settings.page', () => {
         const file = s.file.value;
         const lan = s.effectiveLan.value;
@@ -25,6 +29,7 @@ export const settings: TabSetup = active => {
             loaded: !!file, path: s.cfgPath.value || '讀取中…', loadError: s.loadError.value, fetchError: s.fetchError.value,
             mem: s.memText.value, memError: s.memError.value,
             autoPort: s.draft.autoPort, port: s.portText.value, portError: s.portError.value ?? '',
+            fonts: fonts.value, font: fonts.value.indexOf(uiFont.value),
             labels: TAB_LABEL_OPTIONS.findIndex(o => o.value === tabLabelMode.value), place: TAB_PLACES.indexOf(tabPlace.value),
             web: file?.dpsDisplay === 'web' ? 1 : 0, switching: s.switching.value, switchError: s.switchError.value,
             autoBrowser: s.draft.autoOpenBrowser, autoUpdate: !!s.draft.autoCheckUpdate,
@@ -49,6 +54,7 @@ export const settings: TabSetup = active => {
         allowLan: (v: boolean) => { s.draft.allowLan = v; },
         pcap: (v: boolean) => { s.draft.savePcapng = v; },
         packetLog: (v: boolean) => { s.draft.savePacketLog = v; },
+        font: (i: number) => setUiFont(fonts.value[i] ?? ''),
         labels: (i: number) => setTabLabelMode(TAB_LABEL_OPTIONS[i].value),
         place: (i: number) => setTabPlace(TAB_PLACES[i]),
         web: (i: number) => { if (!s.switching.value) void s.switchDps(i === 1 ? 'web' : 'desktop'); },

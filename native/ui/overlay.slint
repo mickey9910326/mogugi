@@ -95,7 +95,7 @@ component TextView {
         height: root.height;
         text: root.t.text;
         color: dark ? #000000cc : Theme.rgb(root.t.color);
-        font-family: root.t.mono ? Theme.num-font : "Microsoft JhengHei";
+        font-family: root.t.mono ? Theme.num-font : Theme.font;
         font-weight: root.t.bold ? 700 : 400;
         font-size: root.t.size * root.grow;
         horizontal-alignment: root.t.center ? center : left;
@@ -130,7 +130,7 @@ component OverlayBase inherits Window {
     no-frame: true;
     always-on-top: true;
     background: transparent;
-    default-font-family: "Microsoft JhengHei";
+    default-font-family: Theme.font;
     default-font-size: 13px;
 }
 

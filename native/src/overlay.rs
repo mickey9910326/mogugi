@@ -105,6 +105,15 @@ impl Overlay {
         }
     }
 
+    pub fn use_font(&self) {
+        self.frames.borrow().values().for_each(|f| view::use_font(&f.ui));
+        if let Some(e) = &*self.editor.borrow() {
+            view::use_font(e);
+        }
+        // Its script places everything by the widths of the texts.
+        self.engine.message("font", "");
+    }
+
     /// A message `win:overlay-*` of the backend, without that prefix.
     pub fn command(&self, name: &str, json: &str) {
         match name {
@@ -277,6 +286,7 @@ impl Frame {
     fn new(area: (i32, i32, u32, u32), layer: &OvLayer) -> Result<Frame, slint::PlatformError> {
         let ui = win::quiet(OverlayWindow::new)?;
         icons::wire(&ui.global::<GameIcons>());
+        view::use_font(&ui);
         let f = Frame { ui, area: Cell::new(area), used: Cell::new(Instant::now()) };
         f.fill(layer);
         place(f.ui.window(), area);

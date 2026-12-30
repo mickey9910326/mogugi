@@ -179,6 +179,7 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) ->
     host.set("speak", Function::new(c.clone(), speak)?)?;
     host.set("speakStop", Function::new(c.clone(), crate::speech::stop)?)?;
     host.set("voices", Function::new(c.clone(), || serde_json::to_string(&crate::speech::voices()).unwrap_or_default())?)?;
+    host.set("fonts", Function::new(c.clone(), || serde_json::to_string(&crate::fonts::chinese()).unwrap_or_default())?)?;
     host.set("textWidth", Function::new(c.clone(), |t: String, bold: bool, mono: bool| crate::text::width(&t, bold, mono))?)?;
 
     let open: Rc<RefCell<Sockets>> = Default::default();

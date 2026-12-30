@@ -12,7 +12,10 @@ mod tabs;
 mod view;
 mod win;
 
-use mogugi_native::engine::{Engine, Mailbox, Out, Setup};
+use mogugi_native::{
+    engine::{Engine, Mailbox, Out, Setup},
+    fonts,
+};
 use slint::{ComponentHandle, Weak};
 use std::{
     cell::RefCell,
@@ -110,6 +113,15 @@ impl App {
                 }
             }
             "win:chart-close" => self.charts.close(&serde_json::from_str::<String>(json).unwrap_or_default()),
+            "win:font" => {
+                if fonts::choose(&serde_json::from_str::<String>(json).unwrap_or_default()) {
+                    view::use_font(&self.ui);
+                    self.charts.use_font();
+                    if let Some(o) = &*self.overlay.borrow() {
+                        o.use_font();
+                    }
+                }
+            }
             "replay:open" => {
                 let import = serde_json::from_str::<serde_json::Value>(json).is_ok_and(|v| v["importBattles"] == true);
                 dialog::pick_recording(move |path| {

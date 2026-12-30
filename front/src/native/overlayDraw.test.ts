@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { computed } from 'vue';
 import type { TileVM } from '@/lib/overlayTiles';
-import { add, alertsBox, clusters, dpsBox, emptyLayer, gridBox, panelColor, sweepPath, tilesBox, wrap, type TileStyle } from './overlayDraw';
+import { add, alertsBox, clusters, dpsBox, emptyLayer, fontChanged, gridBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
 
 // Every letter is half as wide as the text is high.
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
@@ -85,4 +86,15 @@ describe('shapes', () => {
         expect(ids([box('a', 0, 10), box('b', 10, 10)])).toEqual(['a', 'b']);
         expect(ids([box('a', 0, 10), box('b', 15, 10), box('c', 8, 10)])).toEqual(['abc']);
     });
+});
+
+it('measures again after the font changed', () => {
+    const w = computed(() => textWidth('font', 10));
+    expect(w.value).toBe(20);
+    vi.stubGlobal('__host', { textWidth: (s: string) => s.length });
+    expect(w.value).toBe(20);
+    fontChanged();
+    expect(w.value).toBe(40);
+    vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 });
+    fontChanged();
 });

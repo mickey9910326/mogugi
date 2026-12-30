@@ -25,7 +25,7 @@ import { Tray } from "tray.slint";
 export { ChartWindow, ChartVms, SkStat, SkHead, SkCond, SkGroup, SkNumber, SkLine, SkGroups, SkSide, SkSlot, SkColumns, SkHit, SkList, CondVm, CondRow, PickItem, PickSection, PickVm } from "charts.slint";
 export { OverlayWindow, OverlayEditor, OverlayInput, OvRect, OvText, OvTile, OvPath, OvLayer, OvEdit, OvCell, OvMember } from "overlay.slint";
 
-export { GameIcons, Act, Plot, Tick, Tips, TipVm, Cell, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm, Tray }
+export { Theme, GameIcons, Act, Plot, Tick, Tips, TipVm, Cell, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm, Tray }
 
 export component MainWindow inherits Window {
     title: Shell.app.phase != "ready" ? "mogugi"
@@ -36,7 +36,7 @@ export component MainWindow inherits Window {
     min-width: 720px;
     min-height: 480px;
     background: Theme.bg;
-    default-font-family: "Microsoft JhengHei";
+    default-font-family: Theme.font;
     default-font-size: 15px;
     private property <length> dot: 1phx;
     init => { Cc.dot = self.dot; }
