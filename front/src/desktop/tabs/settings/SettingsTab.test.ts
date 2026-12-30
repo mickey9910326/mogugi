@@ -196,7 +196,7 @@ describe('SettingsTab Npcap diagnostics', () => {
         await mountTab();
         const rows = Array.from(document.querySelectorAll('[data-check]')).map(r => [r.textContent!.trim(), r.getAttribute('data-ok')]);
         expect(rows).toEqual([
-            ['後端已連線', 'true'], ['Npcap 已安裝', 'true'], ['偵測到遊戲連線', 'false'], ['正在擷取封包', 'false'],
+            ['後端已連線', 'true'], ['Npcap 已安裝', 'true'], ['尚未偵測到遊戲連線', 'false'], ['未在擷取封包', 'false'],
         ]);
     });
 });

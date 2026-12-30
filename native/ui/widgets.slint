@@ -166,6 +166,18 @@ export component Btn inherits Rectangle {
 }
 
 /// A frameless icon button.
+/// Acts on the second click within 3 seconds.
+export component ConfirmBtn inherits Btn {
+    in property <string> ask;
+    in property <string> sure;
+    callback fire;
+    property <bool> armed;
+    text: root.armed ? root.sure : root.ask;
+    danger: root.armed;
+    clicked => { if (root.armed) { root.armed = false; root.fire(); } else { root.armed = true; } }
+    Timer { interval: 3s; running: root.armed; triggered => { root.armed = false; } }
+}
+
 export component IconBtn inherits Rectangle {
     in property <string> glyph;
     in property <string> tip;
@@ -536,7 +548,9 @@ export component CellGrid inherits Rectangle {
         border-width: root.dragging >= 0 && root.over == i && root.dragging != i ? 2px : c.marked || (hit.has-hover && (root.clickable || root.sortable)) ? 1px : 0px;
         border-color: Theme.accent;
         opacity: root.dragging == i ? 0.4 : 1;
-        GameIcon { x: c.text == "" ? (parent.width - self.width) / 2 : 1px; kind: root.kind; id: c.id; width: root.icon; }
+        pic := GameIcon { x: c.text == "" ? (parent.width - self.width) / 2 : 1px; kind: root.kind; id: c.id; width: root.icon; }
+        // The game has no picture for many conditions; the number tells them apart.
+        if pic.source.width == 0 && c.text == "" && c.id > 0: Text { text: c.id; color: Theme.dim; font-size: 10px; }
         if c.text != "": Label {
             x: root.icon + 4px;
             width: parent.width - self.x;

@@ -1,4 +1,4 @@
-import { Act, Btn, Cell, CellGrid, Check, Dialog, Dim, Field, GameIcons, Icon, Label, Mdi, Panel, ScrollView, SectionTitle, Segmented, SortList, SortRow, Theme } from "../widgets.slint";
+import { Act, Btn, Cell, CellGrid, Check, ConfirmBtn, Dialog, Dim, Field, GameIcons, Icon, Label, Mdi, Panel, ScrollView, SectionTitle, Segmented, SortList, SortRow, Theme } from "../widgets.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct SetView { open: bool, tab: int, list: bool }
@@ -122,7 +122,7 @@ component General inherits VerticalLayout {
     Setting { name: "無敵區"; hint: "BOSS 無敵的時段鋪上淡紅底"; Check { checked: BattleSet.general.invincible; toggled(v) => { Act.flag("battleSet.invincible", v); } } }
     Setting { name: "狀態列施放標記"; hint: "狀態列上的白色短線：每次施放或刷新該 CC"; Check { checked: BattleSet.general.ticks; toggled(v) => { Act.flag("battleSet.ticks", v); } } }
     SectionTitle { text: "自動選擇 BOSS 目標"; }
-    HorizontalLayout { alignment: start; Check { text: "在戰鬥頁籤自動選擇最新出現的 BOSS"; checked: BattleSet.general.auto; toggled(v) => { Act.flag("battleSet.auto", v); } } }
+    HorizontalLayout { alignment: start; Check { text: "在戰鬥分頁自動選擇最新出現的 BOSS"; checked: BattleSet.general.auto; toggled(v) => { Act.flag("battleSet.auto", v); } } }
     SectionTitle { text: "BOSS 清單"; note: "只影響自動選擇 BOSS 與只看 BOSS"; }
     RaceList { rows: BattleSet.general.bosses; removed(k) => { Act.text("battleSet.bossRemove", k); } }
     HorizontalLayout {
@@ -218,7 +218,7 @@ component DpsCc inherits VerticalLayout {
     HorizontalLayout {
         ModeSwitch {}
         Rectangle { horizontal-stretch: 1; }
-        Btn { small: true; text: "重設"; clicked => { Act.run("battleSet.ccReset"); } }
+        ConfirmBtn { small: true; ask: "重設"; sure: "確認重設"; fire => { Act.run("battleSet.ccReset"); } }
     }
     if !BattleSet.view.list: Dim { text: "右鍵圖示開啟選單；拖曳圖示調整順序。"; }
     for g in BattleSet.groups: CcGroup { g: g; }
@@ -227,8 +227,8 @@ component DpsCc inherits VerticalLayout {
 component Columns inherits VerticalLayout {
     spacing: 8px;
     HorizontalLayout {
-        Label { text: "技能圖表設定"; font-weight: 600; horizontal-stretch: 1; }
-        Btn { small: true; text: "重設"; clicked => { Act.run("battleSet.columnsReset"); } }
+        Label { text: "技能表欄位"; font-weight: 600; horizontal-stretch: 1; }
+        ConfirmBtn { small: true; ask: "重設"; sure: "確認重設"; fire => { Act.run("battleSet.columnsReset"); } }
     }
     Setting { name: "技能列數"; hint: "0 表示不限制"; Field { width: 92px; number: true; value: BattleSet.columns.limit; committed(t) => { Act.text("battleSet.limit", t); } } }
     Setting { name: "顯示寵物技能"; hint: "人偶一律計入，不受影響"; Check { checked: BattleSet.columns.pets; toggled(v) => { Act.flag("battleSet.pets", v); } } }
@@ -253,7 +253,7 @@ component SkillCcList inherits VerticalLayout {
     spacing: 4px;
     HorizontalLayout {
         Label { text: root.name; font-weight: 600; horizontal-stretch: 1; }
-        Btn { small: true; text: "重設"; clicked => { Act.text("battleSet.skillReset", root.key); } }
+        ConfirmBtn { small: true; ask: "重設"; sure: "確認重設"; fire => { Act.text("battleSet.skillReset", root.key); } }
     }
     Scroller {
         vertical-stretch: 1;
@@ -316,7 +316,7 @@ export component BattleSettings inherits Dialog {
     property <length> room: self.max-box-height - 138px;
     closed => { Act.run("battleSet.close"); }
     HorizontalLayout {
-        Segmented { options: ["一般", "DPS 圖表 CC", "技能圖表", "技能圖表 CC"]; index: BattleSet.view.tab; picked(i) => { Act.int("battleSet.tab", i); } }
+        Segmented { options: ["一般", "DPS 圖表 CC", "技能表欄位", "技能表 CC"]; index: BattleSet.view.tab; picked(i) => { Act.int("battleSet.tab", i); } }
         Rectangle { horizontal-stretch: 1; }
     }
     if BattleSet.view.tab == 3: SkillCc { height: min(646px, root.room); }

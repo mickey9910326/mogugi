@@ -102,6 +102,7 @@ export component SettingsTab inherits Rectangle {
             alignment: start;
             padding: 12px;
             padding-left: 16px;
+            padding-bottom: root.vm.can-save ? 60px : 12px;
             HorizontalLayout {
                 alignment: start;
                 VerticalLayout {
@@ -143,15 +144,16 @@ export component SettingsTab inherits Rectangle {
                             }
                             if root.vm.mem-error != "": Problem { text: root.vm.mem-error; }
                             Hint { text: "約略值，不是 mogugi 的總記憶體用量。超過時從最舊的一場戰鬥開始移除，調小可以省記憶體。白名單副本另有紀錄可查。"; }
+                            Option { text: "自動檢查更新"; hint: "啟動後與每小時檢查一次新版本。儲存後約 1 分鐘內生效。"; checked: root.vm.auto-update; toggled(v) => { Act.flag("settings.autoUpdate", v); } }
                             Option {
                                 text: "自動切換 port";
                                 hint: "port 被占用時自動往後找（8030 到 8040），並偵測已開啟的 mogugi。下次啟動生效。";
                                 checked: root.vm.auto-port;
                                 toggled(v) => { Act.flag("settings.autoPort", v); }
                             }
+                            Name { text: "網頁版 port"; }
                             HorizontalLayout {
                                 alignment: start;
-                                padding-top: 6px;
                                 Field {
                                     width: 369px;
                                     number: true;
@@ -163,7 +165,7 @@ export component SettingsTab inherits Rectangle {
                             }
                             if root.vm.port-error != "": Problem { text: root.vm.port-error; }
                             if root.vm.port-error == "": Hint {
-                                text: root.vm.auto-port ? "自動切換 port 開啟時此設定無效" : "網頁使用的 port；想同時使用不同家 DPS Meter 可以修改，建議 8030 到 8040。重啟後生效。";
+                                text: root.vm.auto-port ? "自動切換 port 開啟時此設定無效" : "網頁使用的 port；想同時使用不同家 DPS Meter 可以修改，建議 8030 到 8040。重新啟動後生效。";
                             }
                         }
                     }
@@ -172,13 +174,13 @@ export component SettingsTab inherits Rectangle {
                         Name { text: "分頁顯示"; }
                         HorizontalLayout {
                             alignment: start;
-                            Segmented { options: ["文字", "ICON", "文字+ICON"]; index: root.vm.labels; picked(i) => { Act.int("settings.labels", i); } }
+                            Segmented { options: ["文字", "圖示", "文字＋圖示"]; index: root.vm.labels; picked(i) => { Act.int("settings.labels", i); } }
                         }
-                        Hint { text: "上方分頁列顯示文字、ICON，或兩者都顯示。立即生效。"; }
+                        Hint { text: "上方分頁列顯示文字、圖示，或兩者都顯示。立即生效。"; }
                     }
                     if root.vm.loaded: Section {
-                        title: "網頁版UI設定";
-                        Name { text: "是否使用網頁版UI"; }
+                        title: "網頁版";
+                        Name { text: "使用網頁版"; }
                         HorizontalLayout {
                             alignment: start;
                             Segmented {
@@ -191,7 +193,6 @@ export component SettingsTab inherits Rectangle {
                         Hint { text: "是：另外在瀏覽器顯示 DPS，主視窗照常可用。立即生效。"; }
                         if root.vm.switch-error != "": Problem { text: root.vm.switch-error; }
                         Option { text: "啟動時自動開啟瀏覽器"; hint: "下次啟動生效。"; checked: root.vm.auto-browser; toggled(v) => { Act.flag("settings.autoBrowser", v); } }
-                        Option { text: "自動檢查更新"; hint: "啟動後與每小時檢查一次新版本。儲存後約 1 分鐘內生效。"; checked: root.vm.auto-update; toggled(v) => { Act.flag("settings.autoUpdate", v); } }
                         Name { text: "網頁版 URL"; }
                         UrlRow {
                             url: root.vm.url;
@@ -199,7 +200,7 @@ export component SettingsTab inherits Rectangle {
                             Btn { text: "開啟"; clicked => { Act.run("settings.open"); } }
                             Btn { text: root.vm.url-copied ? "已複製" : "複製"; clicked => { Act.run("settings.copyUrl"); } }
                         }
-                        Option { text: "允許區網連線"; hint: "允許同一區網的其他裝置連到網頁版。重啟後生效。"; checked: root.vm.allow-lan; toggled(v) => { Act.flag("settings.allowLan", v); } }
+                        Option { text: "允許區網連線"; hint: "允許同一區網的其他裝置連到網頁版。重新啟動後生效。"; checked: root.vm.allow-lan; toggled(v) => { Act.flag("settings.allowLan", v); } }
                         Name { text: "區網連線 URL"; }
                         for u in root.vm.lan-urls: UrlRow {
                             url: u;
@@ -210,20 +211,20 @@ export component SettingsTab inherits Rectangle {
                     }
                     if root.vm.loaded: Section {
                         title: "LOG 設定";
-                        HorizontalLayout { alignment: start; Btn { text: "開啟LOG資料夾"; clicked => { Act.run("settings.openLogs"); } } }
-                        Option { text: "保存封包原始紀錄（pcapng）"; hint: "pcapng 檔可用於其他家 DPS Meter 還原；會隨時間變大。重新啟動 mogugi 後生效。"; checked: root.vm.pcap; toggled(v) => { Act.flag("settings.pcap", v); } }
-                        Option { text: "保存LOG"; hint: "保存整個工作階段的事件紀錄（packet_log），供除錯使用，檔案可能很大。文字 LOG 一律保存。重新啟動 mogugi 後生效。"; checked: root.vm.packet-log; toggled(v) => { Act.flag("settings.packetLog", v); } }
-                        HorizontalLayout { alignment: start; padding-top: 6px; Btn { text: "打包當前LOG"; enabled: !root.vm.packing; clicked => { Act.run("settings.pack"); } } }
+                        HorizontalLayout { alignment: start; Btn { text: "開啟 LOG 資料夾"; clicked => { Act.run("settings.openLogs"); } } }
+                        Option { text: "保存封包原始紀錄（pcapng）"; hint: "pcapng 檔可用於其他家 DPS Meter 還原；會隨時間變大。重新啟動後生效。"; checked: root.vm.pcap; toggled(v) => { Act.flag("settings.pcap", v); } }
+                        Option { text: "保存除錯事件紀錄（packet_log）"; hint: "供開發者除錯使用，檔案可能很大。一般的文字 LOG 不受這個開關影響，一律保存。重新啟動後生效。"; checked: root.vm.packet-log; toggled(v) => { Act.flag("settings.packetLog", v); } }
+                        HorizontalLayout { alignment: start; padding-top: 6px; Btn { text: "打包目前的 LOG"; enabled: !root.vm.packing; clicked => { Act.run("settings.pack"); } } }
                         Hint { text: "用此功能打包除錯資訊給開發者"; }
                         Usage {
                             name: "LOG 使用空間";
                             size: root.vm.log-usage;
-                            Btn { text: root.vm.armed == "log" ? "確認清除" : "清除LOG"; clicked => { Act.text("settings.clear", "log"); } }
+                            Btn { danger: root.vm.armed == "log"; text: root.vm.armed == "log" ? "確認清除" : "清除 LOG"; clicked => { Act.text("settings.clear", "log"); } }
                         }
                         Usage {
                             name: "原始紀錄使用空間";
                             size: root.vm.pcap-usage;
-                            Btn { text: root.vm.armed == "pcap" ? "確認清除" : "清除原始紀錄"; clicked => { Act.text("settings.clear", "pcap"); } }
+                            Btn { danger: root.vm.armed == "pcap"; text: root.vm.armed == "pcap" ? "確認清除" : "清除原始紀錄"; clicked => { Act.text("settings.clear", "pcap"); } }
                         }
                         Usage {
                             name: "對話紀錄使用空間";
@@ -268,6 +269,22 @@ export component SettingsTab inherits Rectangle {
             }
         }
     }
+    // The button of the page is below the fold for most switches.
+    if root.vm.can-save: Rectangle {
+        y: parent.height - self.height;
+        height: 48px;
+        background: Theme.surface-2;
+        TouchArea {}
+        Rectangle { y: 0; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding: 8px;
+            padding-left: 16px;
+            spacing: 12px;
+            alignment: start;
+            Btn { primary: true; text: "儲存"; clicked => { Act.run("settings.save"); } }
+            Label { text: "有尚未儲存的變更"; color: Theme.warn; overflow: clip; }
+        }
+    }
     if root.vm.chat-confirm: Dialog {
         width: parent.width;
         height: parent.height;
@@ -279,7 +296,7 @@ export component SettingsTab inherits Rectangle {
             alignment: end;
             spacing: 8px;
             Btn { text: "取消"; clicked => { Act.run("settings.chatCancel"); } }
-            Btn { primary: true; text: "清除"; clicked => { Act.run("settings.chatClear"); } }
+            Btn { danger: true; text: "清除"; clicked => { Act.run("settings.chatClear"); } }
         }
     }
 }

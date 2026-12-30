@@ -220,10 +220,10 @@ export function useCaptureChecks(connected: () => boolean) {
         npcapOk: false, gameDetected: false, capturing: false, lastPacketAt: 0,
     });
     const checks = computed(() => [
-        { label: '後端已連線', ok: connected(), dim: false },
-        { label: 'Npcap 已安裝', ok: status.value.npcapOk, dim: false },
-        { label: '偵測到遊戲連線', ok: status.value.gameDetected, dim: !connected() },
-        { label: '正在擷取封包', ok: status.value.capturing, dim: !connected() },
+        { label: connected() ? '後端已連線' : '後端未連線', ok: connected(), dim: false },
+        { label: status.value.npcapOk ? 'Npcap 已安裝' : 'Npcap 未安裝', ok: status.value.npcapOk, dim: false },
+        { label: status.value.gameDetected ? '偵測到遊戲連線' : '尚未偵測到遊戲連線', ok: status.value.gameDetected, dim: !connected() },
+        { label: status.value.capturing ? '正在擷取封包' : '未在擷取封包', ok: status.value.capturing, dim: !connected() },
     ]);
 
     onMounted(async () => {
