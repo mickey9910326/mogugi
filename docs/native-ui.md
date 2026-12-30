@@ -107,6 +107,11 @@ a script that does not start, ends the UI with an error, and the backend starts 
 `./build.ps1 -Test` runs these, clippy and the Go tests.
 `native/measure.ps1` prints memory and CPU of the running programs.
 
+`go run ./tools/bench` measures a build: start, memory and the CPU in a fight, in about a minute. It runs a copy
+on a hidden desktop and only replays, so mogugi may be capturing meanwhile. Name two builds to compare them. The
+recording is not in the repo: `../mogugi-fixtures/bench/` holds `raid.ndjson.gz`, whose last 45 s have the time they
+are due (`"Ms"`, see `pacedAt`), and `data/` with the records the tabs show. It needs an activated `bin/license.dat`.
+
 ## Looking at it
 
 `MOGUGI_UI_SNAPSHOTS=<folder>`: a file `<name>.want` in that folder is answered with `<name>.png`,
