@@ -42,6 +42,12 @@ describe('memberFilter', () => {
         expect(isSetMember(null)).toBe(false);
     });
 
+    it('memberRows puts self first, in the roster or not, and keeps the roster order', () => {
+        const [me, b] = [{ Id: '1', Name: 'Me' }, { Id: '2', Name: 'B' }];
+        const both = [{ name: 'Me', isSelf: true }, { name: 'B', isSelf: false }];
+        expect([[me, b], [b, me], [b]].map(r => memberRows(r, 'Me'))).toEqual([both, both, both]);
+        expect(memberRows([], '')).toEqual([]);
+    });
     it('memberRows skips unnamed roster entries', () => {
         expect(memberRows([{ Id: '1', Name: '' }, { Id: '2', Name: 'B' }], 'Me'))
             .toEqual([{ name: 'Me', isSelf: true }, { name: 'B', isSelf: false }]);
