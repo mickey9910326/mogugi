@@ -85,9 +85,13 @@ func Run(ctx context.Context, srv *app.Server, inst *Instance) error {
 			logger.Printf("update apply: %v", err)
 			return fail(reasonRelaunch, err)
 		}
-		err = applyAndRelaunch(exe, stagingDir, app.GameDataDir(), plan, app.CloseGameDataIcons, startDetached, ui.Quit)
+		if len(plan.Data) > 0 {
+			ui.Pause() // Windows replaces no database that the UI has open
+		}
+		err = applyAndRelaunch(exe, stagingDir, app.GameDataDir(), plan, app.CloseGameDataIcons, startDetached, ui.Stop)
 		if err != nil {
 			app.ReopenGameDataIcons()
+			ui.Resume()
 		}
 		return err
 	}
@@ -122,7 +126,7 @@ func event(ui *UI, ov *overlay, srv *app.Server, name string, data json.RawMessa
 				ov.core.SetElevateError(elevateErrorText(err))
 				return
 			}
-			ui.Quit()
+			ui.Stop()
 		}()
 	case "control:open-browser":
 		openBrowser(srv.Port)
