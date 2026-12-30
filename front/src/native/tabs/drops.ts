@@ -18,6 +18,7 @@ export const drops: TabSetup = active => {
         since: dateView(t.sinceInput.value, '00:00'), loading: t.loading.value,
         sheet: t.error.value ? 'error' : t.loading.value && !t.battles.value.length ? 'loading' : '',
         error: t.error.value ?? '',
+        empty: t.battles.value.length ? '沒有符合篩選條件的掉落。' : '沒有獎勵紀錄。',
         runs: t.stats.value.runs, party: t.stats.value.runsWithParty, chests: t.stats.value.chestsSeen,
     }), o);
     publish('drops.lines', () => t.stats.value.lines.map(l => ({

@@ -24,7 +24,8 @@ const num = (v?: number) => (v ? humanReadableNumber(v) : '-');
 
 /** Text width in the list's font, enough to size a column without asking the window. */
 const textWidth = (s: string) => [...s].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e7f ? 15 : 8.2), 0);
-const CELL_PAD = 16;
+// The cells inset their text by 8 and 10; less than that cuts the widest one.
+const CELL_PAD = 19;
 /** A longer name in these columns ends in …, as in the web table. */
 const CLIPPED: Record<string, number> = { dungeon: 162, bossName: 135, player: 120 };
 
@@ -71,17 +72,18 @@ export const records: TabSetup = active => {
         startedAt: c => textWidth(c.time), dungeon: c => textWidth(c.dungeon), bossName: c => textWidth(c.boss),
         duration: c => textWidth(c.duration), cleared: () => 16, player: c => textWidth(c.player),
         dps: c => textWidth(c.dps) + (c.best ? 17 : 0), activeDps: c => textWidth(c.activeDps), partySize: c => textWidth(c.party),
-        arcana: c => c.arcana.length * 20 + (c.sep ? 14 : 0), music: c => (c.music ? 20 + textWidth(c.musicPct) : 0),
-        partyChest: c => c.chest.length * 28, rareDrop: c => c.rare.length * 28, client: c => textWidth(c.client),
+        arcana: c => c.arcana.length * 25 + (c.sep ? 10 : 0), music: c => (c.music ? 27 + textWidth(c.musicPct) : 0),
+        partyChest: c => c.chest.length * 31, rareDrop: c => c.rare.length * 31, client: c => textWidth(c.client),
     };
     publish('records.head', () => {
         const sort = t.sortBy.value[0];
         const columns = t.columns.value.filter(c => c.key !== 'actions').map(c => {
-            const title = c.title + (c.key !== sort.key ? '' : sort.order === 'desc' ? ' ▼' : ' ▲');
+            const sorted = c.key === sort.key;
+            const title = c.title + (!sorted ? '' : sort.order === 'desc' ? ' ▼' : ' ▲');
             let pref = textWidth(title);
             for (const row of cells.value) pref = Math.max(pref, widthOf[c.key](row));
             const width = Math.min(pref, CLIPPED[c.key] ?? pref) + CELL_PAD;
-            return { key: c.key, title, sortable: !!('sortable' in c && c.sortable), right: 'align' in c && c.align === 'right', width };
+            return { key: c.key, title, sortable: !!('sortable' in c && c.sortable), sorted, right: 'align' in c && c.align === 'right', width };
         });
         return { columns, min: columns.reduce((s, c) => s + c.width, 0) };
     }, o);
@@ -135,7 +137,7 @@ export const records: TabSetup = active => {
             loading: t.loading.value,
             // The list goes back to its start when this changes.
             shows: [p.page, t.rows.value.length, t.sort.value.key, t.sort.value.dir, recordsItemFilter.value?.itemClass].join(),
-            sheet: t.error.value ? 'error' : t.loading.value && none ? 'loading' : !t.loading.value && none ? 'empty' : '',
+            sheet: t.error.value ? 'error' : none ? (t.loading.value ? 'loading' : 'empty') : !t.rows.value.length ? 'none' : '',
             error: t.error.value ?? '',
             page: p.page, pages: p.pageCount > 1 ? pageItems(p.page, p.pageCount) : [], pageCount: p.pageCount,
             columns: t.colItems.value.map(c => ({ key: c.key, label: BATTLE_COL_LABELS[c.key], on: c.checked })),
