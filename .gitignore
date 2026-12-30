@@ -2,7 +2,6 @@ log*.txt
 *.exe
 node_modules
 dist
-dist-demo
 internal/app/static
 bin
 

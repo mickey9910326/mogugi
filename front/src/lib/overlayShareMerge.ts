@@ -6,7 +6,7 @@ import type { SharePayload } from './overlayShareCodec';
 
 export type RegionId = 'general' | 'dps' | 'ccBoss' | 'ccSelf' | 'ccParty' | 'cooldown' | 'misc' | 'burst' | 'alerts';
 
-// Same labels and order as the OverlayTab PAGES list.
+// Same labels and order as the pages of the overlay settings tab.
 export const REGIONS: readonly { id: RegionId; label: string; hasPosition: boolean }[] = [
     { id: 'general', label: '通用', hasPosition: false },
     { id: 'dps', label: '簡易戰鬥資訊', hasPosition: true },

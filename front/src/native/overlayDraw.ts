@@ -1,5 +1,5 @@
 // Works out where everything in an overlay frame goes, so the windows only draw boxes, icons and texts.
-// Positions are in stage units, before the scale setting; the sizes follow overlay/overlay.css.
+// Positions are in stage units, before the scale setting.
 import type { DpsOverlayVM } from '@/lib/overlayModel';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';

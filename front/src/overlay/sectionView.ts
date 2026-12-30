@@ -1,4 +1,4 @@
-// What the overlay page draws for a section or unit frame, kept out of OverlayApp.vue.
+// What the overlay draws for a section or unit frame.
 import type { ComponentDef, ItemNamer } from '@/lib/overlayComponents';
 import { sectionItems } from '@/lib/overlayComponents';
 import { FONT_PX, type OverlaySettings } from '@/lib/overlaySettings';

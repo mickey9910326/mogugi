@@ -1,4 +1,4 @@
-// What the overlay draws and how its frames are dragged, for the web page and the native window.
+// What the overlay draws and how its frames are dragged.
 import { computed, ref, watch } from 'vue';
 import { emitDesktop } from '@/lib/desktopBridge';
 import { componentsOf, layoutOf, type ComponentDef } from '@/lib/overlayComponents';
@@ -22,7 +22,7 @@ import { memberClassOf } from '@/lib/overlayFrames';
 
 const ANCHOR_CYCLE: Anchor[] = ['tl', 'tr', 'br', 'bl', 'center'];
 
-/** What only the page can measure; positions in stage units. */
+/** What only the drawing side can measure; positions in stage units. */
 export interface StageDom {
     /** The window, before the scale setting. Reactive. */
     readonly size: Size;
