@@ -1,4 +1,4 @@
-import { Theme, GameIcons, Act, Plot, Tick, Tips, TipVm, Cell } from "widgets.slint";
+import { Theme, GameIcons, Cc, Act, Plot, Tick, Tips, TipVm, Cell } from "widgets.slint";
 import { BattleTab } from "tabs/battle.slint";
 export { BattleBar, TargetRow, BossVm, GridLine, ChartLine, ChartLane, ChartVm, ZoomVm, CoveragePart, CoverageVm, SkillGroup, SkillVm, PlayerRowVm, ColumnVm, PlayersVm, DropVm, PersonDrops, RewardsVm, PopGroup, PopVm, Battle, BattleShot } from "tabs/battle.slint";
 export { SetView, SetGeneral, SetOffer, SetCcGroup, SetColumns, SetOwner, SetSkillCc, BattleSet } from "tabs/battle-settings.slint";
@@ -38,6 +38,9 @@ export component MainWindow inherits Window {
     background: Theme.bg;
     default-font-family: "Microsoft JhengHei";
     default-font-size: 15px;
+    private property <length> dot: 1phx;
+    init => { Cc.dot = self.dot; }
+    changed dot => { Cc.dot = self.dot; }
     ShellFrame {
         // One line per tab; only the open one exists.
         if Shell.app.phase == "ready" && Shell.app.tab == "battle": BattleTab {}

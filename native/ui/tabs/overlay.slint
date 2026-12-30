@@ -1,4 +1,4 @@
-import { Act, Btn, Check, ColorField, Dialog, Dim, Field, FilterSelect, GameIcon, Icon, IconBtn, Label, ListView, Mdi, RangeSlider, ScrollView, Segmented, Theme, TipArea } from "../widgets.slint";
+import { Act, Btn, Cc, Check, ColorField, Dialog, Dim, Field, FilterSelect, GameIcon, Icon, IconBtn, Label, ListView, Mdi, RangeSlider, ScrollView, Segmented, Theme, TipArea } from "../widgets.slint";
 
 // serde: the shapes of front/src/native/tabs/overlay.ts.
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -84,12 +84,6 @@ export global OverlayPage {
     in property <OsAlerts> alerts;
     in property <OsExport> export-box;
     in property <OsImport> import-box;
-}
-
-/// CC art is 16x16 and unsmoothed: only whole multiples of it stay sharp.
-component Art inherits GameIcon {
-    in property <length> box;
-    width: self.kind == "cc" ? max(1, round(self.box / 16phx)) * 16phx : self.box;
 }
 
 component Switch inherits Rectangle {
@@ -412,7 +406,7 @@ component CcChip inherits Rectangle {
         padding-left: 2px;
         padding-right: 4px;
         spacing: 4px;
-        VerticalLayout { alignment: center; Art { kind: "cc"; id: root.icon; box: 21px; } }
+        VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.icon; width: Cc.pic; } }
         Label { text: root.text; font-size: Theme.xs; overflow: clip; }
         if root.removable: VerticalLayout { alignment: center; IconBtn { size: 11px; glyph: Mdi.close; tip: "移除"; clicked => { root.removed(); } } }
     }
@@ -444,8 +438,7 @@ component Item inherits Rectangle {
                 padding-right: 8px;
                 spacing: 8px;
                 Icon { width: 16px; glyph: root.it.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
-                // CC and skill art differ in size; the names line up all the same.
-                Rectangle { width: 32px; Art { box: 28px; kind: root.it.icon-kind; id: root.it.icon; opacity: root.it.enabled ? 1 : 0.45; } }
+                VerticalLayout { alignment: center; GameIcon { kind: root.it.icon-kind; id: root.it.icon; width: 28px; opacity: root.it.enabled ? 1 : 0.45; } }
                 Label { text: root.it.name; horizontal-stretch: 1; color: root.it.enabled ? Theme.text : Theme.dim; }
                 VerticalLayout {
                     alignment: center;
@@ -476,7 +469,7 @@ component Item inherits Rectangle {
                 Rectangle {
                     width: 38px; height: 38px; border-width: 1px; border-radius: 5px; background: Theme.bg-deep;
                     border-color: pick.has-hover ? Theme.accent : Theme.line;
-                    Art { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; kind: root.it.icon-kind; id: root.it.icon; box: 32px; }
+                    GameIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; kind: root.it.icon-kind; id: root.it.icon; width: 32px; }
                     pick := TipArea { tip: "更換圖示"; mouse-cursor: pointer; clicked => { root.set("icon"); } }
                 }
             }
@@ -631,7 +624,7 @@ component Picker inherits Rectangle {
                         border-radius: 4px;
                         border-color: self.x-item.cur || (hit.has-hover && !self.x-item.added) ? Theme.accent : transparent;
                         opacity: self.x-item.added ? 0.4 : 1;
-                        if self.index < root.p.items.length: Art { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; kind: root.p.kind; id: parent.x-item.id; box: 36px; }
+                        if self.index < root.p.items.length: GameIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; kind: root.p.kind; id: parent.x-item.id; width: 36px; }
                         if self.x-item.added: Rectangle {
                             x: 24px; y: 26px; width: 16px; height: 14px; border-radius: 3px; background: Theme.ok;
                             Icon { glyph: Mdi.check; font-size: 14px; color: Theme.bg-deep; }
@@ -657,7 +650,7 @@ component Picker inherits Rectangle {
                         padding-left: 6px;
                         padding-right: 10px;
                         spacing: 8px;
-                        VerticalLayout { alignment: center; Art { kind: root.p.kind; id: x.id; box: 26px; } }
+                        VerticalLayout { alignment: center; GameIcon { kind: root.p.kind; id: x.id; width: 26px; } }
                         Label { text: x.name; horizontal-stretch: 1; }
                         Dim { text: x.sub; }
                         if x.tag != "": Label { text: x.tag; color: Theme.ok; font-size: Theme.xs; }
@@ -692,7 +685,7 @@ component CcSelect inherits VerticalLayout {
                 padding-left: 6px;
                 padding-right: 8px;
                 spacing: 6px;
-                VerticalLayout { alignment: center; Art { kind: "cc"; id: root.cc.id; box: 21px; } }
+                VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.cc.id; width: Cc.pic; } }
                 Label { text: root.cc.name; overflow: clip; }
                 Icon { glyph: Mdi.menu-down; color: Theme.dim; }
             }
@@ -708,7 +701,7 @@ component CcSelect inherits VerticalLayout {
             HorizontalLayout {
                 padding-left: 6px;
                 spacing: 6px;
-                VerticalLayout { alignment: center; Art { kind: "cc"; id: f.id; box: 21px; } }
+                VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: f.id; width: Cc.pic; } }
                 Label { text: f.label; horizontal-stretch: 1; }
             }
             row := TouchArea { mouse-cursor: pointer; clicked => { Act.int("ovset.ccPick", f.id); } }

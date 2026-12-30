@@ -6,6 +6,16 @@ import { Mdi } from "icons.slint";
 /// kind: skill, cc, item, arcana, astro or trait.
 export global GameIcons {
     pure callback get(kind: string, id: int) -> image;
+    /// The same, drawn for a square of `px` screen pixels.
+    pure callback sized(kind: string, id: int, px: int) -> image;
+}
+
+/// CC pictures are 16 pixels wide: 20px, or a whole multiple of 16 screen pixels where one is that close.
+export global Cc {
+    /// One screen pixel; only a window can tell.
+    in-out property <length> dot: 1px;
+    private property <length> whole: max(1, round(20px / (16 * self.dot))) * 16 * self.dot;
+    out property <length> pic: abs(self.whole - 20px) <= 2px ? self.whole : 20px;
 }
 
 /// Runs an action of the scripts (onAction in front/src/native/view.ts). The
@@ -76,7 +86,9 @@ export component Icon inherits Text {
 export component GameIcon inherits Image {
     in property <string> kind: "skill";
     in property <int> id;
-    source: root.id > 0 ? GameIcons.get(root.kind, root.id) : GameIcons.get("", 0);
+    // CC pictures are 16 pixels wide; the renderer's scaling makes their pixels uneven.
+    source: root.id <= 0 ? GameIcons.get("", 0)
+        : root.kind == "cc" ? GameIcons.sized(root.kind, root.id, round(root.width / 1phx)) : GameIcons.get(root.kind, root.id);
     width: 23px;
     height: self.width;
     image-fit: contain;
@@ -596,8 +608,6 @@ export component CellGrid inherits Rectangle {
     in property <length> cell-w: 30px;
     in property <length> cell-h: 30px;
     in property <length> icon: 20px;
-    // The CC pictures are 16 pixels wide and drawn without smoothing: only whole multiples stay clear.
-    property <length> pic-size: root.kind == "cc" ? max(1, round(root.icon / 16phx)) * 16phx : root.icon;
     in property <bool> sortable;
     in property <bool> clickable;
     out property <int> columns: max(1, floor(root.width / root.cell-w));
@@ -617,11 +627,11 @@ export component CellGrid inherits Rectangle {
         border-width: root.dragging >= 0 && root.over == i && root.dragging != i ? 2px : c.marked || (hit.has-hover && (root.clickable || root.sortable)) ? 1px : 0px;
         border-color: Theme.accent;
         opacity: root.dragging == i ? 0.4 : 1;
-        pic := GameIcon { x: c.text == "" ? (parent.width - self.width) / 2 : 1px; kind: root.kind; id: c.id; width: root.pic-size; }
+        pic := GameIcon { x: c.text == "" ? (parent.width - self.width) / 2 : 1px; kind: root.kind; id: c.id; width: root.icon; }
         // The game has no picture for many conditions; the number tells them apart.
         if pic.source.width == 0 && c.text == "" && c.id > 0: Text { text: c.id; color: Theme.dim; font-size: 10px; }
         if c.text != "": Label {
-            x: root.pic-size + 5px;
+            x: root.icon + 5px;
             width: parent.width - self.x;
             height: parent.height;
             text: c.text;

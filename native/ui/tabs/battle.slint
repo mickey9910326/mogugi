@@ -1,4 +1,4 @@
-import { Act, Alert, Btn, Cell, CellGrid, Check, Dialog, Dim, Empty, Field, GameIcon, GameIcons, Icon, IconBtn, Label, ListView, Mdi, Panel, Plot, ScrollView, Theme, Tick, TipArea } from "../widgets.slint";
+import { Act, Alert, Btn, Cc, Cell, CellGrid, Check, Dialog, Dim, Empty, Field, GameIcon, GameIcons, Icon, IconBtn, Label, ListView, Mdi, Panel, Plot, ScrollView, Theme, Tick, TipArea } from "../widgets.slint";
 import { BattleSet, BattleSettings } from "battle-settings.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -78,7 +78,7 @@ export global Battle {
     in-out property <length> room: 1000px;
     out property <bool> low: !root.shot && root.room < 800px;
     out property <length> plot-h: root.shot ? 190px : max(110px, min(190px, root.room * 0.19));
-    out property <length> lane-h: root.low ? 14px : 16px;
+    out property <length> lane-h: Cc.pic;
     out property <length> lane-gap: 24px;
     // The numeric columns of a player row.
     out property <length> w-time: 51px;
@@ -289,8 +289,8 @@ component LaneIcon inherits Rectangle {
     property <int> last: root.lane.own ? Battle.chart.lanes.length - 1 : Battle.chart.boss-lanes - 1;
     property <int> over: max(root.first, min(root.last, root.index + floor(area.mouse-y / Battle.lane-h)));
     property <bool> dragging;
-    width: 18px;
-    height: Battle.lane-h + 2px;
+    width: Battle.lane-h;
+    height: Battle.lane-h;
     border-width: area.has-hover ? 1px : 0;
     border-color: Theme.accent;
     GameIcon { kind: "cc"; id: root.lane.id; width: Battle.lane-h; opacity: root.dragging ? 0.5 : 1; }
@@ -523,8 +523,6 @@ component Timeline inherits Rectangle {
 }
 
 component CoverageStrip inherits HorizontalLayout {
-    // See CellGrid: the size the pictures get.
-    property <length> pic: max(1, round(21px / 16phx)) * 16phx;
     padding-top: 4px;
     padding-bottom: 6px;
     padding-right: 10px;
@@ -543,8 +541,8 @@ component CoverageStrip inherits HorizontalLayout {
                 horizontal-stretch: 1;
                 cells: p.cells;
                 cell-w: 78px;
-                cell-h: root.pic + 3px;
-                icon: root.pic;
+                cell-h: Cc.pic + 3px;
+                icon: Cc.pic;
                 sortable: true;
                 moved(a, b) => { Act.move("battle.ccMove", p.own ? "self" : "boss", p.cells[a].id, p.cells[b].id); }
                 menu(i, x, y) => { Act.at("battle.ccMenu", (p.own ? "self/" : "boss/") + p.cells[i].id, x, y); }
@@ -557,7 +555,7 @@ component CoverageStrip inherits HorizontalLayout {
             padding: 4px;
             padding-left: 8px;
             Dim { text: "破防保最高"; font-size: Theme.xs; }
-            CellGrid { width: 160px; cells: Battle.coverage.box; cell-w: 78px; cell-h: root.pic + 3px; icon: root.pic; }
+            CellGrid { width: 160px; cells: Battle.coverage.box; cell-w: 78px; cell-h: Cc.pic + 3px; icon: Cc.pic; }
         }
     }
 }
@@ -641,7 +639,7 @@ component PlayerHead inherits HorizontalLayout {
             alignment: start;
             if root.p.music == 0: Dim { text: "—"; }
             if root.p.music-changed && !root.narrow: Dim { text: "→"; }
-            if root.p.music > 0: VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.p.music; width: max(1, round(21px / 16phx)) * 16phx; } }
+            if root.p.music > 0: VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.p.music; width: Cc.pic; } }
             if root.p.music > 0 && !root.narrow: Label { text: root.p.music-text; font-size: Theme.sm; }
         }
         TipArea { enabled: root.p.music > 0; tip: root.p.music-tip; clicked => { Act.text("battle.toggle", root.p.id); } }
@@ -699,8 +697,8 @@ component SkillRowView inherits Rectangle {
                     width: min(g.chips.length * 74px, max(74px, (root.width - 185px) * (root.s.groups.length > 1 ? 0.5 : 1)));
                     cells: g.chips;
                     cell-w: 74px;
-                    cell-h: 25px;
-                    icon: 21px;
+                    cell-h: Cc.pic + 3px;
+                    icon: Cc.pic;
                     menu(i, x, y) => { Act.at("battle.chipMenu", (g.own ? "self/" : "boss/") + g.chips[i].id + "/" + root.player, x, y); }
                 }
             }
