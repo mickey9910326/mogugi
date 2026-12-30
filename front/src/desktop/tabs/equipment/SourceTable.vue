@@ -18,6 +18,7 @@ const props = defineProps<{
     sharpness: SharpnessColumn;
     totals: GearModel['totals'];
     unclassified: GearModel['unclassified'];
+    buffs: GearModel['buffs'];
     classId: number;
     /** Game data that is missing; '' when complete. */
     warning: string;
@@ -131,6 +132,7 @@ function toggleAll() {
         </tfoot>
       </table>
     </div>
+    <div v-if="buffs.length" class="buffs" data-buffs>身上有{{ buffs.join('、') }}，最大傷害與最小傷害的未知差值已經扣掉這些增益，其他欄位沒有扣。</div>
   </FoldBlock>
 </template>
 
@@ -155,6 +157,7 @@ thead th:first-child, tfoot th:first-child { z-index: 3; }
 .extra { margin-left: var(--space-2); font-size: var(--fs-xs); color: var(--c-text-dim); }
 .under { margin-left: 0; }
 .warn { margin-bottom: var(--space-3); font-size: var(--fs-sm); color: var(--c-warn); overflow-wrap: anywhere; }
+.buffs { margin-top: var(--space-3); font-size: var(--fs-sm); color: var(--c-text-dim); }
 .toggle {
     display: inline-flex;
     align-items: center;

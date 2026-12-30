@@ -158,6 +158,22 @@ describe('gearModel', () => {
         }
     });
 
+    it('takes the buffs of the moment out of the unknown attack', () => {
+        const panel = { charType: 10001, parts: { attackMin: [115], attackMax: [230] } } as unknown as ownerPanel;
+        const of = (conditions: GearInput['conditions']) => gearModel(input({ panel, equipment: [worn(5)], conditions }), emptyData(), 0);
+        const plain = of([{ id: 9, params: '' }]);
+        expect(plain.buffs).toEqual([]);
+        const [own, gap] = [plain.totals.attackMax.value!, plain.unclassified.attackMax!];
+        const model = of([{ id: 516, params: 'SOP_DMG_MINMAX:4:15;', temp: true }]);
+        expect(model.buffs).toEqual(['覺醒 15%']);
+        expect(model.totals.attackMax.value).toBe(own);
+        expect(model.unclassified.attackMax).toBeCloseTo((own + gap) / 1.15 - own, 1);
+        // Without its number nothing is guessed.
+        const unread = of([{ id: 516, params: '' }]);
+        expect([unread.buffs, unread.unclassified.attackMax]).toEqual([[], gap]);
+        expect(blankModel(model).buffs).toEqual([]);
+    });
+
     it('adds the talent bonus to the base', async () => {
         const panel = { charType: 10001, parts: { str: [100, 0, 0, 0, 0] } } as unknown as ownerPanel;
         const profile = { talent: { ownedTitleIds: [10116] } } as unknown as ownerProfile;

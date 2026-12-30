@@ -31,6 +31,7 @@
         "stardust.js": "aec9ee222a11927e1155aff4f79c5cc33e7712c0a781a5e5c02cfeff8305a0e2",
         "sharpness.js": "fc1b8650440e8dc029a6b16a17efa9c0d19eb4cb6a182a49b291e34c886049ec",
         "weapon-hand.js": "e404c4e157cfba2ba324ab707fa24a255cabbbf5a2416978a98c966900e7d9df",
+        "buffs.js": "cab54f9a00b00525c078762ad1db0f28c1be8b1c0216a39dcf61c4949f6a4e00",
         "arcana/index.js": "99896e1d5a08e2ef15a03fb59cdd7181c67d2a7e6cb264f9a55b1cbf5231f560",
         "arcana/bishop.js": "7b09a0e0c75f0456051a29c3a0032cdfd7d2c04374df8eef7354657ba368cd56",
         "arcana/dark-mage.js": "5922a0a94c2a87cce10b74ffc4139c7c26881e132ce48cf129783234b102e8c6",
