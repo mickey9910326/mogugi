@@ -393,8 +393,8 @@ component Timeline inherits Rectangle {
         for l in Battle.chart.lines: Path {
             width: 100%;
             height: 100%;
-            viewbox-width: root.w;
-            viewbox-height: Battle.plot-h / 1px;
+            // The default shrinks a stroked path by its line width: wide and low ones slide off the time axis.
+            fit: preserve;
             commands: l.points == "" ? "" : Plot.line(l.points, root.w, Battle.plot-h / 1px, root.from, root.to, Battle.chart.top);
             stroke: l.tone < 0 ? Theme.dim : Theme.series[l.tone];
             stroke-width: l.tone < 0 ? 1px : 2px;
@@ -431,8 +431,7 @@ component Timeline inherits Rectangle {
         if l.ticks != "": Path {
             width: 100%;
             height: 100%;
-            viewbox-width: root.w;
-            viewbox-height: Battle.lane-h / 1px;
+            fit: preserve;
             commands: Plot.marks(l.ticks, root.w, Battle.lane-h / 1px, root.from, root.to);
             stroke: #ffffff73;
             stroke-width: 1px;
@@ -457,8 +456,7 @@ component Timeline inherits Rectangle {
         if Battle.chart.guides != "": Path {
             width: 100%;
             height: 100%;
-            viewbox-width: root.w;
-            viewbox-height: over.height / 1px;
+            fit: preserve;
             commands: Plot.marks(Battle.chart.guides, root.w, over.height / 1px, root.from, root.to);
             stroke: Theme.ruler-tick-major.with-alpha(35%);
             stroke-width: 1px;

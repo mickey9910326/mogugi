@@ -115,7 +115,7 @@ component LayerView {
     }
     for p in root.layer.paths: Path {
         x: 0; y: 0; width: root.width; height: root.height;
-        viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
+        fit: preserve;
         commands: p.d;
         stroke: Theme.rgb(p.color).with-alpha(p.alpha);
         stroke-width: p.width;
