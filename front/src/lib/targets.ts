@@ -5,7 +5,7 @@ import { humanReadableNumber, stripRaceSuffix, formatUnixLocal } from './util';
 export type TargetSort = 'damage' | 'newest' | 'oldest';
 export const TARGET_SORTS: readonly TargetSort[] = ['damage', 'newest', 'oldest'];
 export const TARGET_SORT_LABEL: Record<TargetSort, string> = {
-    damage: '依時間排序', newest: '時間：新→舊', oldest: '時間：舊→新',
+    damage: '依傷害排序', newest: '時間：新→舊', oldest: '時間：舊→新',
 };
 /** The button's three-way cycle: damage → newest → oldest → damage. */
 export function nextTargetSort(s: TargetSort): TargetSort {

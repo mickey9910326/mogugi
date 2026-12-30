@@ -55,6 +55,9 @@ function axisTop(v: number): { top: number; step: number } {
     return { top: Math.ceil(v / step) * step, step };
 }
 
+/** The web's widths, for this larger font; a column of numbers has room to spare, a summary has none. */
+const columnWidth = (w: number) => Math.round(w * (w > 200 ? 1.15 : 1.05));
+
 export const battle: TabSetup = (active, needed) => {
     const m = useBattleTab({ active: needed });
     const ctx = useContextMenu();
@@ -225,8 +228,8 @@ export const battle: TabSetup = (active, needed) => {
         chips.clear();
         const colors = new Map(m.chartEntities.value.map((e, k) => [e.id, k % SERIES_COUNT]));
         return {
-            extra: m.players.value.some(p => m.isOpen(p.realName)) ? m.columns.value.reduce((n, c) => n + c.width + 6, 1) : 0,
-            columns: m.columns.value.map(c => ({ label: c.label, tip: c.full ?? c.label, w: c.width })),
+            extra: m.players.value.some(p => m.isOpen(p.realName)) ? m.columns.value.reduce((n, c) => n + columnWidth(c.width) + 6, 1) : 0,
+            columns: m.columns.value.map(c => ({ label: c.label, tip: c.full ?? c.label, w: columnWidth(c.width) })),
             rows: m.players.value.map(p => {
                 const open = m.isOpen(p.realName), c = p.music;
                 return {

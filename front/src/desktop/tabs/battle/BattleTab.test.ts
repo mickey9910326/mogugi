@@ -670,7 +670,7 @@ describe('BattleTab toolbar and targets', () => {
         const btn = () => document.querySelector<HTMLElement>('.search [data-time-sort]')!;
         expect(btn().previousElementSibling?.hasAttribute('data-boss-only')).toBe(true);
         expect(btn().getAttribute('aria-pressed')).toBe('false');
-        expect(btn().textContent?.trim()).toBe('依時間排序');
+        expect(btn().textContent?.trim()).toBe('依傷害排序');
         btn().click();
         await nextTick();
         expect(targetSort.value).toBe('newest');

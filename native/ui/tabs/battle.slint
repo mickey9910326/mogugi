@@ -69,14 +69,17 @@ export global Battle {
     /// Drawing for a picture: no buttons, everything at full height.
     in property <bool> shot;
     /// What an open skill table needs; a narrower tab scrolls sideways.
-    out property <length> table-w: root.players.extra == 0 ? 0px : root.players.extra * 1.15px + root.w-total + 2 * root.w-dps + root.w-share + 265px;
+    out property <length> table-w: root.players.extra == 0 ? 0px : root.players.extra * 1px + root.w-total + 2 * root.w-dps + root.w-share + 241px;
 
     // The chart's fixed places (dpsTimelineOption.ts).
     out property <length> left: 56px;
     out property <length> right: 8px;
-    out property <length> plot-h: 190px;
-    out property <length> lane-h: 16px;
-    out property <length> lane-gap: 28px;
+    /// Height of the tab; a low window gives the chart less, the players more.
+    in-out property <length> room: 1000px;
+    out property <bool> low: !root.shot && root.room < 800px;
+    out property <length> plot-h: root.shot ? 190px : max(110px, min(190px, root.room * 0.19));
+    out property <length> lane-h: root.low ? 14px : 16px;
+    out property <length> lane-gap: 24px;
     // The numeric columns of a player row.
     out property <length> w-time: 51px;
     out property <length> w-total: 74px;
@@ -105,8 +108,8 @@ component Toolbar inherits HorizontalLayout {
     Btn { text: "隨機名稱"; tip: "別名只存在本次執行，關閉後不保留"; clicked => { Act.run("battle.randomNames"); } }
     Btn { text: "還原名稱"; tip: "別名只存在本次執行，關閉後不保留"; enabled: Battle.bar.has-alias; clicked => { Act.run("battle.restoreNames"); } }
     Btn { text: Battle.bar.arcana-hidden ? "顯示秘法" : "隱藏秘法"; tip: "隱藏所有玩家的秘法圖示"; active: Battle.bar.arcana-hidden; clicked => { Act.run("battle.arcanaAll"); } }
-    Btn { glyph: Mdi.camera; tip: "截圖"; clicked => { Act.run("battle.shot"); } }
-    Btn { glyph: Mdi.cog; tip: "設定"; clicked => { Act.run("battle.settings"); } }
+    Btn { glyph: Mdi.camera; tip: "複製截圖到剪貼簿"; clicked => { Act.run("battle.shot"); } }
+    Btn { glyph: Mdi.cog; tip: "傷害分析設定"; clicked => { Act.run("battle.settings"); } }
     Btn { danger: true; text: "清除資料"; tip: "清除戰鬥分頁的所有資料，含已載入的紀錄"; clicked => { Act.run("battle.clear"); } }
 }
 
@@ -183,7 +186,7 @@ component TargetList inherits Rectangle {
     }
 }
 component BossBar inherits HorizontalLayout {
-    padding: 8px;
+    padding: Battle.low ? 2px : 6px;
     padding-left: 12px;
     padding-right: 12px;
     spacing: 14px;
@@ -285,11 +288,11 @@ component LaneIcon inherits Rectangle {
     property <int> over: max(root.first, min(root.last, root.index + floor(area.mouse-y / Battle.lane-h)));
     property <bool> dragging;
     width: 18px;
-    height: 18px;
+    height: Battle.lane-h + 2px;
     border-width: area.has-hover ? 1px : 0;
     border-color: Theme.accent;
-    GameIcon { kind: "cc"; id: root.lane.id; width: 16px; opacity: root.dragging ? 0.5 : 1; }
-    if root.dragging: Rectangle { x: -2px; y: (root.over - root.index) * Battle.lane-h + (root.over > root.index ? 15px : 0px); width: 60px; height: 2px; background: Theme.accent; }
+    GameIcon { kind: "cc"; id: root.lane.id; width: Battle.lane-h; opacity: root.dragging ? 0.5 : 1; }
+    if root.dragging: Rectangle { x: -2px; y: (root.over - root.index) * Battle.lane-h + (root.over > root.index ? Battle.lane-h - 1px : 0px); width: 60px; height: 2px; background: Theme.accent; }
     area := TipArea {
         tip-key: root.dragging ? "" : "battle.cc:" + root.group + "/" + root.lane.id;
         mouse-cursor: pointer;
@@ -309,9 +312,11 @@ component LaneIcon inherits Rectangle {
 component Timeline inherits Rectangle {
     private property <length> pw: root.width - Battle.left - Battle.right;
     private property <float> w: self.pw / 1px;
-    private property <int> per-row: max(1, floor(self.pw / 120px));
+    private property <int> per-row: max(1, floor((self.pw - self.legend-x - 90px) / 110px));
+    // The legend starts behind the title and ends before the buttons.
+    private property <length> legend-x: 122px;
     private property <int> legend-count: Battle.chart.lines.length + (Battle.chart.has-red ? 1 : 0);
-    private property <length> plot-top: 42px + 18px * max(1, ceil(self.legend-count / self.per-row));
+    private property <length> plot-top: 21px + 18px * max(1, ceil(self.legend-count / self.per-row));
     private property <length> lanes-top: self.plot-top + Battle.plot-h + Battle.lane-gap;
     private property <int> lane-count: Battle.chart.lanes.length;
     private property <bool> own-row: Battle.chart.self-plus && Battle.chart.self-lanes == 0;
@@ -323,7 +328,7 @@ component Timeline inherits Rectangle {
     vertical-stretch: 0;
     function ms(x: length) -> float { return root.from + (x / root.pw) * (root.to - root.from); }
 
-    Dim { x: Battle.left + 5px; y: 2px; height: 18px; text: "DPS（每 15 秒）與狀態時間軸"; }
+    Dim { x: Battle.left + 5px; y: 2px; height: 18px; text: "DPS（每 15 秒）"; }
     if !Battle.shot: HorizontalLayout {
         x: parent.width - self.width - Battle.right;
         y: 0;
@@ -335,9 +340,9 @@ component Timeline inherits Rectangle {
         IconBtn { size: 16px; glyph: Mdi.backup-restore; tip: "還原縮放"; enabled: Battle.zoom.on; clicked => { Act.run("battle.zoomBack"); } }
     }
     for l[i] in Battle.chart.lines: LegendItem {
-        x: Battle.left + mod(i, root.per-row) * 120px;
-        y: 23px + floor(i / root.per-row) * 18px;
-        width: 115px;
+        x: Battle.left + root.legend-x + mod(i, root.per-row) * 110px;
+        y: 2px + floor(i / root.per-row) * 18px;
+        width: 105px;
         height: 18px;
         name: l.name;
         tone: l.tone;
@@ -345,8 +350,8 @@ component Timeline inherits Rectangle {
     }
     if Battle.chart.has-red: LegendItem {
         property <int> i: Battle.chart.lines.length;
-        x: Battle.left + mod(self.i, root.per-row) * 120px;
-        y: 23px + floor(self.i / root.per-row) * 18px;
+        x: Battle.left + root.legend-x + mod(self.i, root.per-row) * 110px;
+        y: 2px + floor(self.i / root.per-row) * 18px;
         width: 69px;
         height: 18px;
         name: "無敵";
@@ -529,14 +534,14 @@ component CoverageStrip inherits HorizontalLayout {
         for p in Battle.coverage.parts: HorizontalLayout {
             Rectangle {
                 width: Battle.left - 23px;
-                if p.first: GroupLabel { x: 22px; own: p.own; room: 23px; }
+                if p.first: GroupLabel { x: 22px; own: p.own; room: 20px; }
                 if p.first && !Battle.shot: PlusBtn { x: 2px; key: p.own ? "self/strip" : "boss/strip"; tip: p.own ? "加入自身僅覆蓋率 CC" : "加入 BOSS 僅覆蓋率 CC"; }
             }
             CellGrid {
                 horizontal-stretch: 1;
                 cells: p.cells;
                 cell-w: 78px;
-                cell-h: 23px;
+                cell-h: 20px;
                 icon: 14px;
                 sortable: true;
                 moved(a, b) => { Act.move("battle.ccMove", p.own ? "self" : "boss", p.cells[a].id, p.cells[b].id); }
@@ -651,7 +656,7 @@ component SkillRowView inherits Rectangle {
     in property <string> player;
     in property <bool> detailed;
     background: hit.has-hover ? Theme.surface : Theme.bg-deep;
-    Rectangle { x: 0; width: parent.width * min(1, root.s.fill); background: Theme.rgb(root.s.tone).with-alpha(40%); }
+    Rectangle { x: 0; y: 0; height: Theme.row; width: parent.width * min(1, root.s.fill); background: Theme.rgb(root.s.tone).with-alpha(40%); }
     VerticalLayout {
         Rectangle {
             height: Theme.row;
@@ -669,9 +674,9 @@ component SkillRowView inherits Rectangle {
                 padding-right: 8px;
                 spacing: 6px;
                 VerticalLayout { alignment: center; GameIcon { id: root.s.id; } }
-                Label { text: root.s.name; font-weight: 600; horizontal-stretch: 1; min-width: 104px; }
-                Num { width: 69px; text: root.s.count; color: Theme.text; }
-                for c[i] in root.s.cells: Num { width: Battle.players.columns[i].w * 1.15px; text: c; color: Theme.text; }
+                Label { text: root.s.name; font-weight: 600; horizontal-stretch: 1; min-width: 90px; }
+                Num { width: 60px; text: root.s.count; color: Theme.text; }
+                for c[i] in root.s.cells: Num { width: Battle.players.columns[i].w * 1px; text: c; color: Theme.text; }
                 Num { width: Battle.w-total; text: root.s.total; color: Theme.number; }
                 Num { width: Battle.w-dps; text: root.s.dps; color: Theme.accent; }
                 Num { width: Battle.w-dps; text: root.s.active; color: Theme.accent; }
@@ -746,8 +751,8 @@ component SkillTable inherits VerticalLayout {
                 }
             }
             Rectangle { horizontal-stretch: 1; }
-            Head { width: 69px; text: "命中次數"; }
-            for c in Battle.players.columns: Head { width: c.w * 1.15px; text: c.label; tip: c.tip; }
+            Head { width: 60px; text: "命中次數"; }
+            for c in Battle.players.columns: Head { width: c.w * 1px; text: c.label; tip: c.tip; }
             Head { width: Battle.w-total; text: "總傷害"; }
             Head { width: Battle.w-dps; text: "DPS"; }
             Head { width: Battle.w-dps; text: "活躍DPS"; tip: "技能活躍傷害 ÷ 玩家活躍秒數（排除開場 5 秒、BOSS 無敵與死亡）"; }
@@ -766,7 +771,7 @@ component SkillTable inherits VerticalLayout {
 component PlayerView inherits VerticalLayout {
     in property <PlayerRowVm> p;
     in property <bool> narrow;
-    padding-bottom: 6px;
+    padding-bottom: root.p.open ? 6px : 0px;
     Rectangle {
         background: hit.has-hover ? Theme.surface-2 : Theme.surface;
         border-top-left-radius: Theme.radius;
@@ -783,7 +788,7 @@ component PlayerView inherits VerticalLayout {
         PlayerHead { p: root.p; narrow: root.narrow; }
     }
     Rectangle {
-        height: 5px;
+        height: 4px;
         background: Theme.surface-2;
         Rectangle { x: 0; width: parent.width * min(1, root.p.fill); background: (root.p.series >= 0 ? Theme.series[root.p.series] : Theme.rgb(root.p.tone)).with-alpha(60%); }
     }
@@ -857,7 +862,8 @@ export component BattleSheet inherits VerticalLayout {
     property <bool> narrow: root.available < 992px;
     spacing: 6px;
     alignment: start;
-    if Battle.chart.shown: ChartPanel {}
+    // Its own row: a wide skill table must not stretch the chart.
+    if Battle.chart.shown: HorizontalLayout { alignment: start; ChartPanel { width: root.available; } }
     if Battle.players.rows.length > 0: HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -931,6 +937,8 @@ export component BattleShot inherits Window {
 }
 
 export component BattleTab inherits Rectangle {
+    init => { Battle.room = self.height; }
+    changed height => { Battle.room = self.height; }
     VerticalLayout {
         padding: 6px;
         spacing: 6px;
@@ -955,7 +963,8 @@ export component BattleTab inherits Rectangle {
         view := ScrollView {
             vertical-stretch: 1;
             content-width: max(self.visible-width, Battle.table-w);
-            BattleSheet { width: view.content-width; available: view.visible-width; }
+            content-height: max(self.visible-height, sheet.preferred-height);
+            sheet := BattleSheet { width: view.content-width; height: view.content-height; available: view.visible-width; }
         }
     }
     if Battle.players.rows.length == 0 && !Battle.chart.shown: Empty { y: 69px; height: 231px; text: "尚無戰鬥資料"; }

@@ -18,10 +18,10 @@ export const diffClass = (d: number | null) => (d === null || Math.round(d * 100
 export const GROUP_ROWS: { label: string; val: (s: GroupStats) => string; diff?: (s: GroupStats) => number | null }[] = [
     { label: '命中', val: (s: GroupStats) => String(s.hits) },
     { label: '施放', val: (s: GroupStats) => String(s.casts) },
-    { label: '非暴平均', val: (s: GroupStats) => fmtNum(s.normalAvg), diff: (s: GroupStats) => s.normalDiff },
-    { label: '暴擊平均', val: (s: GroupStats) => fmtNum(s.critAvg), diff: (s: GroupStats) => s.critDiff },
+    { label: '非爆平均', val: (s: GroupStats) => fmtNum(s.normalAvg), diff: (s: GroupStats) => s.normalDiff },
+    { label: '爆擊平均', val: (s: GroupStats) => fmtNum(s.critAvg), diff: (s: GroupStats) => s.critDiff },
     { label: '爆擊率', val: (s: GroupStats) => fmtPct(s.critRate, 1) },
-    { label: '最大', val: (s: GroupStats) => fmtNum(s.max) },
+    { label: '最高', val: (s: GroupStats) => fmtNum(s.max) },
     { label: '占總傷害', val: (s: GroupStats) => fmtPct(s.share) },
 ];
 
