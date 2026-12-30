@@ -3,8 +3,13 @@
 const MAX_LOAD = 0.1;
 /** Shorter work is not worth waiting for. */
 const FREE_MS = 3;
+/** Rest is capped: what is on screen may cost more for a while, but never stands still. */
+let maxRest = 3000;
 let until = 0;
 let inside = false;
+
+/** For a script whose windows must keep up with the clock. */
+export function setMaxRest(ms: number): void { maxRest = ms; }
 
 /** When work that nobody waits for may run again. */
 export const restUntil = (): number => until;
@@ -16,7 +21,8 @@ export function spend(f: () => void): void {
     inside = true;
     try { f(); } finally {
         inside = false;
-        const cost = Date.now() - from;
-        if (cost > FREE_MS) until = Math.max(until, Date.now()) + cost / MAX_LOAD;
+        const now = Date.now();
+        const cost = now - from;
+        if (cost > FREE_MS) until = Math.min(Math.max(until, now) + cost / MAX_LOAD, now + maxRest);
     }
 }

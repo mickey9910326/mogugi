@@ -9,6 +9,7 @@ import { actorManager, liveParty, ownerCharacterName } from '@/store';
 import { bgOf, fontPxOf, frameName, labelOf, padOf, textPxOf, tileLook } from '@/overlay/sectionView';
 import { useOverlayFrames } from '@/overlay/useOverlayFrames';
 import type { Side } from '@/overlay/layoutDrag';
+import { setMaxRest } from './load';
 import { onHost } from './prelude';
 import { onActions, publish } from './view';
 import { mount } from './vue';
@@ -45,6 +46,7 @@ const dashedBox = (r: Rect) => dashed(r.l, r.t, r.l + r.w, r.t, 6, 4) + dashed(r
 
 export function start(): void {
     actorManager.value.currentOnly = true;
+    setMaxRest(200); // countdowns
     mount(() => {
         const size = reactive({ w: 1920, h: 1080 });
         const known = ref(false);
