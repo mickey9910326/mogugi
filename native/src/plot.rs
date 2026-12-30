@@ -42,10 +42,18 @@ fn line(s: &str, a: Area, top: f32) -> String {
     // One point beyond each edge, so the line runs to the border.
     let first = points.partition_point(|p| p.0 < a.from).saturating_sub(1);
     let last = (points.partition_point(|p| p.0 <= a.to) + 1).min(points.len());
-    let mut out = String::with_capacity((last - first) * 14);
-    for (i, (x, y)) in points[first..last].iter().enumerate() {
-        let (c, y) = (if i == 0 { 'M' } else { 'L' }, a.h - y / top.max(1.0) * a.h);
-        let _ = write!(out, "{c}{:.1} {y:.1}", a.x(*x));
+    let at = |p: &(f32, f32)| (a.x(p.0), a.h - p.1 / top.max(1.0) * a.h);
+    let seen: Vec<_> = points[first..last].iter().map(at).collect();
+    let mut out = String::with_capacity(seen.len() * 14);
+    for (i, p) in seen.iter().enumerate() {
+        // Cut at the border: the renderer never returns from a line that ends a million pixels away.
+        let inner = if p.0 < 0.0 { seen.get(i + 1) } else { i.checked_sub(1).map(|k| &seen[k]) };
+        let x = p.0.clamp(0.0, a.w);
+        let y = match inner {
+            Some(q) if x != p.0 && q.0 != p.0 => p.1 + (q.1 - p.1) * (x - p.0) / (q.0 - p.0),
+            _ => p.1,
+        };
+        let _ = write!(out, "{}{x:.1} {y:.1}", if i == 0 { 'M' } else { 'L' });
     }
     out
 }
@@ -154,9 +162,19 @@ mod tests {
     const A: Area = Area { w: 100.0, h: 10.0, from: 1000.0, to: 2000.0 };
 
     #[test]
-    fn a_line_is_cut_one_point_past_the_edges() {
-        assert_eq!(line("0 0 500 5 1500 10 2500 0 3000 0", A, 10.0), "M-50.0 5.0L50.0 0.0L150.0 10.0");
+    fn a_line_is_cut_at_the_edges() {
+        assert_eq!(line("0 0 500 5 1500 10 2500 0 3000 0", A, 10.0), "M0.0 2.5L50.0 0.0L100.0 5.0");
+        assert_eq!(line("500 0 2500 10", A, 10.0), "M0.0 7.5L100.0 2.5");
         assert_eq!(line("", A, 10.0), "");
+    }
+
+    /// A new target sends its range, still empty, before its lines.
+    #[test]
+    fn an_empty_range_keeps_old_lines_inside() {
+        for to in [0.0, 1.0] {
+            let a = Area { w: 1271.0, h: 178.0, from: 0.0, to };
+            assert_eq!(line("0 0 1000 178 2000 0", a, 178.0), "M0.0 178.0L1271.0 177.8");
+        }
     }
 
     #[test]
