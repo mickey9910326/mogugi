@@ -13,7 +13,7 @@ Mabinogi damage meter for the Taiwan region. Go backend + Rust/Slint window (its
   直接輸入 `.\bin\mogugi.exe` 時，PowerShell 不會等待這個 GUI 程式，Ctrl+C 會被 PowerShell 自己吃掉，程式收不到。
 - `.\dev-run.ps1`：以 `go run` 執行（同樣可用 Ctrl+C 關閉）。
 - `.\release.ps1`：打包發布版到 `dist\`，流程見 `docs/release-notes-guide.md`。
-- `tools/`：`build-icons.ps1`（產生 exe 圖示與 favicon）、`r2-upload.py`（手動上傳 CDN 鏡像）。
+- `tools/`：`build-icons.ps1`（產生 exe 圖示與 favicon）、`third-party.mjs`（更新第三方授權清單，改過相依套件後要執行）、`r2-upload.py`（手動上傳 CDN 鏡像）。
 
 ## 貢獻資料（出貨紀錄）
 

@@ -36,6 +36,7 @@ stdin, the UI to its stdout (its stderr goes to the log). The closed pipe ends t
 | backend | `win:show-main`, `win:quit`, `win:overlay-open/close/show/hide/raise`, `win:overlay-bounds [x,y,w,h]`, `win:overlay-through bool`, `overlay:state`, `config:changed` |
 | UI | `overlay:*` (as in `overlayProtocol.ts`), `replay:start`, `replay:stop`, `win:bounds`, `desktop:tray-hint-ack`, `control:open-browser` |
 
+The UI holds the game databases open, so an update calls `UI.Pause()` before it replaces them.
 The backend follows the game window, owns the hotkeys and saves the settings (`internal/shell/`).
 
 ## Overlay
@@ -78,7 +79,8 @@ the main window is hidden.
 - The scripts run in an interpreter, about 30 times slower than a browser. Work that grows with the
   session must be incremental or cached; a list of thousands of rows is sent in pages or as a window.
 - Work that follows new data runs through `spend()` (`load.ts`): timers, watchers and views already do.
-  It pauses after costly work, so the scripts stay near a tenth of a core in a fight.
+  It pauses after costly work, so the scripts stay near a tenth of a core in a fight, but never for more
+  than three seconds (0.2 in the overlay).
 - Long texts of tooltips are not sent ahead: `tip-key: "name:arg"` asks `tipSource('name', arg => …)`.
 - `document`, `window.open`, `Intl` and layout do not exist; `prelude.ts` lists what does.
 - Actions: `Act.run(name)`, `.text(name, s)`, `.int`, `.flag(name, bool)`, `.pair(name, a, b)` → `[a, b]`,
@@ -92,6 +94,9 @@ the main window is hidden.
 
 `cargo test --release` in `native/` runs the fight statistics inside the interpreter and compares them with
 the numbers Node gets from the same code (`front/scripts/nativeParity.test.ts` writes those).
+`native/tests/scripts.rs` starts and stops both scripts against an empty backend. A panic on any thread, also
+a script that does not start, ends the UI with an error, and the backend starts it again.
+`./build.ps1 -Test` runs these, clippy and the Go tests.
 `native/measure.ps1` prints memory and CPU of the running programs.
 
 ## Looking at it

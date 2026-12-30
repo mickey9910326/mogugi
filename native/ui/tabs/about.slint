@@ -114,9 +114,11 @@ export component AboutTab inherits Rectangle {
                     Credit { lang: "English"; lead: "This project is forked from "; from: "prilus/dilmatulgi"; tail: " and further developed on top of it."; thanks: "Thanks to the original author, prilus."; }
                     HorizontalLayout {
                         alignment: start;
+                        spacing: 8px;
                         padding-top: 4px;
                         padding-bottom: 16px;
                         DiscordButton { text: About.page.copied ? "已複製連結" : "分享 Discord 連結"; }
+                        Btn { text: "第三方授權"; clicked => { Act.run("about.licenses"); } }
                     }
                     // Required by the Slint royalty-free licence.
                     HorizontalLayout { alignment: start; AboutSlint { width: 200px; } }

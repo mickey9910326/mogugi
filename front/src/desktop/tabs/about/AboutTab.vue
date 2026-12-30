@@ -4,7 +4,7 @@ import DButton from '../../ui/DButton.vue';
 import { DISCORD_URL, useAbout } from './useAbout';
 
 const version = __APP_VERSION__;
-const { status, checking, checkNow, discordCopied, shareDiscord, versionMenu, discordMenu } = useAbout();
+const { status, checking, checkNow, discordCopied, shareDiscord, openLicenses, versionMenu, discordMenu } = useAbout();
 </script>
 
 <template>
@@ -38,6 +38,7 @@ const { status, checking, checkNow, discordCopied, shareDiscord, versionMenu, di
           <DiscordIcon />
           {{ discordCopied ? '已複製連結' : '分享 Discord 連結' }}
         </DButton>
+        <DButton data-licenses @click="openLicenses">第三方授權</DButton>
       </div>
     </section>
   </div>
@@ -54,5 +55,5 @@ const { status, checking, checkNow, discordCopied, shareDiscord, versionMenu, di
 .credit p { margin: var(--space-2) 0; }
 .lang { color: var(--c-text-dim); font-size: var(--fs-sm); }
 .dim { color: var(--c-text-dim); font-size: var(--fs-sm); }
-.row { margin-top: var(--space-3); }
+.row { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
 </style>

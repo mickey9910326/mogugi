@@ -1,6 +1,7 @@
 // Actions of the 關於 tab, shared by the Vue tab and the native UI.
 import { ref } from 'vue';
 import { copyWithFallback } from '@/lib/captureStatus';
+import { openExternal } from '@/lib/openExternal';
 import { useUpdateStatus } from '@/lib/updateStatus';
 import { useContextMenu } from '../../ui/useContextMenu';
 import { useToast } from '../../ui/useToast';
@@ -36,6 +37,7 @@ export function useAbout() {
     function discordMenu(e: MouseEvent) {
         ctx.open(e, [{ label: '複製 Discord 連結', action: () => copy(DISCORD_URL) }]);
     }
+    const openLicenses = () => openExternal(`http://${location.host}/licenses.txt`);
 
-    return { status, checking, checkNow, discordCopied, shareDiscord, versionMenu, discordMenu };
+    return { openLicenses, status, checking, checkNow, discordCopied, shareDiscord, versionMenu, discordMenu };
 }
