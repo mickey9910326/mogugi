@@ -22,7 +22,7 @@ export const settings: TabSetup = active => {
         const lan = s.effectiveLan.value;
         const u = s.usage.value;
         return {
-            loaded: !!file, path: s.cfgPath.value || '讀取中', loadError: s.loadError.value, fetchError: s.fetchError.value,
+            loaded: !!file, path: s.cfgPath.value || '讀取中…', loadError: s.loadError.value, fetchError: s.fetchError.value,
             mem: s.memText.value, memError: s.memError.value,
             autoPort: s.draft.autoPort, port: s.portText.value, portError: s.portError.value ?? '',
             labels: TAB_LABEL_OPTIONS.findIndex(o => o.value === tabLabelMode.value), place: TAB_PLACES.indexOf(tabPlace.value),
@@ -30,7 +30,7 @@ export const settings: TabSetup = active => {
             autoBrowser: s.draft.autoOpenBrowser, autoUpdate: !!s.draft.autoCheckUpdate,
             url: s.url.value, urlCopied: s.urlCopied.value, allowLan: !!s.draft.allowLan,
             lanUrls: lan ? s.lanUrls.value : [],
-            lanHint: lan ? (s.lanUrls.value.length ? '' : '找不到區網 IPv4 位址') : '需開啟允許區網連線並重新啟動',
+            lanHint: lan ? (s.lanUrls.value.length ? '' : '找不到區網 IPv4 位址') : '需開啟允許區網連線並重新啟動。',
             pcap: s.draft.savePcapng, packetLog: !!s.draft.savePacketLog, packing: s.packing.value,
             logUsage: humanReadableBytes(u.logBytes), pcapUsage: humanReadableBytes(u.pcapBytes), chatUsage: humanReadableBytes(u.chatBytes),
             armed: s.armed.value ?? '', chatConfirm: s.chatConfirm.value,
