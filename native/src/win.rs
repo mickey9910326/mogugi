@@ -3,10 +3,14 @@
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{cell::Cell, ptr::null_mut};
 use windows_sys::Win32::{
-    Foundation::{HWND, POINT},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MonitorFromPoint},
     System::Threading::{AttachThreadInput, GetCurrentThreadId},
-    UI::{HiDpi::*, WindowsAndMessaging::*},
+    UI::{
+        HiDpi::*,
+        Shell::{DefSubclassProc, SetWindowSubclass},
+        WindowsAndMessaging::*,
+    },
 };
 
 thread_local! {
@@ -22,7 +26,7 @@ pub fn start() -> Result<(), slint::PlatformError> {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     i_slint_renderer_software::set_subpixel_order(subpixel_order());
     slint::BackendSelector::new()
-        .with_winit_window_attributes_hook(|a| if QUIET.get() { a.with_active(false).with_skip_taskbar(true) } else { a })
+        .with_winit_window_attributes_hook(|a| if QUIET.get() { a.with_active(false).with_skip_taskbar(true) } else { a.with_undecorated_shadow(true) })
         .select()
 }
 
@@ -133,9 +137,105 @@ pub fn monitor_scale(x: i32, y: i32) -> f32 {
     dpi as f32 / 96.0
 }
 
+/// Like the close button of Windows.
+pub fn close(w: &slint::Window) {
+    if let Some(h) = hwnd(w) {
+        // SAFETY: only queues a message to a live window.
+        unsafe { PostMessageW(h, WM_CLOSE, 0, 0) };
+    }
+}
+
 pub fn on_a_monitor(x: i32, y: i32) -> bool {
     // SAFETY: takes no pointers.
     !unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) }.is_null()
+}
+
+thread_local! {
+    /// Width and height of the part of the main window that moves it, in logical px.
+    static GRIP: Cell<(f32, f32)> = const { Cell::new((0.0, 0.0)) };
+}
+
+pub fn set_grip(width: f32, height: f32) {
+    GRIP.set((width, height));
+}
+
+/// What the frame of the main window did; the title bar shows it.
+pub enum Frame {
+    Maximized(bool),
+    Focused(bool),
+}
+
+/// Lets Windows treat the title bar the UI draws like its own: moving, snapping, double click and
+/// the system menu. The edges size the window. Calling it again changes nothing.
+pub fn own_title_bar(w: &slint::Window, changed: fn(Frame)) {
+    use windows_sys::Win32::Graphics::Dwm::*;
+    dark_title_bar(w);
+    let Some(h) = hwnd(w) else { return };
+    // The shadow needs one line of the old title bar to stay; it gets the color of ours (0xBBGGRR).
+    let looks = [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND), (DWMWA_CAPTION_COLOR, 0x13100e), (DWMWA_BORDER_COLOR, 0x372f2c)];
+    // SAFETY: the window is live and of this thread; each attribute is four bytes long.
+    // `changed` travels as a number and is the same function each time.
+    unsafe {
+        for (what, value) in &looks {
+            DwmSetWindowAttribute(h, *what as u32, (&raw const *value).cast(), 4);
+        }
+        SetWindowSubclass(h, Some(title_bar_proc), 1, changed as usize);
+    }
+}
+
+unsafe extern "system" fn title_bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, changed: usize) -> LRESULT {
+    // SAFETY: `own_title_bar` passed this function; the handle is the window being called.
+    unsafe {
+        let changed: fn(Frame) = std::mem::transmute(changed);
+        match msg {
+            WM_NCHITTEST => {
+                let mut r = RECT::default();
+                GetWindowRect(h, &mut r);
+                let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
+                return hit(x - r.left, y - r.top, r.right - r.left, r.bottom - r.top, GetDpiForWindow(h) as f32 / 96.0, IsZoomed(h) != 0, GRIP.get()) as LRESULT;
+            }
+            WM_SIZE if wp as u32 != SIZE_MINIMIZED => changed(Frame::Maximized(wp as u32 == SIZE_MAXIMIZED)),
+            WM_NCACTIVATE => changed(Frame::Focused(wp != 0)),
+            _ => {}
+        }
+        DefSubclassProc(h, msg, wp, lp)
+    }
+}
+
+/// The part of the window at a point in physical px from its corner.
+fn hit(x: i32, y: i32, width: i32, height: i32, scale: f32, maximized: bool, grip: (f32, f32)) -> u32 {
+    let edge = (5.0 * scale) as i32;
+    if !maximized {
+        // The corners reach further, or they are hard to find.
+        let (near_l, near_r) = (x < edge * 3, x >= width - edge * 3);
+        let (near_t, near_b) = (y < edge * 3, y >= height - edge * 3);
+        let (l, r, t, b) = (x < edge, x >= width - edge, y < edge, y >= height - edge);
+        match () {
+            _ if (t && near_l) || (l && near_t) => return HTTOPLEFT,
+            _ if (t && near_r) || (r && near_t) => return HTTOPRIGHT,
+            _ if (b && near_l) || (l && near_b) => return HTBOTTOMLEFT,
+            _ if (b && near_r) || (r && near_b) => return HTBOTTOMRIGHT,
+            _ if t => return HTTOP,
+            _ if b => return HTBOTTOM,
+            _ if l => return HTLEFT,
+            _ if r => return HTRIGHT,
+            _ => {}
+        }
+    }
+    if (x as f32) < grip.0 * scale && (y as f32) < grip.1 * scale { HTCAPTION } else { HTCLIENT }
+}
+
+#[cfg(test)]
+#[test]
+fn the_frame_is_hit_where_it_is_drawn() {
+    let at = |x, y, max| hit(x, y, 1500, 900, 1.5, max, (600.0, 34.0));
+    assert_eq!((at(400, 20, false), at(400, 50, false), at(400, 51, false)), (HTCAPTION, HTCAPTION, HTCLIENT));
+    // The buttons right of the grip.
+    assert_eq!((at(899, 20, false), at(900, 20, false)), (HTCAPTION, HTCLIENT));
+    assert_eq!((at(400, 0, false), at(400, 0, true)), (HTTOP, HTCAPTION));
+    assert_eq!((at(0, 0, false), at(1499, 10, false), at(0, 899, false), at(1490, 899, false)), (HTTOPLEFT, HTTOPRIGHT, HTBOTTOMLEFT, HTBOTTOMRIGHT));
+    assert_eq!((at(0, 400, false), at(1499, 400, false), at(700, 899, false)), (HTLEFT, HTRIGHT, HTBOTTOM));
+    assert_eq!(at(1499, 0, true), HTCLIENT);
 }
 
 /// A dark native title bar, to go with the window under it.

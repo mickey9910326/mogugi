@@ -29,8 +29,14 @@ export { Theme, GameIcons, Act, Plot, Tick, Tips, TipVm, Cell, Shell, AppVm, Men
 
 export component MainWindow inherits Window {
     title: Shell.app.phase != "ready" ? "mogugi"
-        : "mogugi v" + Shell.version + "　" + (Shell.app.tone == "ok" ? "●" : "○") + " " + Shell.app.status + (Shell.app.owner == "" ? "" : "　" + Shell.app.owner);
-    icon: @image-url("assets/tray.png");
+        : "mogugi v" + Shell.version + "　" + Shell.app.status + (Shell.app.owner == "" ? "" : "　" + Shell.app.owner);
+    no-frame: true;
+    // For the taskbar; the title bar has a light of its own.
+    icon: Shell.app.phase != "ready" ? @image-url("assets/tray.png")
+        : Shell.app.tone == "ok" ? @image-url("assets/state-ok.png")
+        : Shell.app.tone == "warn" ? @image-url("assets/state-warn.png")
+        : Shell.app.tone == "err" ? @image-url("assets/state-err.png")
+        : @image-url("assets/state-idle.png");
     preferred-width: 1180px;
     preferred-height: 800px;
     min-width: 720px;

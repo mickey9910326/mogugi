@@ -28,59 +28,118 @@ export global Shell {
     /// Shown when the main window is closed for the first time.
     in-out property <bool> tray-hint;
     callback tray-hint-read();
+    in property <bool> maximized;
+    in property <bool> focused: true;
+    callback minimize();
+    callback toggle-maximized();
+    callback close();
+    /// The part of the title bar that moves the window: from the left edge, `width` wide.
+    callback grip(width: length, height: length);
 }
 
-/// Only there while something is replayed or an update waits; the window title has the state.
-component NoticeBar inherits Rectangle {
-    height: 37px;
+/// Minimise, maximise or close, as tall as the title bar.
+component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> name;
+    in property <bool> closes;
+    callback clicked;
+    width: 46px;
+    background: !hit.has-hover ? transparent : root.closes ? #c42b1c : Theme.line;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    Icon { glyph: root.glyph; font-size: 16px; color: hit.has-hover ? Theme.text : Theme.dim; }
+    hit := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// In place of the one of Windows: the capture state, what is replayed and updates.
+/// Windows still moves the window by it, see `win::own_title_bar`.
+component TitleBar inherits Rectangle {
+    height: 34px;
     background: Theme.bg-deep;
+    // An update needs the room of the less important texts in a small window.
+    property <bool> tight: Shell.update.kind != "" && root.width < 960px;
+    // Up to the first button.
+    property <length> grip: buttons.x;
+    changed grip => { Shell.grip(self.grip, self.height); }
+    init => { Shell.grip(self.grip, self.height); }
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 8px;
-        spacing: 10px;
-        if Shell.app.replay != "": Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
+        width: root.grip;
+        x: 0;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Image { width: 18px; height: 18px; source: @image-url("assets/tray.png"); } }
+        Label { text: "mogugi"; color: Shell.focused ? Theme.text : Theme.dim; overflow: clip; }
+        if Shell.app.phase == "ready" && !root.tight: Dim { text: "v" + Shell.version; overflow: clip; }
+        if Shell.app.phase == "ready": VerticalLayout {
+            alignment: center;
+            padding-left: 4px;
+            Rectangle {
+                width: 9px;
+                height: 9px;
+                border-radius: 4.5px;
+                background: Shell.app.tone == "ok" ? Theme.ok : Shell.app.tone == "warn" ? Theme.warn : Shell.app.tone == "err" ? Theme.err : Theme.dim;
+            }
+        }
+        if Shell.app.phase == "ready": Label { text: Shell.app.status; font-size: Theme.sm; overflow: root.tight ? TextOverflow.elide : TextOverflow.clip; }
+        if Shell.app.phase == "ready" && Shell.app.owner != "" && !root.tight: Label { text: Shell.app.owner; font-size: Theme.sm; overflow: clip; }
+        if Shell.app.phase == "ready" && Shell.app.replay != "" && !root.tight: Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
         Label {
-            text: Shell.app.replay;
+            text: Shell.app.phase == "ready" && !root.tight ? Shell.app.replay : "";
             color: Theme.accent;
             font-size: Theme.sm;
             horizontal-stretch: 1;
-            TipArea { tip: Shell.app.replay; }
-        }
-        if Shell.app.replaying: VerticalLayout {
-            alignment: center;
-            Btn { small: true; danger: true; text: "結束重播"; clicked => { Act.run("app.stopReplay"); } }
-        }
-        if Shell.update.kind != "": HorizontalLayout {
-            spacing: 6px;
-            if Shell.update.kind == "downloading": VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 74px;
-                    height: 4px;
-                    border-radius: 2px;
-                    background: Theme.line;
-                    Rectangle { x: 0; width: parent.width * Shell.update.percent / 100; border-radius: 2px; background: Theme.accent; }
-                }
-            }
-            Label {
-                font-size: Theme.sm;
-                max-width: 323px;
-                TipArea { tip: Shell.update.kind == "error" ? Shell.update.error : ""; }
-                color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
-                text: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
-                    : Shell.update.kind == "applying" ? "正在重新啟動…" : Shell.update.error;
-            }
-            if Shell.update.kind == "available" && Shell.update.notes != "": VerticalLayout {
-                alignment: center;
-                Btn { small: true; text: "更新內容"; clicked => { notes.show(); } }
-            }
-            if Shell.update.kind == "available" || Shell.update.kind == "error": VerticalLayout {
-                alignment: center;
-                Btn { small: true; primary: true; text: Shell.update.kind == "error" ? "重試" : "更新並重新啟動"; clicked => { Act.run("update.apply"); } }
-            }
+            min-width: 0px;
         }
     }
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    buttons := HorizontalLayout {
+        x: root.width - self.width;
+        width: self.preferred-width;
+        spacing: 8px;
+        if Shell.app.phase == "ready": HorizontalLayout {
+            spacing: 8px;
+            if Shell.app.replaying: VerticalLayout {
+                alignment: center;
+                Btn { small: true; danger: true; text: "結束重播"; clicked => { Act.run("app.stopReplay"); } }
+            }
+            if Shell.update.kind != "": HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+                if Shell.update.kind == "downloading": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 74px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.line;
+                        Rectangle { x: 0; width: parent.width * Shell.update.percent / 100; border-radius: 2px; background: Theme.accent; }
+                    }
+                }
+                if !(root.tight && Shell.app.replaying && Shell.update.kind == "available"): Label {
+                    font-size: Theme.sm;
+                    max-width: root.tight ? 170px : 323px;
+                    TipArea { tip: Shell.update.kind == "error" ? Shell.update.error : ""; }
+                    color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
+                    text: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
+                        : Shell.update.kind == "applying" ? "正在重新啟動…" : Shell.update.error;
+                }
+                if Shell.update.kind == "available" && Shell.update.notes != "": VerticalLayout {
+                    alignment: center;
+                    Btn { small: true; text: "更新內容"; clicked => { notes.show(); } }
+                }
+                if Shell.update.kind == "available" || Shell.update.kind == "error": VerticalLayout {
+                    alignment: center;
+                    Btn { small: true; primary: true; text: Shell.update.kind == "error" ? "重試" : "更新並重新啟動"; clicked => { Act.run("update.apply"); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            WindowButton { glyph: Mdi.window-minimize; name: "縮到最小"; clicked => { Shell.minimize(); } }
+            WindowButton { glyph: Shell.maximized ? Mdi.window-restore : Mdi.window-maximize; name: Shell.maximized ? "還原" : "放到最大"; clicked => { Shell.toggle-maximized(); } }
+            WindowButton { glyph: Mdi.window-close; name: "關閉"; closes: true; clicked => { Shell.close(); } }
+        }
+    }
     notes := PopupWindow {
         x: root.width - self.width - 8px;
         y: root.height + 2px;
@@ -311,7 +370,7 @@ component MenuBox inherits Rectangle {
 export component ShellFrame inherits Rectangle {
     background: Theme.bg;
     VerticalLayout {
-        if Shell.app.phase == "ready" && (Shell.app.replay != "" || Shell.update.kind != ""): NoticeBar {}
+        TitleBar {}
         if Shell.app.phase == "ready" && !Shell.app.side: TabBar {}
         HorizontalLayout {
             if Shell.app.phase == "ready" && Shell.app.side: SideBar {}

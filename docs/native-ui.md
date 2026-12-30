@@ -40,6 +40,13 @@ stdin, the UI to its stdout (its stderr goes to the log). The closed pipe ends t
 The UI holds the game databases open, so an update calls `UI.Pause()` before it replaces them.
 The backend follows the game window, owns the hotkeys and saves the settings (`internal/shell/`).
 
+## Title bar
+
+The main window has no frame of Windows: `TitleBar` in `native/ui/shell.slint` draws it.
+`own_title_bar` in `native/src/win.rs` tells Windows which part moves the window (`Shell.grip`, everything left of the
+first button) and which edges size it, so snapping, double click and the animations stay those of Windows.
+Chart windows keep the normal title bar.
+
 ## Overlay
 
 A second interpreter runs `front/src/native/overlay.ts`. Locked, `clusters()` joins overlapping frames and

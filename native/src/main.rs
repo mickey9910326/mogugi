@@ -187,9 +187,20 @@ impl App {
         let _ = self.ui.show();
         self.ui.window().set_minimized(false);
         win::bring_to_front(self.ui.window());
-        win::dark_title_bar(self.ui.window());
+        win::own_title_bar(self.ui.window(), frame_changed);
         self.engine.message("shown", "1");
     }
+}
+
+fn frame_changed(f: win::Frame) {
+    // Not at once: Windows may be asking in the middle of something Slint does.
+    with_app(move |a| {
+        let shell = a.ui.global::<Shell>();
+        match f {
+            win::Frame::Maximized(on) => shell.set_maximized(on),
+            win::Frame::Focused(on) => shell.set_focused(on),
+        }
+    });
 }
 
 /// Follows the backend's messages; its end closes stdin and with it this program.
@@ -259,6 +270,11 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         slint::CloseRequestResponse::KeepWindowShown
     });
+    let shell = ui.global::<Shell>();
+    shell.on_grip(win::set_grip);
+    shell.on_minimize(|| with_app(|a| a.ui.window().set_minimized(true)));
+    shell.on_toggle_maximized(|| with_app(|a| a.ui.window().set_maximized(!a.ui.window().is_maximized())));
+    shell.on_close(|| with_app(|a| win::close(a.ui.window())));
     ui.global::<Shell>().on_tray_hint_read(|| {
         with_app(|a| {
             a.tray_hint.set(false);
@@ -295,7 +311,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if child {
         listen_to_backend();
     }
-    with_app(|a| win::dark_title_bar(a.ui.window()));
+    with_app(|a| win::own_title_bar(a.ui.window(), frame_changed));
     let _snapshots = snapshot::serve(|name| {
         APP.with(|a| {
             let a = a.get()?;
