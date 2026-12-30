@@ -4,7 +4,7 @@ import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Di
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct AppVm {
     phase: string, error: string, tab: string, labels: string, status: string, tone: string,
-    owner: string, user: string, replay: string, replaying: bool, message: string,
+    owner: string, replay: string, replaying: bool, message: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct MenuRow { divider: bool, label: string, icon: string, disabled: bool, danger: bool }
@@ -30,28 +30,14 @@ export global Shell {
     callback tray-hint-read();
 }
 
-component StatusBar inherits Rectangle {
+/// Only there while something is replayed or an update waits; the window title has the state.
+component NoticeBar inherits Rectangle {
     height: 37px;
     background: Theme.bg-deep;
-    property <bool> notes-open;
-    property <bool> import-open;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 8px;
         spacing: 10px;
-        Dim { text: "v" + Shell.version; overflow: clip; }
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 8px;
-                height: 8px;
-                border-radius: 4px;
-                background: Shell.app.tone == "ok" ? Theme.ok : Shell.app.tone == "warn" ? Theme.warn : Shell.app.tone == "err" ? Theme.err : Theme.dim;
-            }
-        }
-        Label { text: Shell.app.status; font-size: Theme.sm; overflow: clip; }
-        if Shell.app.owner != "": Label { text: Shell.app.owner; font-size: Theme.sm; overflow: clip; }
-        if Shell.app.user != "": Dim { text: Shell.app.user; overflow: clip; }
         if Shell.app.replay != "": Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
         Label {
             text: Shell.app.replay;
@@ -93,28 +79,8 @@ component StatusBar inherits Rectangle {
                 Btn { small: true; primary: true; text: Shell.update.kind == "error" ? "重試" : "更新並重新啟動"; clicked => { Act.run("update.apply"); } }
             }
         }
-        VerticalLayout {
-            alignment: center;
-            Btn { small: true; glyph: Mdi.file-import-outline; text: "匯入"; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
-        }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-    importer := PopupWindow {
-        x: root.width - self.width - 8px;
-        y: root.height + 2px;
-        width: 219px;
-        height: 86px;
-        close-policy: close-on-click-outside;
-        Panel {
-            background: Theme.surface-2;
-            VerticalLayout {
-                padding: 10px;
-                spacing: 8px;
-                Check { text: "同時存成戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
-                Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { importer.close(); Act.run("app.replay"); } }
-            }
-        }
-    }
     notes := PopupWindow {
         x: root.width - self.width - 8px;
         y: root.height + 2px;
@@ -167,10 +133,30 @@ component TabBar inherits Rectangle {
             { id: "overlay", label: "Overlay", glyph: Mdi.layers-outline },
         ]: TabButton { def: t; }
         Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            IconBtn { glyph: Mdi.file-import-outline; tip: "匯入"; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
+        }
         TabButton { icon-only: true; def: { id: "settings", label: "設定", glyph: Mdi.cog-outline }; }
         TabButton { icon-only: true; def: { id: "about", label: "關於", glyph: Mdi.information-outline }; }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    importer := PopupWindow {
+        x: root.width - self.width - 8px;
+        y: root.height + 2px;
+        width: 219px;
+        height: 86px;
+        close-policy: close-on-click-outside;
+        Panel {
+            background: Theme.surface-2;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Check { text: "同時存成戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
+                Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { importer.close(); Act.run("app.replay"); } }
+            }
+        }
+    }
 }
 
 /// Btn has no drawn icon, so the primary button with the Discord logo is its own.
@@ -278,7 +264,7 @@ component MenuBox inherits Rectangle {
 export component ShellFrame inherits Rectangle {
     background: Theme.bg;
     VerticalLayout {
-        if Shell.app.phase == "ready": StatusBar {}
+        if Shell.app.phase == "ready" && (Shell.app.replay != "" || Shell.update.kind != ""): NoticeBar {}
         if Shell.app.phase == "ready": TabBar {}
         Rectangle {
             vertical-stretch: 1;

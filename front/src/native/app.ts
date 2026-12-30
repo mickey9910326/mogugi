@@ -32,10 +32,10 @@ export function start(): void {
         publish('app', () => ({
             phase: app.phase.value, error: app.errorMsg.value, tab: app.tab.value, labels: tabLabelMode.value,
             status: view.value.text, tone: view.value.tone,
-            owner: session.value?.ownerName.value ?? '', user: app.licenseUser.value,
+            owner: session.value?.ownerName.value ?? '',
             replay: sourceBannerText(source.value), replaying: source.value?.Mode === 'replay',
             message: session.value?.messageBox.value ?? '',
-        }), { active: on });
+        })); // Also while hidden: the taskbar shows the window title.
         const { items } = useToast();
         publish('toasts', () => items.map(t => t.text), { every: 0 });
         startMenus();
