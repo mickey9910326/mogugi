@@ -103,14 +103,14 @@ component StatusBar inherits Rectangle {
         x: root.width - self.width - 8px;
         y: root.height + 2px;
         width: 219px;
-        height: 95px;
+        height: 86px;
         close-policy: close-on-click-outside;
         Panel {
             background: Theme.surface-2;
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
-                Check { text: "匯入戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
+                Check { text: "同時存成戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
                 Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { importer.close(); Act.run("app.replay"); } }
             }
         }
@@ -138,8 +138,8 @@ component TabButton inherits Rectangle {
     horizontal-stretch: 0;
     background: hit.has-hover ? Theme.surface-2 : transparent;
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 6px;
         if root.icon-only || Shell.app.labels != "text": Icon { glyph: root.def.glyph; color: root.current ? Theme.accent : Theme.dim; }
         if !root.icon-only && Shell.app.labels != "icon": Label { text: root.def.label; color: root.current ? Theme.accent : Theme.text; overflow: clip; }
@@ -257,7 +257,9 @@ component MenuBox inherits Rectangle {
                 border-radius: Theme.radius;
                 background: hit.has-hover && !r.disabled && !r.divider ? Theme.line : transparent;
                 if r.divider: Rectangle { height: 1px; background: Theme.line; }
-                if !r.divider: HorizontalLayout {
+                // Hidden, not absent: an `if` does not count for the menu width.
+                HorizontalLayout {
+                    visible: !r.divider;
                     padding-left: 8px;
                     padding-right: 14px;
                     spacing: 8px;

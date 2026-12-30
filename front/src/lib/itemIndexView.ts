@@ -31,7 +31,7 @@ export const ITEM_COLUMNS = [
     { title: '效果', key: 'effect' },
     { title: '細工', key: 'metalware' },
     { title: '角色', key: 'entity' },
-    { title: 'Owner', key: 'master' },
+    { title: '主人', key: 'master' },
     { title: '存放處', key: 'storage' },
     { title: '背包', key: 'container' },
     { title: '所在背包編號', key: 'pocket' },

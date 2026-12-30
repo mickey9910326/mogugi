@@ -41,6 +41,8 @@ component Head inherits Text {
 export component DropsTab inherits VerticalLayout {
     function picked(which: int) -> int { return which < Drops.bar.picked.length ? Drops.bar.picked[which] : -1; }
     property <bool> wide: self.width > 808px;
+    // The pickers shrink so that the reload button stays in a narrow window.
+    property <float> fit: min(1, (self.width - 260px) / 531px);
     padding: 8px;
     spacing: 8px;
     // The list has no height to scroll in before its first layout.
@@ -53,17 +55,17 @@ export component DropsTab inherits VerticalLayout {
         spacing: 8px;
         alignment: stretch;
         FilterSelect {
-            width: 196px; placeholder: "副本";
+            width: 196px * root.fit; placeholder: "副本";
             options: Drops.options[0].items; index: root.picked(0);
             picked(i) => { Act.range("drops.pick", 0, i); }
         }
         FilterSelect {
-            width: 185px; placeholder: "BOSS 名稱";
+            width: 185px * root.fit; placeholder: "BOSS 名稱";
             options: Drops.options[1].items; index: root.picked(1);
             picked(i) => { Act.range("drops.pick", 1, i); }
         }
         FilterSelect {
-            width: 150px; placeholder: "來源：全部";
+            width: 150px * root.fit; placeholder: "來源：全部";
             options: Drops.options[2].items; index: root.picked(2);
             picked(i) => { Act.range("drops.pick", 2, i); }
         }

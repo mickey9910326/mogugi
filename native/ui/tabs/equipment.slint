@@ -272,7 +272,7 @@ component CodeBar inherits VerticalLayout {
                 x: 7px;
                 width: parent.width - 16px;
                 height: parent.height;
-                text: Equipment.code.preview != "" ? Equipment.code.preview : Equipment.code.has ? "" : "讀到角色與裝備後會出現";
+                text: Equipment.code.preview != "" ? Equipment.code.preview : Equipment.code.has ? "產生代碼中…" : "讀到角色與裝備後會出現";
                 color: Equipment.code.preview != "" ? Theme.text : Theme.dim;
             }
             TipArea {
@@ -515,9 +515,11 @@ component DetailLines inherits VerticalLayout {
 }
 
 component TableView inherits VerticalLayout {
-    property <length> name-w: 249px;
+    property <length> name-w: 280px;
     property <length> cols-w: self.part(0) + self.part(8) + self.part(16) + self.part(24);
-    property <length> view-w: root.width - self.name-w - 2px;
+    property <length> view-w: root.width - self.name-w - 14px;
+    /// Height of the page view: the list stays lower, so the page around it can be reached.
+    in property <length> page-h: 700px;
     property <length> scroll: 0px;
     property <length> offset: max(0px, min(self.scroll, self.cols-w - self.view-w));
     property <length> spare: max(0px, self.view-w - self.cols-w) / max(1, Equipment.table.columns.length);
@@ -562,7 +564,7 @@ component TableView inherits VerticalLayout {
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 ListView {
-                    height: min(Equipment.table.rows.length * 31px, 415px);
+                    height: min(Equipment.table.rows.length * 31px, min(415px, max(155px, root.page-h * 0.55)));
                     for r in Equipment.table.rows: Rectangle {
                         height: line.preferred-height + 1px;
                         background: r.group ? Theme.surface-2 : Theme.surface;
@@ -623,7 +625,7 @@ component TableView inherits VerticalLayout {
                     height: 30px;
                     background: Theme.surface-2;
                     HorizontalLayout {
-                        Rectangle { width: root.name-w + 1px; Label { x: 8px; text: "素質資訊"; } }
+                        Rectangle { width: root.name-w + 1px; Label { x: 8px; text: "合計"; } }
                         Rectangle {
                             clip: true;
                             HorizontalLayout {
@@ -784,8 +786,9 @@ component PartBody inherits VerticalLayout {
                         if !t.trait && t.icon > 0: GameIcon { kind: "skill"; id: t.icon; }
                     }
                 }
-                Label { text: t.name; horizontal-stretch: 1; }
-                Label { text: t.level; font-family: Theme.num-font; overflow: clip; }
+                Label { text: t.name; }
+                Label { text: t.level; font-family: Theme.num-font; color: Theme.number; overflow: clip; }
+                Rectangle { horizontal-stretch: 1; }
             }
         }
     }
@@ -850,6 +853,7 @@ export component EquipmentTab inherits Rectangle {
     property <length> half: (self.inner - 12px) / 2;
     view := ScrollView {
         content-width: self.visible-width;
+        content-height: max(self.visible-height, content.preferred-height);
         content := VerticalLayout {
             width: view.visible-width;
             padding: 12px;
@@ -940,12 +944,16 @@ export component EquipmentTab inherits Rectangle {
             if !root.wide: Block { title: "基本資訊"; open: Equipment.folds.info; if Equipment.folds.info: InfoView {} }
             if !root.wide: Block { title: "素質資訊"; open: Equipment.folds.stats; if Equipment.folds.stats: StatsView {} }
             if !root.wide: Block { title: "素質來源"; open: Equipment.folds.board; if Equipment.folds.board: BoardView {} }
-            if !root.wide: Block { title: "明細"; open: Equipment.folds.detail; if Equipment.folds.detail: DetailLines {} }
+            if !root.wide: Block {
+                // The board is above and longer than the window: go to what was just clicked.
+                property <string> key: Equipment.detail.key;
+                changed key => { if (Equipment.tip.length > 0) { view.content-y = -max(0px, min(self.y - 12px, view.content-height - view.visible-height)); } }
+                title: "明細"; open: Equipment.folds.detail; if Equipment.folds.detail: DetailLines {} }
 
             Block {
                 title: "素質來源總表";
                 open: Equipment.folds.table;
-                if Equipment.folds.table: TableView {}
+                if Equipment.folds.table: TableView { page-h: view.visible-height; }
             }
             Block {
                 title: "星盤、特性、寵物與娃娃包";

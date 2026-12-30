@@ -75,7 +75,8 @@ export const chat: TabSetup = active => {
             total, first, rows, top: top.value, seq: seq.value, search,
             follow: !search && c.follow.value && c.followable.value,
             badge: badge.value,
-            head: search ? `在${c.scope.value === 'all' ? '全部日期' : '選定範圍'}裡找到 ${c.hits.value.length} 則，新的在上面；點一則跳到那天的那個位置。數量多時只先列前 500 則。` : '',
+            head: search ? `在${c.scope.value === 'all' ? '全部日期' : '選定範圍'}裡找到 ${c.hits.value.length} 則，新的在上面；點一則跳到那天的那個位置。數量多時只先列前 500 則。`
+                : c.scope.value !== 'day' && !c.replaying.value ? `在上面輸入關鍵字，就會搜尋${c.scope.value === 'all' ? '全部日期' : '選定範圍'}的訊息；下面是目前選的那一天。` : '',
             empty: search && c.searching.value ? '搜尋中…' : !search && c.error.value ? c.error.value : total ? '' : '沒有符合的訊息',
             jump: !search && c.followable.value && !c.follow.value && total > 0
                 ? `▼ 回到最新${c.pending.value ? `（${c.pending.value} 則新訊息）` : ''}` : '',
@@ -98,7 +99,9 @@ export const chat: TabSetup = active => {
             days: items.map(d => d.title),
             from: items.findIndex(d => d.value === c.rangeFrom.value),
             to: items.findIndex(d => d.value === c.rangeTo.value),
-            live: c.liveText.value, off: !c.followable.value || !c.follow.value,
+            // The result of a search follows nothing.
+            live: c.crossSearch.value ? '' : c.liveText.value.replace('⏸ ', ''), off: !c.followable.value || !c.follow.value,
+            paused: c.followable.value && !c.follow.value && !c.replaying.value,
         };
     }, { active });
 

@@ -20,6 +20,7 @@ const textWidth = (s: string) => {
 };
 const CELL_PAD = 16;
 const EX_WIDTH = 20;
+const ITEM_LEAST = 220;
 const EXCLUDABLE = new Set(['item', 'entity', 'storage']);
 /** Options drawn in a filter list; the rest are reached by typing. */
 const LIST_LIMIT = 300;
@@ -100,7 +101,7 @@ export const items: TabSetup = active => {
         const none = !t.holders.value.length;
         return {
             query: t.query.value, queryError: t.queryError.value, loading: t.loading.value,
-            count: `${t.entityCount.value} 個實體 / ${t.itemKindCount.value} 種物品`,
+            count: `${t.entityCount.value} 個持有者 / ${t.itemKindCount.value} 種物品`,
             sheet: t.error.value ? 'error' : t.loading.value && none ? 'loading' : none ? 'empty' : '',
             error: t.error.value ?? '',
             excludes: t.excludes.value.length ? excluded.value : { chips: [], clearX: 0, clearY: 0, height: 0 },
@@ -123,8 +124,10 @@ export const items: TabSetup = active => {
             const head = textWidth(c.title + mark) + CELL_PAD;
             let widest = 0;
             for (const r of rows.value) widest = Math.max(widest, textWidth(String(r[c.key as keyof ItemRow] ?? '')));
-            least.push(head);
-            natural.push(Math.max(head, widest + CELL_PAD + (ex ? EX_WIDTH : 0)));
+            const all = Math.max(head, widest + CELL_PAD + (ex ? EX_WIDTH : 0));
+            // A narrow window scrolls sideways rather than break names into four lines.
+            least.push(c.key === 'item' ? Math.min(all, ITEM_LEAST) : head);
+            natural.push(all);
             return { key: c.key, title: c.title + mark, right: c.align === 'right', ex, width: 0 };
         });
         const widths = fit(natural, least, room.value);

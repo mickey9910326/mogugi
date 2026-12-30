@@ -196,7 +196,7 @@ export function useItemsTab() {
             { label: '複製物品名', icon: 'mdi-content-copy', action: () => void copy(row.item) },
             { label: '複製物品 ID', icon: 'mdi-content-copy', action: () => void copy(String(row.itemId)) },
             { label: '複製角色名', icon: 'mdi-content-copy', action: () => void copy(row.entity) },
-            { label: '複製 Owner', icon: 'mdi-content-copy', disabled: !row.master, action: () => void copy(row.master) },
+            { label: '複製主人', icon: 'mdi-content-copy', disabled: !row.master, action: () => void copy(row.master) },
             { label: '複製此列', icon: 'mdi-content-copy', action: () => void copy(tsv()) },
             'divider',
             { label: '加入排除：此物品', icon: 'mdi-minus-circle-outline', action: () => addExclude('item', row.item) },
@@ -204,7 +204,7 @@ export function useItemsTab() {
             { label: '加入排除：此存放處', icon: 'mdi-minus-circle-outline', action: () => addExclude('storage', row.storage) },
             'divider',
             { label: '只看此角色', icon: 'mdi-filter', action: () => only(entityFilter, row.entity) },
-            { label: '只看此 Owner', icon: 'mdi-filter', disabled: !row.master, action: () => only(masterFilter, row.master) },
+            { label: '只看此主人', icon: 'mdi-filter', disabled: !row.master, action: () => only(masterFilter, row.master) },
             { label: '只看此存放處', icon: 'mdi-filter', action: () => only(storageFilter, row.storage) },
             { label: '以此 ID 搜尋', icon: 'mdi-magnify', action: () => { query.value = String(row.itemId); } },
         ];

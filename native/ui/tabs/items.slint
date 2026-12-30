@@ -116,7 +116,7 @@ component Picker inherits Rectangle {
 component Toolbar inherits Rectangle {
     height: counted.y + 32px;
     query := Field {
-        x: 0; y: 0; width: 323px;
+        x: 0; y: 0; width: 240px;
         value: Items.bar.query;
         placeholder: "搜尋（名稱 / 賦予 / 細工 / ID，或 /正則/）";
         clearable: true;
@@ -126,17 +126,17 @@ component Toolbar inherits Rectangle {
     entity := Picker {
         x: query.x + query.width + 8px + self.width > root.width ? 0px : query.x + query.width + 8px;
         y: self.x == 0px ? query.y + 39px : query.y;
-        width: 231px; which: 0; placeholder: "角色";
+        width: 180px; which: 0; placeholder: "角色";
     }
     master := Picker {
         x: entity.x + entity.width + 8px + self.width > root.width ? 0px : entity.x + entity.width + 8px;
         y: self.x == 0px ? entity.y + 39px : entity.y;
-        width: 208px; which: 1; placeholder: "Owner";
+        width: 150px; which: 1; placeholder: "主人";
     }
     storage := Picker {
         x: master.x + master.width + 8px + self.width > root.width ? 0px : master.x + master.width + 8px;
         y: self.x == 0px ? master.y + 39px : master.y;
-        width: 173px; which: 2; placeholder: "存放處";
+        width: 150px; which: 2; placeholder: "存放處";
     }
     reload := Btn {
         x: storage.x + storage.width + 8px + self.width > root.width ? 0px : storage.x + storage.width + 8px;
@@ -383,7 +383,7 @@ export component ItemsTab inherits Rectangle {
                         width: col.width * 1px;
                         Label {
                             x: 8px;
-                            width: parent.width - 18px;
+                            width: parent.width - 16px;
                             height: parent.height;
                             text: col.title;
                             color: sorter.has-hover ? Theme.text : Theme.dim;
@@ -419,8 +419,9 @@ export component ItemsTab inherits Rectangle {
             Dim { text: Items.bar.range; width: 162px; height: 32px; }
             VerticalLayout { alignment: center; horizontal-stretch: 1; Pager {} }
             HorizontalLayout {
-                width: 115px;
+                width: 150px;
                 spacing: 2px;
+                Dim { text: "每頁"; overflow: clip; }
                 Field {
                     placeholder: "每頁筆數";
                     value: Items.bar.page-size;

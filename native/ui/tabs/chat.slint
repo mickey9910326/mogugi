@@ -11,7 +11,7 @@ export struct ChatDay { date: string, month: string, label: string, on: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct ChatSideVm { replaying: bool, days: [ChatDay] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct ChatBarVm { q: string, who: string, scope: int, scopes: [string], replaying: bool, days: [string], from: int, to: int, live: string, off: bool }
+export struct ChatBarVm { q: string, who: string, scope: int, scopes: [string], replaying: bool, days: [string], from: int, to: int, live: string, off: bool, paused: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct ChatChip { id: string, label: string, count: string, on: bool, off: bool, na: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -68,7 +68,7 @@ component MessageRow inherits Rectangle {
     property <length> time-x: root.search ? 76px : 12px;
     property <length> badge-x: root.time-x + 83px;
     property <length> name-x: root.badge-x + root.badge-w + 10px;
-    property <length> text-x: root.name-x + 102px;
+    property <length> text-x: root.msg.name == "" ? root.name-x : root.name-x + 102px;
     function menu(x: length, y: length) { Act.at("chat.menu", root.index, x, y); }
     height: 28px;
     background: line.has-hover || name-area.has-hover || text-area.has-hover ? Theme.surface : transparent;
@@ -121,12 +121,12 @@ component MessageRow inherits Rectangle {
             before := Text { visible: false; text: m.pre; font-size: Theme.md; }
             hit := Text { visible: false; text: m.hit; font-size: Theme.md; }
         }
-        Label { x: 0; width: parent.width; height: parent.height; text: root.msg.text; }
+        full := Label { x: 0; width: parent.width; height: parent.height; text: root.msg.text; }
     }
     text-area := TipArea {
         x: root.text-x;
         width: words.width;
-        tip: root.msg.text;
+        tip: full.preferred-width > words.width ? root.msg.text : "";
         mouse-cursor: root.search ? pointer : default;
         clicked => { if (root.search) { Act.int("chat.hit", root.index); } }
         pointer-event(e) => {
@@ -169,7 +169,7 @@ component MessageList inherits Rectangle {
             msg: r;
             index: Chat.list.first + i;
             search: Chat.list.search;
-            badge-w: Chat.list.badge * 11px + 12px;
+            badge-w: Chat.list.badge * Theme.xs + 14px;
         }
     }
 }
@@ -214,7 +214,7 @@ component Chip inherits Rectangle {
     TipArea {
         x: 0;
         width: root.kind && !root.chip.na ? parent.width - 29px : parent.width;
-        tip: root.chip.na ? "還沒支援" : "";
+        tip: root.chip.na ? "還沒支援" : !root.kind && root.chip.off ? "這一類的訊息目前全部隱藏" : "";
         mouse-cursor: root.chip.na ? default : pointer;
         clicked => { if (!root.chip.na) { root.picked(); } }
     }
@@ -346,10 +346,10 @@ component Toolbar inherits VerticalLayout {
         }
         if !root.narrow && Chat.bar.who != "": NameChip {}
         Rectangle { horizontal-stretch: 1; }
-        Label { text: Chat.bar.live; color: Chat.bar.off ? Theme.dim : Theme.ok; font-size: Theme.sm; overflow: clip; }
+        Label { text: Chat.bar.live; color: Chat.bar.paused ? Theme.warn : Chat.bar.off ? Theme.dim : Theme.ok; font-size: Theme.sm; overflow: clip; }
         VerticalLayout {
             alignment: center;
-            Btn { small: true; glyph: Mdi.cog-outline; text: root.narrow ? "" : "分頁設定"; tip: root.narrow ? "分頁設定" : ""; clicked => { Act.flag("chat.settings", true); } }
+            Btn { small: true; glyph: Mdi.cog-outline; text: root.narrow ? "" : "訊息分類"; tip: root.narrow ? "訊息分類" : ""; clicked => { Act.flag("chat.settings", true); } }
         }
     }
     // A narrow window wraps the range and the name filter to a second line.
@@ -412,9 +412,9 @@ component Contribute inherits Rectangle {
 }
 
 component KindTable inherits Dialog {
-    title: "訊息：分類一覽";
+    title: "訊息分類";
     box-width: 877px;
-    property <length> badge-w: Chat.table.badge * 11px + 12px;
+    property <length> badge-w: Chat.table.badge * Theme.xs + 14px;
     ScrollView {
         height: max(69px, min(Chat.table.rows.length * 28px + 28px, root.height - 208px));
         content-width: self.visible-width;
@@ -453,9 +453,9 @@ component KindTable inherits Dialog {
                         width: root.badge-w;
                         if r.badge != "": Badge { y: (parent.height - self.height) / 2; width: parent.width; text: r.badge; tone: r.tone; }
                     }
-                    Text { width: 81px; text: r.opcode; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 13px; vertical-alignment: center; }
-                    Text { width: 173px; text: r.type; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 13px; vertical-alignment: center; overflow: elide; }
-                    Text { horizontal-stretch: 1; min-width: 0; text: r.senders; color: Theme.dim; opacity: 0.7; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                    Text { width: 81px; text: r.opcode; color: Theme.dim; font-family: Theme.num-font; font-size: 13px; vertical-alignment: center; }
+                    Text { width: 173px; text: r.type; color: Theme.dim; font-family: Theme.num-font; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 1; min-width: 0; text: r.senders; color: Theme.dim; font-size: 13px; vertical-alignment: center; overflow: elide; }
                     Dim { width: 65px; text: r.count; horizontal-alignment: right; }
                 }
             }
@@ -469,7 +469,7 @@ component KindTable inherits Dialog {
             font-size: Theme.sm;
             TouchArea { mouse-cursor: pointer; clicked => { Act.run("chat.reset"); } }
         }
-        Dim { horizontal-stretch: 1; text: "眼睛跟第二列的眼睛是同一個設定，只影響顯示，不影響記錄。數量是目前選的那一天。"; wrap: word-wrap; vertical-alignment: top; }
+        Dim { horizontal-stretch: 1; text: "眼睛跟分頁上各分類的眼睛是同一個設定，只影響顯示，不影響記錄。數量是目前選的那一天。"; wrap: word-wrap; vertical-alignment: top; }
     }
 }
 
