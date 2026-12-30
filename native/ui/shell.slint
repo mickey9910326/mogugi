@@ -335,7 +335,8 @@ export component ShellFrame inherits Rectangle {
 
 /// The one tooltip of a window; put it last.
 export component TipBox inherits Rectangle {
-    if Tips.shown != "": Rectangle {
+    // Not over the menu its button opened.
+    if Tips.shown != "" && Shell.menu.items.length == 0: Rectangle {
         x: max(4px, min(Tips.x, root.width - self.width - 4px));
         y: Tips.y + self.height + 6px > root.height ? max(4px, Tips.y - self.height - 39px) : Tips.y + 4px;
         width: tip.preferred-width > 415px ? 434px : tip.preferred-width + 18px;
