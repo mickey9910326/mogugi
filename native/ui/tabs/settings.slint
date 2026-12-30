@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Act, Alert, Btn, Dialog, Dim, Field, Icon, IconBtn, Label, LabelSwitch, Mdi, Segmented, Theme } from "../widgets.slint";
+import { Act, Alert, Btn, Dialog, Dim, Field, Icon, IconBtn, Label, LabelSwitch, Mdi, Segmented, Theme, TipArea } from "../widgets.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct SetCheck { label: string, ok: bool, dim: bool }
@@ -25,7 +25,7 @@ component Hint inherits Text {
 }
 component Name inherits VerticalLayout {
     in property <string> text;
-    padding-top: 8px;
+    padding-top: 12px;
     Label { text: root.text; }
 }
 component Problem inherits Text {
@@ -37,7 +37,6 @@ component Problem inherits Text {
 /// One block of the page, with its title and the line under it.
 component Section inherits VerticalLayout {
     in property <string> title;
-    padding-bottom: 16px;
     spacing: 4px;
     if root.title != "": Label { text: root.title; font-size: Theme.lg; font-weight: 700; height: 32px; }
     @children
@@ -53,7 +52,7 @@ component Option inherits VerticalLayout {
     in property <string> hint;
     in property <bool> checked;
     callback toggled(bool);
-    padding-top: 6px;
+    padding-top: 10px;
     LabelSwitch { text: root.text; checked: root.checked; toggled(v) => { root.toggled(v); } }
     if root.hint != "": Hint { text: root.hint; }
 }
@@ -86,10 +85,10 @@ component Usage inherits HorizontalLayout {
     in property <string> name;
     in property <string> size;
     alignment: start;
-    spacing: 8px;
+    spacing: 16px;
     padding-top: 6px;
     Label { width: 162px; text: root.name; }
-    Label { width: 104px; text: root.size; font-family: Theme.num-font; }
+    Label { width: 88px; text: root.size; horizontal-alignment: right; }
     @children
 }
 
@@ -100,14 +99,13 @@ export component SettingsTab inherits Rectangle {
         content-height: page.preferred-height;
         page := VerticalLayout {
             alignment: start;
-            padding: 12px;
-            padding-left: 16px;
-            padding-bottom: root.vm.can-save ? 60px : 12px;
+            padding: Theme.page;
+            padding-bottom: bar.shown ? 60px : Theme.page;
             HorizontalLayout {
                 alignment: start;
                 VerticalLayout {
-                    width: min(738px, root.width - 51px);
-                    spacing: 16px;
+                    width: min(738px, root.width - 45px);
+                    spacing: Theme.gap;
                     Section {
                         title: "應用程式";
                         HorizontalLayout {
@@ -119,8 +117,9 @@ export component SettingsTab inherits Rectangle {
                                 text: "設定檔：" + root.vm.path;
                                 color: Theme.dim;
                                 font-size: Theme.sm;
-                                wrap: char-wrap;
-                                TouchArea {
+                                overflow: elide;
+                                TipArea {
+                                    tip: root.vm.path;
                                     pointer-event(e) => {
                                         if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
                                             Act.at("settings.pathMenu", "", self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -155,7 +154,7 @@ export component SettingsTab inherits Rectangle {
                             HorizontalLayout {
                                 alignment: start;
                                 Field {
-                                    width: 369px;
+                                    width: 185px;
                                     number: true;
                                     enabled: !root.vm.auto-port;
                                     value: root.vm.port;
@@ -165,7 +164,7 @@ export component SettingsTab inherits Rectangle {
                             }
                             if root.vm.port-error != "": Problem { text: root.vm.port-error; }
                             if root.vm.port-error == "": Hint {
-                                text: root.vm.auto-port ? "自動切換 port 開啟時此設定無效" : "網頁使用的 port；想同時使用不同家 DPS Meter 可以修改，建議 8030 到 8040。重新啟動後生效。";
+                                text: root.vm.auto-port ? "自動切換 port 開啟時此設定無效。" : "網頁使用的 port；想同時使用不同家 DPS Meter 可以修改，建議 8030 到 8040。重新啟動後生效。";
                             }
                         }
                     }
@@ -221,7 +220,7 @@ export component SettingsTab inherits Rectangle {
                         Option { text: "保存封包原始紀錄（pcapng）"; hint: "pcapng 檔可用於其他家 DPS Meter 還原；會隨時間變大。重新啟動後生效。"; checked: root.vm.pcap; toggled(v) => { Act.flag("settings.pcap", v); } }
                         Option { text: "保存除錯事件紀錄（packet_log）"; hint: "供開發者除錯使用，檔案可能很大。一般的文字 LOG 不受這個開關影響，一律保存。重新啟動後生效。"; checked: root.vm.packet-log; toggled(v) => { Act.flag("settings.packetLog", v); } }
                         HorizontalLayout { alignment: start; padding-top: 6px; Btn { text: "打包目前的 LOG"; enabled: !root.vm.packing; clicked => { Act.run("settings.pack"); } } }
-                        Hint { text: "用此功能打包除錯資訊給開發者"; }
+                        Hint { text: "用此功能打包除錯資訊給開發者。"; }
                         Usage {
                             name: "LOG 使用空間";
                             size: root.vm.log-usage;
@@ -243,6 +242,8 @@ export component SettingsTab inherits Rectangle {
                         HorizontalLayout {
                             spacing: 12px;
                             Btn { primary: true; text: "儲存"; enabled: root.vm.can-save; clicked => { Act.run("settings.save"); } }
+                            // Why the button cannot be pressed.
+                            if !bar.shown && !root.vm.saved: Dim { text: "沒有尚未儲存的變更"; }
                             Problem { text: root.vm.save-error; horizontal-stretch: 1; vertical-alignment: center; }
                         }
                         if root.vm.saved: VerticalLayout {
@@ -275,20 +276,28 @@ export component SettingsTab inherits Rectangle {
             }
         }
     }
-    // The button of the page is below the fold for most switches.
-    if root.vm.can-save: Rectangle {
+    // The button of the page is below the fold for most switches. A bad value
+    // keeps the bar, so the unsaved changes do not look saved.
+    bar := Rectangle {
+        property <bool> invalid: root.vm.mem-error != "" || root.vm.port-error != "";
+        out property <bool> shown: root.vm.can-save || (root.vm.loaded && self.invalid);
+        visible: self.shown;
         y: parent.height - self.height;
-        height: 48px;
+        height: self.shown ? 48px : 0px;
         background: Theme.surface-2;
         TouchArea {}
         Rectangle { y: 0; height: 1px; background: Theme.line; }
-        HorizontalLayout {
+        if bar.shown: HorizontalLayout {
             padding: 8px;
-            padding-left: 16px;
+            padding-left: Theme.page;
             spacing: 12px;
-            alignment: start;
-            Btn { primary: true; text: "儲存"; clicked => { Act.run("settings.save"); } }
-            Label { text: "有尚未儲存的變更"; color: Theme.warn; overflow: clip; }
+            Btn { primary: true; text: "儲存"; enabled: root.vm.can-save; clicked => { Act.run("settings.save"); } }
+            Label {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: bar.invalid ? "設定值有誤，修正後才能儲存" : root.vm.save-error != "" ? root.vm.save-error : "有尚未儲存的變更";
+                color: bar.invalid || root.vm.save-error != "" ? Theme.err : Theme.warn;
+            }
         }
     }
     if root.vm.chat-confirm: Dialog {

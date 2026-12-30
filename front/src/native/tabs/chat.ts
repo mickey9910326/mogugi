@@ -64,6 +64,21 @@ export const chat: TabSetup = active => {
         };
     }
 
+    // Another day takes a moment to read; it is not empty meanwhile.
+    const loading = ref(0);
+    async function reading(work: Promise<unknown>) {
+        loading.value++;
+        try { await work; } finally { loading.value--; }
+    }
+
+    /** Why the list is empty. */
+    function emptyText() {
+        if (loading.value) return '讀取中…';
+        if (c.q.value.trim() || c.who.value) return '沒有符合的訊息';
+        if (Object.keys(c.kindCounts.value).length) return '顯示中的分類沒有訊息';
+        return c.replaying.value ? '目前沒有訊息' : '這一天沒有訊息';
+    }
+
     publish('chat.list', () => {
         const total = count.value;
         const n = size.value + 2 * OVERSCAN;
@@ -75,9 +90,9 @@ export const chat: TabSetup = active => {
             total, first, rows, top: top.value, seq: seq.value, search,
             follow: !search && c.follow.value && c.followable.value,
             badge: badge.value,
-            head: search ? `在${c.scope.value === 'all' ? '全部日期' : '選定範圍'}裡找到 ${c.hits.value.length} 則，新的在上面；點一則跳到那天的那個位置。數量多時只先列前 500 則。`
+            head: search ? `在${c.scope.value === 'all' ? '全部日期' : '選定範圍'}裡找到 ${c.hits.value.length} 則，新的在上面；點一則跳到那天的那個位置。${c.hits.value.length >= 500 ? '只列出前 500 則。' : ''}`
                 : c.scope.value !== 'day' && !c.replaying.value ? `在上面輸入關鍵字，就會搜尋${c.scope.value === 'all' ? '全部日期' : '選定範圍'}的訊息；下面是目前選的那一天。` : '',
-            empty: search && c.searching.value ? '搜尋中…' : !search && c.error.value ? c.error.value : total ? '' : '沒有符合的訊息',
+            empty: search && c.searching.value ? '搜尋中…' : !search && c.error.value ? c.error.value : total ? '' : emptyText(),
             jump: !search && c.followable.value && !c.follow.value && total > 0
                 ? `▼ 回到最新${c.pending.value ? `（${c.pending.value} 則新訊息）` : ''}` : '',
         };
@@ -100,7 +115,8 @@ export const chat: TabSetup = active => {
             from: items.findIndex(d => d.value === c.rangeFrom.value),
             to: items.findIndex(d => d.value === c.rangeTo.value),
             // The result of a search follows nothing.
-            live: c.crossSearch.value ? '' : c.liveText.value.replace('⏸ ', ''), off: !c.followable.value || !c.follow.value,
+            // Short, so the toolbar keeps its width while the list is paused.
+            live: c.crossSearch.value ? '' : c.liveText.value.replace('⏸ ', '').replace('（往上捲中）', ''), off: !c.followable.value || !c.follow.value,
             paused: c.followable.value && !c.follow.value && !c.replaying.value,
         };
     }, { active });
@@ -167,14 +183,14 @@ export const chat: TabSetup = active => {
     }
 
     onActions('chat', {
-        day: (date: string) => c.pickDay(date),
+        day: (date: string) => reading(c.pickDay(date)),
         q: (s: string) => { c.q.value = s; },
         scope: (i: number) => { c.scope.value = SCOPES[i].value; },
         from: (i: number) => { c.rangeFrom.value = c.dayItems.value[i].value; },
         to: (i: number) => { c.rangeTo.value = c.dayItems.value[i].value; },
         clearWho: () => { c.who.value = ''; },
         name: (i: number) => { const from = rowAt(i)?.e.From; if (from) c.who.value = from; },
-        hit: (i: number) => c.jumpTo(c.hits.value[i]),
+        hit: (i: number) => reading(c.jumpTo(c.hits.value[i])),
         // Rows cannot be selected by dragging as in the web page; the menu copies them.
         menu: (p: { key: string; x: number; y: number }) => {
             const row = rowAt(+p.key);
