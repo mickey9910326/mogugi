@@ -44,7 +44,7 @@ global Tone {
 component Badge inherits Rectangle {
     in property <string> text;
     in property <int> tone;
-    height: 16px;
+    height: 18px;
     border-radius: 3px;
     background: Tone.back[root.tone];
     Text {
@@ -53,7 +53,7 @@ component Badge inherits Rectangle {
         height: parent.height;
         text: root.text;
         color: Tone.fore[root.tone];
-        font-size: 11px;
+        font-size: 13px;
         horizontal-alignment: center;
         vertical-alignment: center;
         overflow: elide;
@@ -65,12 +65,12 @@ component MessageRow inherits Rectangle {
     in property <int> index;
     in property <bool> search;
     in property <length> badge-w;
-    property <length> time-x: root.search ? 66px : 12px;
-    property <length> badge-x: root.time-x + 72px;
+    property <length> time-x: root.search ? 76px : 12px;
+    property <length> badge-x: root.time-x + 83px;
     property <length> name-x: root.badge-x + root.badge-w + 10px;
-    property <length> text-x: root.name-x + 88px;
+    property <length> text-x: root.name-x + 102px;
     function menu(x: length, y: length) { Act.at("chat.menu", root.index, x, y); }
-    height: 24px;
+    height: 28px;
     background: line.has-hover || name-area.has-hover || text-area.has-hover ? Theme.surface : transparent;
     if root.msg.flash: Rectangle {
         property <duration> from;
@@ -85,21 +85,21 @@ component MessageRow inherits Rectangle {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
         }
     }
-    if root.search: Text { x: 12px; width: 44px; height: parent.height; text: root.msg.date; color: Theme.share; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
-    Text { x: root.time-x; width: 62px; height: parent.height; text: root.msg.time; color: Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
+    if root.search: Text { x: 12px; width: 51px; height: parent.height; text: root.msg.date; color: Theme.share; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
+    Text { x: root.time-x; width: 72px; height: parent.height; text: root.msg.time; color: Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
     Badge { x: root.badge-x; y: 4px; width: root.badge-w; text: root.msg.badge; tone: root.msg.tone; }
     TipArea { x: root.badge-x; width: root.badge-w; tip: root.msg.tip; clicked => { if (root.search) { Act.int("chat.hit", root.index); } } }
     Label {
         x: root.name-x;
-        width: 78px;
+        width: 90px;
         height: parent.height;
         text: root.msg.name;
         color: Tone.name[root.msg.tone];
     }
-    if root.msg.from && name-area.has-hover: Rectangle { x: root.name-x; y: 20px; height: 1px; width: 78px; background: Tone.name[root.msg.tone]; }
+    if root.msg.from && name-area.has-hover: Rectangle { x: root.name-x; y: 23px; height: 1px; width: 90px; background: Tone.name[root.msg.tone]; }
     name-area := TipArea {
         x: root.name-x;
-        width: 78px;
+        width: 90px;
         tip: root.msg.name;
         mouse-cursor: root.msg.from ? pointer : default;
         clicked => { if (root.msg.from) { Act.int("chat.name", root.index); } }
@@ -116,7 +116,7 @@ component MessageRow inherits Rectangle {
             x: before.preferred-width;
             width: hit.preferred-width;
             y: 3px;
-            height: 18px;
+            height: 21px;
             background: Theme.accent.with-alpha(40%);
             before := Text { visible: false; text: m.pre; font-size: Theme.md; }
             hit := Text { visible: false; text: m.hit; font-size: Theme.md; }
@@ -137,7 +137,7 @@ component MessageRow inherits Rectangle {
 
 /// Only the rows around the visible ones exist; the script holds the list.
 component MessageList inherits Rectangle {
-    property <length> row-h: 24px;
+    property <length> row-h: 28px;
     property <int> seq: Chat.list.seq;
     function bottom() -> length { return max(0px, Chat.list.total * root.row-h - scroll.visible-height); }
     // Puts the window where the script wants it.
@@ -178,7 +178,7 @@ component Chip inherits Rectangle {
     in property <ChatChip> chip;
     in property <bool> kind;
     callback picked;
-    height: 20px;
+    height: 23px;
     horizontal-stretch: 0;
     border-width: 1px;
     border-radius: 10px;
@@ -201,9 +201,9 @@ component Chip inherits Rectangle {
         }
         Dim { text: root.chip.count; overflow: clip; }
         if root.kind && !root.chip.na: Rectangle {
-            width: 24px;
+            width: 28px;
             Rectangle { x: 0; width: 1px; background: Theme.line; }
-            Icon { glyph: root.chip.off ? Mdi.eye-off-outline : Mdi.eye-outline; font-size: 13px; color: eye.has-hover ? Theme.text : Theme.dim; }
+            Icon { glyph: root.chip.off ? Mdi.eye-off-outline : Mdi.eye-outline; font-size: 15px; color: eye.has-hover ? Theme.text : Theme.dim; }
             eye := TipArea {
                 tip: root.chip.off ? "點一下顯示" : "點一下隱藏";
                 mouse-cursor: pointer;
@@ -213,7 +213,7 @@ component Chip inherits Rectangle {
     }
     TipArea {
         x: 0;
-        width: root.kind && !root.chip.na ? parent.width - 25px : parent.width;
+        width: root.kind && !root.chip.na ? parent.width - 29px : parent.width;
         tip: root.chip.na ? "還沒支援" : "";
         mouse-cursor: root.chip.na ? default : pointer;
         clicked => { if (!root.chip.na) { root.picked(); } }
@@ -232,7 +232,7 @@ component FilterBar inherits VerticalLayout {
     }
     for line[i] in Chat.filter.lines: HorizontalLayout {
         spacing: 4px;
-        height: 20px;
+        height: 23px;
         for k in line.chips: Chip { kind: true; chip: k; picked => { Act.text("chat.kind", k.id); } }
         Rectangle { horizontal-stretch: 1; }
         if i == Chat.filter.lines.length - 1: Text {
@@ -250,8 +250,8 @@ component DayPick inherits Rectangle {
     in property <[string]> days;
     in property <int> index;
     callback picked(int);
-    width: 120px;
-    height: 28px;
+    width: 138px;
+    height: 32px;
     border-width: 1px;
     border-radius: Theme.radius;
     border-color: Theme.line;
@@ -269,7 +269,7 @@ component DayPick inherits Rectangle {
         x: 0;
         y: root.height + 2px;
         width: root.width;
-        height: min(root.days.length * 26px + 6px, 266px);
+        height: min(root.days.length * 30px + 6px, 307px);
         Rectangle {
             background: Theme.surface-2;
             border-width: 1px;
@@ -281,7 +281,7 @@ component DayPick inherits Rectangle {
                 width: parent.width - 6px;
                 height: parent.height - 6px;
                 for d[i] in root.days: Rectangle {
-                    height: 26px;
+                    height: 30px;
                     background: item.has-hover ? Theme.line : transparent;
                     Label { x: 6px; height: parent.height; text: d; color: i == root.index ? Theme.accent : Theme.text; }
                     item := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
@@ -295,7 +295,7 @@ component NameChip inherits VerticalLayout {
     alignment: center;
     horizontal-stretch: 0;
     Rectangle {
-        height: 22px;
+        height: 25px;
         border-width: 1px;
         border-color: Theme.share;
         border-radius: 11px;
@@ -307,7 +307,7 @@ component NameChip inherits VerticalLayout {
             Icon {
                 glyph: Mdi.close;
                 color: Theme.share;
-                font-size: 13px;
+                font-size: 15px;
                 TouchArea { mouse-cursor: pointer; clicked => { Act.run("chat.clearWho"); } }
             }
         }
@@ -325,7 +325,7 @@ component Toolbar inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         Field {
-            width: root.narrow ? 160px : 240px;
+            width: root.narrow ? 185px : 277px;
             placeholder: "搜尋訊息…";
             value: Chat.bar.q;
             clearable: true;
@@ -368,14 +368,14 @@ component Toolbar inherits VerticalLayout {
 }
 
 component Contribute inherits Rectangle {
-    height: 40px;
+    height: 46px;
     Rectangle { y: 0; height: 1px; background: Theme.line; }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 8px;
         spacing: 4px;
         Rectangle {
-            width: 86px;
+            width: 99px;
             opacity: Chat.contribute.enabled ? 1 : 0.45;
             accessible-role: switch;
             accessible-label: "貢獻資料";
@@ -383,13 +383,13 @@ component Contribute inherits Rectangle {
             track := Rectangle {
                 x: 0;
                 y: (parent.height - self.height) / 2;
-                width: 30px;
-                height: 16px;
+                width: 35px;
+                height: 18px;
                 border-radius: 8px;
                 background: Chat.contribute.on ? Theme.accent : Theme.line;
                 Rectangle { x: Chat.contribute.on ? 16px : 2px; y: 2px; width: 12px; height: 12px; border-radius: 6px; background: Theme.text; }
             }
-            Label { x: 36px; height: parent.height; text: "貢獻資料"; font-size: Theme.sm; overflow: clip; }
+            Label { x: 42px; height: parent.height; text: "貢獻資料"; font-size: Theme.sm; overflow: clip; }
             TouchArea {
                 enabled: Chat.contribute.enabled;
                 mouse-cursor: pointer;
@@ -403,7 +403,7 @@ component Contribute inherits Rectangle {
         }
         Rectangle { horizontal-stretch: 1; }
         Rectangle {
-            width: 22px;
+            width: 25px;
             Icon { glyph: Mdi.information-outline; font-size: Theme.lg; color: Theme.dim; }
             TipArea { tip: Chat.contribute.help; mouse-cursor: help; }
         }
@@ -413,39 +413,39 @@ component Contribute inherits Rectangle {
 
 component KindTable inherits Dialog {
     title: "訊息：分類一覽";
-    box-width: 760px;
+    box-width: 877px;
     property <length> badge-w: Chat.table.badge * 11px + 12px;
     ScrollView {
-        height: max(60px, min(Chat.table.rows.length * 24px + 24px, root.height - 180px));
+        height: max(69px, min(Chat.table.rows.length * 28px + 28px, root.height - 208px));
         content-width: self.visible-width;
         VerticalLayout {
             padding-right: 14px;
             HorizontalLayout {
-                height: 22px;
+                height: 25px;
                 spacing: 8px;
-                Rectangle { width: 22px; }
-                Dim { width: 110px; text: "類別"; }
+                Rectangle { width: 25px; }
+                Dim { width: 127px; text: "類別"; }
                 Dim { width: root.badge-w; text: "標籤"; }
-                Dim { width: 70px; text: "Opcode"; }
-                Dim { width: 150px; text: "Type"; }
+                Dim { width: 81px; text: "Opcode"; }
+                Dim { width: 173px; text: "Type"; }
                 Dim { horizontal-stretch: 1; min-width: 0; text: "發送者"; }
-                Dim { width: 56px; text: "當天數量"; horizontal-alignment: right; }
+                Dim { width: 65px; text: "當天數量"; horizontal-alignment: right; }
             }
             Rectangle { height: 1px; background: Theme.line; }
             for r in Chat.table.rows: Rectangle {
-                height: r.group != "" ? 26px : r.opcode.character-count > 5 ? 34px : 24px;
+                height: r.group != "" ? 30px : r.opcode.character-count > 5 ? 39px : 28px;
                 Rectangle { y: parent.height - 1px; height: 1px; background: r.group != "" ? Theme.line : Theme.surface-2; }
                 if r.group != "": Dim { x: 6px; y: parent.height - self.height - 3px; text: r.group; }
                 if r.group == "": HorizontalLayout {
                     spacing: 8px;
                     opacity: r.na ? 0.6 : 1;
                     Rectangle {
-                        width: 22px;
-                        if !r.na: Icon { glyph: r.off ? Mdi.eye-off-outline : Mdi.eye-outline; font-size: 14px; color: eye.has-hover ? Theme.text : Theme.dim; }
+                        width: 25px;
+                        if !r.na: Icon { glyph: r.off ? Mdi.eye-off-outline : Mdi.eye-outline; font-size: 16px; color: eye.has-hover ? Theme.text : Theme.dim; }
                         eye := TouchArea { enabled: !r.na; mouse-cursor: pointer; clicked => { Act.text("chat.eye", r.id); } }
                     }
                     Rectangle {
-                        width: 110px;
+                        width: 127px;
                         label := Label { x: 0; height: parent.height; text: r.label; color: r.off || r.na ? Theme.dim : Theme.text; }
                         if r.off && !r.na: Rectangle { x: 0; y: parent.height / 2; width: min(parent.width, label.preferred-width); height: 1px; background: Theme.dim; }
                     }
@@ -453,10 +453,10 @@ component KindTable inherits Dialog {
                         width: root.badge-w;
                         if r.badge != "": Badge { y: (parent.height - self.height) / 2; width: parent.width; text: r.badge; tone: r.tone; }
                     }
-                    Text { width: 70px; text: r.opcode; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 11px; vertical-alignment: center; }
-                    Text { width: 150px; text: r.type; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 11px; vertical-alignment: center; overflow: elide; }
-                    Text { horizontal-stretch: 1; min-width: 0; text: r.senders; color: Theme.dim; opacity: 0.7; font-size: 11px; vertical-alignment: center; overflow: elide; }
-                    Dim { width: 56px; text: r.count; horizontal-alignment: right; }
+                    Text { width: 81px; text: r.opcode; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 13px; vertical-alignment: center; }
+                    Text { width: 173px; text: r.type; color: Theme.dim; opacity: 0.7; font-family: Theme.num-font; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 1; min-width: 0; text: r.senders; color: Theme.dim; opacity: 0.7; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                    Dim { width: 65px; text: r.count; horizontal-alignment: right; }
                 }
             }
         }
@@ -475,12 +475,12 @@ component KindTable inherits Dialog {
 
 export component ChatTab inherits Rectangle {
     // The tab without its day list, not read from the layout: the toolbar depends on it.
-    property <length> room: self.width - 161px;
+    property <length> room: self.width - 186px;
     init => { Act.int("chat.width", self.room / 1px); }
     changed room => { Act.int("chat.width", self.room / 1px); }
     HorizontalLayout {
         Rectangle {
-            width: 160px;
+            width: 185px;
             background: Theme.bg-deep;
             VerticalLayout {
                 if Chat.side.replaying: Rectangle {
@@ -492,10 +492,10 @@ export component ChatTab inherits Rectangle {
                     for d in Chat.side.days: VerticalLayout {
                         if d.month != "": HorizontalLayout { padding-left: 12px; padding-top: 8px; padding-bottom: 2px; Text { text: d.month; color: Theme.dim; font-size: Theme.xs; } }
                         Rectangle {
-                            height: 29px;
+                            height: 33px;
                             background: d.on ? Theme.surface : transparent;
                             if d.on: Rectangle { x: 0; width: 2px; background: Theme.accent; }
-                            Label { x: 14px; width: parent.width - 16px; height: parent.height; text: d.label; color: d.on || day.has-hover ? Theme.text : Theme.dim; }
+                            Label { x: 16px; width: parent.width - 18px; height: parent.height; text: d.label; color: d.on || day.has-hover ? Theme.text : Theme.dim; }
                             day := TouchArea { mouse-cursor: pointer; clicked => { Act.text("chat.day", d.date); } }
                         }
                     }
@@ -506,24 +506,24 @@ export component ChatTab inherits Rectangle {
         Rectangle { width: 1px; background: Theme.line; }
         VerticalLayout {
             horizontal-stretch: 1;
-            Toolbar { narrow: root.room < (Chat.bar.scope == 1 ? 900px : 700px); }
+            Toolbar { narrow: root.room < (Chat.bar.scope == 1 ? 1038px : 808px); }
             FilterBar {}
             Rectangle { height: 1px; background: Theme.line; }
             if Chat.list.head != "": Rectangle {
                 background: Theme.bg-deep;
                 height: head.preferred-height + 12px;
-                head := Text { x: 12px; y: 6px; width: parent.width - 24px; text: Chat.list.head; color: Theme.dim; font-size: Theme.sm; wrap: word-wrap; }
+                head := Text { x: 12px; y: 6px; width: parent.width - 28px; text: Chat.list.head; color: Theme.dim; font-size: Theme.sm; wrap: word-wrap; }
                 Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
             }
             Rectangle {
                 vertical-stretch: 1;
-                if Chat.list.empty != "": Text { y: 40px; width: parent.width; text: Chat.list.empty; color: Theme.dim; horizontal-alignment: center; }
+                if Chat.list.empty != "": Text { y: 46px; width: parent.width; text: Chat.list.empty; color: Theme.dim; horizontal-alignment: center; }
                 if Chat.list.empty == "": MessageList { width: parent.width; height: parent.height; }
                 if Chat.list.jump != "": Rectangle {
-                    x: parent.width - self.width - 24px;
+                    x: parent.width - self.width - 28px;
                     y: parent.height - self.height - 12px;
-                    width: jump-text.preferred-width + 28px;
-                    height: 28px;
+                    width: jump-text.preferred-width + 32px;
+                    height: 32px;
                     border-radius: 14px;
                     background: Theme.accent;
                     drop-shadow-blur: 8px;

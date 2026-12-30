@@ -15,7 +15,7 @@ import type { TabSetup } from './index';
 /** Text width in the table's font, enough to size a column without asking the window. */
 const textWidth = (s: string) => {
     let w = 0;
-    for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2e7f ? 13 : 7.5;
+    for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2e7f ? 15 : 8.7;
     return Math.ceil(w);
 };
 const CELL_PAD = 16;
@@ -83,16 +83,16 @@ export const items: TabSetup = active => {
 
     /** The exclude chips, wrapped into lines here as the window cannot. */
     const excluded = computed(() => {
-        let x = 44, y = 0;
+        let x = 50, y = 0;
         const place = (w: number) => {
-            if (x + w > room.value && x > 0) { x = 0; y += 28; }
+            if (x + w > room.value && x > 0) { x = 0; y += 32; }
             const spot = { x, y, w };
             x += w + 8;
             return spot;
         };
-        const chips = t.excludes.value.map(e => ({ text: e.value, ...place(Math.min(240, textWidth(e.value) + 50)) }));
-        const clear = place(72);
-        return { chips, clearX: clear.x, clearY: clear.y, height: clear.y + 24 };
+        const chips = t.excludes.value.map(e => ({ text: e.value, ...place(Math.min(276, textWidth(e.value) + 58)) }));
+        const clear = place(83);
+        return { chips, clearX: clear.x, clearY: clear.y, height: clear.y + 28 };
     });
 
     publish('items.bar', () => {

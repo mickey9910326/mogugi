@@ -64,11 +64,11 @@ component Pic inherits Rectangle {
     in property <RecordIcon> it;
     in property <string> kind: "item";
     callback menu(length, length);
-    width: 20px;
-    height: 20px;
+    width: 23px;
+    height: 23px;
     if root.kind == "item": Rectangle { background: Theme.surface-2; border-width: 1px; border-color: Theme.line; border-radius: 4px; }
     img := GameIcon { kind: root.kind; id: root.it.id; width: 20px; }
-    if root.kind == "item" && img.source.width == 0: Dim { width: 20px; horizontal-alignment: center; text: root.it.initial; font-size: Theme.xs; }
+    if root.kind == "item" && img.source.width == 0: Dim { width: 23px; horizontal-alignment: center; text: root.it.initial; font-size: Theme.xs; }
     if root.it.count != "": Rectangle {
         x: parent.width - self.width + 5px;
         y: parent.height - self.height + 5px;
@@ -76,7 +76,7 @@ component Pic inherits Rectangle {
         height: 12px;
         border-radius: 3px;
         background: #000000cc;
-        number := Text { text: root.it.count; color: Theme.number; font-size: 10px; }
+        number := Text { text: root.it.count; color: Theme.number; font-size: 12px; }
     }
     Tip { tip: root.it.tip; menu(x, y) => { root.menu(x, y); } }
 }
@@ -98,7 +98,7 @@ component TextCell inherits Rectangle {
     callback menu(length, length);
     Label {
         x: 8px;
-        width: parent.width - 16px;
+        width: parent.width - 18px;
         text: root.text;
         color: root.ink;
         font-family: root.font;
@@ -110,7 +110,7 @@ component TextCell inherits Rectangle {
 /// The actions column of a row.
 component Actions inherits HorizontalLayout {
     in property <RecordLine> line;
-    width: 168px;
+    width: 194px;
     padding-left: 8px;
     spacing: 4px;
     alignment: start;
@@ -129,7 +129,7 @@ component Actions inherits HorizontalLayout {
     // Both stay, one hidden: a button that goes away under the pointer leaves its tooltip behind.
     Rectangle {
         property <bool> armed: Records.state.armed == root.line.file;
-        width: 68px;
+        width: 78px;
         IconBtn {
             x: 0;
             visible: !parent.armed;
@@ -139,7 +139,7 @@ component Actions inherits HorizontalLayout {
         }
         Btn {
             x: 0;
-            width: 68px;
+            width: 78px;
             visible: parent.armed;
             small: true;
             danger: true;
@@ -155,7 +155,7 @@ component Line inherits TouchArea {
     /// Where the actions sit: at the right edge of the view, however far the table is scrolled.
     in property <length> pinned;
     function menu(x: length, y: length) { Act.at("records.menu", root.line.key, x, y); }
-    height: 34px;
+    height: 39px;
     pointer-event(e) => {
         if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
             root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -176,7 +176,7 @@ component Line inherits TouchArea {
             if col.key == "cleared" && root.line.cleared == "": TextCell { text: "-"; menu(x, y) => { root.menu(x, y); } }
             if col.key == "cleared" && root.line.cleared != "": Icon {
                 x: 8px;
-                width: 18px;
+                width: 21px;
                 glyph: root.line.cleared == "yes" ? Mdi.check : Mdi.close;
                 color: root.line.cleared == "yes" ? Theme.ok : Theme.err;
             }
@@ -186,8 +186,8 @@ component Line inherits TouchArea {
                 spacing: 3px;
                 alignment: end;
                 if root.line.best: Rectangle {
-                    width: 14px;
-                    Icon { glyph: Mdi.star; color: Theme.number; font-size: 14px; }
+                    width: 16px;
+                    Icon { glyph: Mdi.star; color: Theme.number; font-size: 16px; }
                     Tip { tip: "這場是同 BOSS 的個人最佳"; menu(x, y) => { root.menu(x, y); } }
                 }
                 Label {
@@ -225,11 +225,11 @@ component Line inherits TouchArea {
                 for it in self.items: VerticalLayout { alignment: center; Pic { it: it; menu(x, y) => { root.menu(x, y); } } }
             }
         }
-        Rectangle { width: 168px; }
+        Rectangle { width: 194px; }
     }
     Rectangle {
         x: root.pinned;
-        width: 168px;
+        width: 194px;
         background: root.has-hover ? Theme.surface : Theme.bg;
         // Keeps what scrolls underneath from taking the click.
         TouchArea {}
@@ -254,15 +254,15 @@ component Box inherits Rectangle {
 /// The expanded part of a row: party table, chests and note, wrapping like the web's flex box.
 component Detail inherits Rectangle {
     in property <DetailVm> d;
-    property <length> gap: 16px;
-    property <length> room: root.width - 16px;
+    property <length> gap: 18px;
+    property <length> room: root.width - 18px;
     // Party chest items with their winners, in as many columns as fit.
-    property <length> cell-w: 124px;
-    property <int> per-line: max(1, floor((root.room - 16px) / root.cell-w));
+    property <length> cell-w: 143px;
+    property <int> per-line: max(1, floor((root.room - 18px) / root.cell-w));
     background: Theme.surface;
 
-    property <length> a-w: root.d.players.length > 0 ? 484px : root.d.no-party ? 140px : 0px;
-    property <length> a-h: root.d.players.length > 0 ? 22px * (root.d.players.length + 1) : root.d.no-party ? 22px : 0px;
+    property <length> a-w: root.d.players.length > 0 ? 558px : root.d.no-party ? 162px : 0px;
+    property <length> a-h: root.d.players.length > 0 ? 25px * (root.d.players.length + 1) : root.d.no-party ? 25px : 0px;
     property <length> b-w: b.preferred-width;
     property <length> b-x: root.a-w == 0px || root.a-w + root.gap + root.b-w > root.room ? 0px : root.a-w + root.gap;
     property <length> b-y: root.b-x == 0px && root.a-w > 0px ? root.a-h + root.gap : 0px;
@@ -274,10 +274,10 @@ component Detail inherits Rectangle {
     property <length> c-h: root.d.rewards ? c.preferred-height : 0px;
     property <length> c-row: root.c-wrap && root.d.rewards ? root.c-h : max(root.b-row, root.c-h);
     property <length> end: root.d.rewards ? root.c-x + root.c-w : root.b-x + root.b-w;
-    property <bool> n-wrap: root.end + root.gap + 260px > root.room;
+    property <bool> n-wrap: root.end + root.gap + 300px > root.room;
     property <length> n-x: root.n-wrap ? 0px : root.end + root.gap;
     property <length> n-y: root.n-wrap ? root.c-y + root.c-row + root.gap : root.c-y;
-    height: max(root.n-y + 84px, max(root.c-y + root.c-row, root.a-h)) + 16px;
+    height: max(root.n-y + 97px, max(root.c-y + root.c-row, root.a-h)) + 18px;
 
     Rectangle {
         x: 8px;
@@ -289,31 +289,31 @@ component Detail inherits Rectangle {
             width: root.a-w;
             height: root.a-h;
             HorizontalLayout {
-                height: 22px;
+                height: 25px;
                 spacing: 12px;
-                Head { width: 100px; text: "隊友"; }
-                Head { width: 32px; text: "秘法"; }
-                Head { width: 76px; text: "傷害"; horizontal-alignment: right; }
-                Head { width: 76px; text: "DPS"; horizontal-alignment: right; }
-                Head { width: 76px; text: "活躍 DPS"; horizontal-alignment: right; }
-                Head { width: 52px; text: "佔比"; horizontal-alignment: right; }
+                Head { width: 115px; text: "隊友"; }
+                Head { width: 37px; text: "秘法"; }
+                Head { width: 88px; text: "傷害"; horizontal-alignment: right; }
+                Head { width: 88px; text: "DPS"; horizontal-alignment: right; }
+                Head { width: 88px; text: "活躍 DPS"; horizontal-alignment: right; }
+                Head { width: 60px; text: "佔比"; horizontal-alignment: right; }
             }
             for p in root.d.players: HorizontalLayout {
-                height: 22px;
+                height: 25px;
                 spacing: 12px;
-                Label { width: 100px; text: p.name; font-size: Theme.sm; }
+                Label { width: 115px; text: p.name; font-size: Theme.sm; }
                 Rectangle {
-                    width: 32px;
+                    width: 37px;
                     if p.arcana == 0: Label { x: 0; text: "-"; font-size: Theme.sm; }
                     if p.arcana != 0: Pic { x: 0; it: { id: p.arcana, tip: p.arcana-tip }; kind: "arcana"; }
                 }
-                Label { width: 76px; text: p.damage; font-size: Theme.sm; horizontal-alignment: right; }
-                Label { width: 76px; text: p.dps; font-size: Theme.sm; horizontal-alignment: right; }
-                Label { width: 76px; text: p.active; font-size: Theme.sm; horizontal-alignment: right; }
-                Label { width: 52px; text: p.share; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 88px; text: p.damage; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 88px; text: p.dps; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 88px; text: p.active; font-size: Theme.sm; horizontal-alignment: right; }
+                Label { width: 60px; text: p.share; font-size: Theme.sm; horizontal-alignment: right; }
             }
         }
-        if root.d.no-party: Dim { x: 0; y: 0; height: 22px; text: "此紀錄沒有隊伍資料"; }
+        if root.d.no-party: Dim { x: 0; y: 0; height: 25px; text: "此紀錄沒有隊伍資料"; }
         b := Box {
             x: root.b-x;
             y: root.b-y;
@@ -325,17 +325,17 @@ component Detail inherits Rectangle {
                 if root.d.rewards: Rectangle { height: 1px; background: Theme.line; }
                 if root.d.rewards && root.d.party.length == 0: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Dim { text: "沒有隊伍寶箱"; overflow: clip; } }
                 if root.d.rewards && root.d.party.length > 0: Rectangle {
-                    width: min(root.d.party.length, root.per-line) * root.cell-w + 16px;
-                    height: ceil(root.d.party.length / root.per-line) * 26px + 8px;
+                    width: min(root.d.party.length, root.per-line) * root.cell-w + 18px;
+                    height: ceil(root.d.party.length / root.per-line) * 30px + 8px;
                     for it[i] in root.d.party: HorizontalLayout {
                         x: 12px + mod(i, root.per-line) * root.cell-w;
-                        y: 4px + floor(i / root.per-line) * 26px;
+                        y: 4px + floor(i / root.per-line) * 30px;
                         width: root.cell-w - 8px;
-                        height: 26px;
+                        height: 30px;
                         spacing: 4px;
                         alignment: start;
                         VerticalLayout { alignment: center; Pic { it: it; } }
-                        if it.winner != "": Dim { text: it.winner; max-width: root.cell-w - 32px; }
+                        if it.winner != "": Dim { text: it.winner; max-width: root.cell-w - 37px; }
                     }
                 }
             }
@@ -350,12 +350,12 @@ component Detail inherits Rectangle {
                 HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Label { text: root.d.chest-title; font-weight: 600; overflow: clip; } }
                 Rectangle { height: 1px; background: Theme.line; }
                 for l in root.d.lines: HorizontalLayout {
-                    height: 30px;
+                    height: 35px;
                     padding-left: 12px;
                     padding-right: 12px;
                     spacing: 12px;
                     alignment: start;
-                    Label { width: 96px; text: l.who; font-size: Theme.sm; }
+                    Label { width: 111px; text: l.who; font-size: Theme.sm; }
                     if !l.opened: Dim { text: "沒看到開箱"; overflow: clip; }
                     if l.opened: HorizontalLayout {
                         spacing: 9px;
@@ -367,11 +367,11 @@ component Detail inherits Rectangle {
         VerticalLayout {
             x: root.n-x;
             y: root.n-y;
-            width: min(420px, root.room - root.n-x);
-            height: 84px;
+            width: min(485px, root.room - root.n-x);
+            height: 97px;
             spacing: 4px;
             note := TextEdit {
-                height: 56px;
+                height: 65px;
                 wrap: word-wrap;
                 placeholder-text: "筆記";
                 accessible-label: "筆記";
@@ -392,39 +392,39 @@ component Detail inherits Rectangle {
 /// The toolbar; items wrap to new lines like the web's.
 component Toolbar inherits Rectangle {
     function picked(which: int) -> int { return which < Records.bar.picked.length ? Records.bar.picked[which] : -1; }
-    height: tail.y + 44px;
+    height: tail.y + 51px;
     code := FilterSelect {
-        x: 0; y: 0; width: 170px; placeholder: "副本";
+        x: 0; y: 0; width: 196px; placeholder: "副本";
         options: Records.options[0].items; index: root.picked(0);
         picked(i) => { Act.range("records.pick", 0, i); }
     }
     boss := FilterSelect {
         x: code.x + code.width + 8px + self.width > root.width ? 0px : code.x + code.width + 8px;
-        y: self.x == 0px ? code.y + 34px : code.y;
-        width: 160px; placeholder: "BOSS 名稱";
+        y: self.x == 0px ? code.y + 39px : code.y;
+        width: 185px; placeholder: "BOSS 名稱";
         options: Records.options[1].items; index: root.picked(1);
         picked(i) => { Act.range("records.pick", 1, i); }
     }
     player := FilterSelect {
         x: boss.x + boss.width + 8px + self.width > root.width ? 0px : boss.x + boss.width + 8px;
-        y: self.x == 0px ? boss.y + 34px : boss.y;
-        width: 130px; placeholder: "角色";
+        y: self.x == 0px ? boss.y + 39px : boss.y;
+        width: 150px; placeholder: "角色";
         options: Records.options[2].items; index: root.picked(2);
         picked(i) => { Act.range("records.pick", 2, i); }
     }
     cleared := FilterSelect {
         x: player.x + player.width + 8px + self.width > root.width ? 0px : player.x + player.width + 8px;
-        y: self.x == 0px ? player.y + 34px : player.y;
-        width: 110px; placeholder: "通關";
+        y: self.x == 0px ? player.y + 39px : player.y;
+        width: 127px; placeholder: "通關";
         options: Records.options[3].items; index: root.picked(3);
         picked(i) => { Act.range("records.pick", 3, i); }
     }
     size := Rectangle {
         x: cleared.x + cleared.width + 8px + self.width > root.width ? 0px : cleared.x + cleared.width + 8px;
-        y: self.x == 0px ? cleared.y + 34px : cleared.y;
-        width: 100px; height: 28px;
+        y: self.x == 0px ? cleared.y + 39px : cleared.y;
+        width: 115px; height: 32px;
         Field {
-            x: 0; width: parent.width - 24px; placeholder: "顯示列數";
+            x: 0; width: parent.width - 28px; placeholder: "顯示列數";
             value: Records.bar.page-size;
             committed(t) => { Act.text("records.pageSize", t); }
         }
@@ -435,41 +435,41 @@ component Toolbar inherits Rectangle {
     }
     from := DateField {
         x: size.x + size.width + 8px + self.width > root.width ? 0px : size.x + size.width + 8px;
-        y: self.x == 0px ? size.y + 34px : size.y;
-        width: 144px; placeholder: "從";
+        y: self.x == 0px ? size.y + 39px : size.y;
+        width: 166px; placeholder: "從";
         value: Records.bar.from;
         edited(t) => { Act.pair("records.date", "from", t); }
     }
     to := DateField {
         x: from.x + from.width + 8px + self.width > root.width ? 0px : from.x + from.width + 8px;
-        y: self.x == 0px ? from.y + 34px : from.y;
-        width: 144px; placeholder: "到";
+        y: self.x == 0px ? from.y + 39px : from.y;
+        width: 166px; placeholder: "到";
         value: Records.bar.to;
         edited(t) => { Act.pair("records.date", "to", t); }
     }
     low := HorizontalLayout {
         x: to.x + to.width + 8px + self.width > root.width ? 0px : to.x + to.width + 8px;
-        y: self.x == 0px ? to.y + 34px : to.y;
+        y: self.x == 0px ? to.y + 39px : to.y;
         width: 144px; height: 28px; spacing: 4px;
         Dim { text: "版本從"; overflow: clip; }
-        FilterSelect { width: 100px; options: Records.options[4].items; index: root.picked(4); picked(i) => { Act.range("records.pick", 4, i); } }
+        FilterSelect { width: 115px; options: Records.options[4].items; index: root.picked(4); picked(i) => { Act.range("records.pick", 4, i); } }
     }
     high := HorizontalLayout {
         x: low.x + low.width + 8px + self.width > root.width ? 0px : low.x + low.width + 8px;
-        y: self.x == 0px ? low.y + 34px : low.y;
+        y: self.x == 0px ? low.y + 39px : low.y;
         width: 144px; height: 28px; spacing: 4px;
         Dim { text: "版本到"; overflow: clip; }
-        FilterSelect { width: 100px; options: Records.options[5].items; index: root.picked(5); picked(i) => { Act.range("records.pick", 5, i); } }
+        FilterSelect { width: 115px; options: Records.options[5].items; index: root.picked(5); picked(i) => { Act.range("records.pick", 5, i); } }
     }
     tail := Rectangle {
         x: root.width - self.width;
-        y: high.x + high.width + 8px + self.width > root.width ? high.y + 34px : high.y;
-        width: 178px; height: 44px;
+        y: high.x + high.width + 8px + self.width > root.width ? high.y + 39px : high.y;
+        width: 205px; height: 51px;
         IconBtn { x: 0; y: 2px; glyph: Mdi.refresh; tip: "重新整理"; enabled: !Records.bar.loading; clicked => { Act.run("records.reload"); } }
-        IconBtn { x: 32px; y: 2px; glyph: Mdi.view-column; tip: "顯示欄位"; clicked => { columns.show(); } }
+        IconBtn { x: 37px; y: 2px; glyph: Mdi.view-column; tip: "顯示欄位"; clicked => { columns.show(); } }
         VerticalLayout {
-            x: 64px;
-            width: 114px;
+            x: 74px;
+            width: 132px;
             Dim { text: Records.bar.count; font-size: Theme.xs; }
             Dim { text: Records.bar.files; font-size: Theme.xs; }
             Dim { text: Records.bar.size; font-size: Theme.xs; }
@@ -477,10 +477,10 @@ component Toolbar inherits Rectangle {
         columns := PopupWindow {
             property <int> dragging: -1;
             property <int> over: -1;
-            x: 32px;
-            y: 30px;
-            width: 170px;
-            height: Records.bar.columns.length * 24px + 8px;
+            x: 37px;
+            y: 35px;
+            width: 196px;
+            height: Records.bar.columns.length * 28px + 8px;
             close-policy: close-on-click-outside;
             Rectangle {
                 background: Theme.surface-2;
@@ -489,9 +489,9 @@ component Toolbar inherits Rectangle {
                 border-radius: Theme.radius;
                 for c[i] in Records.bar.columns: Rectangle {
                     x: 4px;
-                    y: 4px + i * 24px;
+                    y: 4px + i * 28px;
                     width: parent.width - 8px;
-                    height: 24px;
+                    height: 28px;
                     border-radius: Theme.radius;
                     border-width: columns.dragging >= 0 && columns.over == i && columns.dragging != i ? 1px : 0px;
                     border-color: Theme.accent;
@@ -508,7 +508,7 @@ component Toolbar inherits Rectangle {
                         moved => {
                             if (self.pressed && (columns.dragging >= 0 || abs(self.mouse-y - self.pressed-y) > 5px)) {
                                 columns.dragging = i;
-                                columns.over = max(0, min(Records.bar.columns.length - 1, i + floor(self.mouse-y / 24px)));
+                                columns.over = max(0, min(Records.bar.columns.length - 1, i + floor(self.mouse-y / 28px)));
                             }
                         }
                         pointer-event(e) => {
@@ -531,10 +531,10 @@ component Toolbar inherits Rectangle {
 component Pager inherits HorizontalLayout {
     alignment: center;
     spacing: 4px;
-    height: 26px;
-    IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 18px; enabled: Records.bar.page > 1; clicked => { Act.int("records.page", Records.bar.page - 1); } }
+    height: 30px;
+    IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 21px; enabled: Records.bar.page > 1; clicked => { Act.int("records.page", Records.bar.page - 1); } }
     for p in Records.bar.pages: Rectangle {
-        min-width: 26px;
+        min-width: 30px;
         border-radius: Theme.radius;
         background: p == Records.bar.page ? Theme.accent : p != 0 && hit.has-hover ? Theme.surface-2 : transparent;
         HorizontalLayout {
@@ -544,7 +544,7 @@ component Pager inherits HorizontalLayout {
         }
         hit := TouchArea { enabled: p != 0; mouse-cursor: pointer; clicked => { Act.int("records.page", p); } }
     }
-    IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 18px; enabled: Records.bar.page < Records.bar.page-count; clicked => { Act.int("records.page", Records.bar.page + 1); } }
+    IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 21px; enabled: Records.bar.page < Records.bar.page-count; clicked => { Act.int("records.page", Records.bar.page + 1); } }
 }
 
 export component RecordsTab inherits VerticalLayout {
@@ -563,7 +563,7 @@ export component RecordsTab inherits VerticalLayout {
     if Records.bar.chip != "": HorizontalLayout {
         alignment: start;
         Rectangle {
-            height: 22px;
+            height: 25px;
             border-radius: 11px;
             border-width: 1px;
             border-color: Theme.line;
@@ -573,7 +573,7 @@ export component RecordsTab inherits VerticalLayout {
                 padding-right: 8px;
                 spacing: 4px;
                 Label { text: Records.bar.chip; font-size: Theme.sm; overflow: clip; }
-                Icon { glyph: Mdi.close; font-size: 13px; }
+                Icon { glyph: Mdi.close; font-size: 15px; }
             }
             TouchArea { mouse-cursor: pointer; clicked => { Act.run("records.unchip"); } }
         }
@@ -588,7 +588,7 @@ export component RecordsTab inherits VerticalLayout {
     if Records.bar.sheet == "loading": HorizontalLayout { padding: 16px; alignment: start; Spinner { width: 16px; height: 16px; } }
     // Kept in place while hidden, so the scroll position holds.
     Rectangle {
-        height: 30px;
+        height: 35px;
         clip: true;
         visible: Records.bar.sheet == "";
         HorizontalLayout {
@@ -598,7 +598,7 @@ export component RecordsTab inherits VerticalLayout {
                 spec: col;
                 Head {
                     x: 8px;
-                    width: parent.width - 16px;
+                    width: parent.width - 18px;
                     text: col.title;
                     horizontal-alignment: col.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     color: col.sortable && sorter.has-hover ? Theme.text : Theme.dim;
@@ -609,21 +609,21 @@ export component RecordsTab inherits VerticalLayout {
                     clicked => { Act.text("records.sort", col.key); }
                 }
             }
-            Rectangle { width: 168px; }
+            Rectangle { width: 194px; }
         }
         // Over the pinned actions column.
-        Rectangle { x: list.visible-width - 168px; width: 168px; background: Theme.bg; }
+        Rectangle { x: list.visible-width - 194px; width: 194px; background: Theme.bg; }
         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     }
     list := ListView {
         vertical-stretch: 1;
         visible: Records.bar.sheet == "";
-        content-width: max(self.visible-width, Records.head.min * 1px + 168px);
+        content-width: max(self.visible-width, Records.head.min * 1px + 194px);
         property <length> at: self.content-y;
         changed at => { if (restore.done) { Records.scroll = self.at; } }
         for row in Records.rows: VerticalLayout {
             width: list.content-width;
-            Line { line: row; pinned: list.visible-width - list.content-x - 168px; }
+            Line { line: row; pinned: list.visible-width - list.content-x - 194px; }
             if row.detail >= 0: Rectangle {
                 height: detail.height;
                 // Stays in view when the table is scrolled sideways.

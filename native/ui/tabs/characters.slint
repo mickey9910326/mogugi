@@ -15,7 +15,7 @@ export global Characters {
 
 component ColorChip inherits Rectangle {
     in property <CharChip> chip;
-    height: 18px;
+    height: 21px;
     horizontal-stretch: 0;
     border-width: 1px;
     border-color: Theme.line;
@@ -44,7 +44,7 @@ component Person inherits VerticalLayout {
         border-radius: Theme.radius;
         VerticalLayout {
             head := Rectangle {
-                height: 26px;
+                height: 30px;
                 border-radius: Theme.radius;
                 border-width: focus.has-focus ? 1px : 0px;
                 border-color: Theme.accent;
@@ -71,9 +71,9 @@ component Person inherits VerticalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
                     spacing: 8px;
-                    Icon { width: 16px; glyph: root.pc.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                    Icon { width: 18px; glyph: root.pc.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
                     Rectangle {
-                        width: 91px;
+                        width: 105px;
                         Label { x: 0; width: parent.width; height: parent.height; text: root.pc.name; font-weight: 600; }
                     }
                     VerticalLayout {
@@ -95,7 +95,7 @@ component Person inherits VerticalLayout {
                 Text { text: root.pc.body; color: Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; }
                 Rectangle { height: 8px; }
                 for eq in root.pc.equips: Rectangle {
-                    height: 22px;
+                    height: 25px;
                     TouchArea {
                         pointer-event(e) => {
                             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
@@ -106,7 +106,7 @@ component Person inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 8px;
                         Rectangle {
-                            width: 90px;
+                            width: 104px;
                             Dim { x: 0; width: parent.width; height: parent.height; text: eq.slot; }
                         }
                         Rectangle {
@@ -138,7 +138,7 @@ export component CharactersTab inherits Rectangle {
             spacing: 8px;
             alignment: start;
             Field {
-                width: 360px;
+                width: 415px;
                 placeholder: "搜尋角色名、公會、種族或裝備";
                 value: Characters.list.query;
                 clearable: true;

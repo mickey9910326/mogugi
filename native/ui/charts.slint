@@ -61,7 +61,7 @@ component Chip inherits Rectangle {
     in property <string> group;
     in property <int> index;
     property <color> tone: root.c.has ? Theme.ok : Theme.err;
-    height: 26px;
+    height: 30px;
     border-radius: 13px;
     border-width: 1px;
     border-color: Theme.line;
@@ -71,12 +71,12 @@ component Chip inherits Rectangle {
         padding-left: 8px;
         padding-right: 4px;
         spacing: 6px;
-        Dim { text: root.c.side; font-size: 10px; overflow: clip; }
+        Dim { text: root.c.side; font-size: 12px; overflow: clip; }
         VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.c.id; width: 16px; } }
         VerticalLayout {
             alignment: center;
             Rectangle {
-                height: 18px;
+                height: 21px;
                 border-radius: 9px;
                 background: root.tone.with-alpha(20%);
                 HorizontalLayout { padding-left: 8px; padding-right: 8px; Label { text: root.c.has ? "有" : "沒有"; color: root.tone; font-size: Theme.xs; overflow: clip; } }
@@ -90,7 +90,7 @@ component Dashed inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     callback clicked(length, length);
-    height: 26px;
+    height: 30px;
     border-radius: 13px;
     border-width: 1px;
     border-color: hit.has-hover && root.enabled ? Theme.accent : Theme.line;
@@ -109,7 +109,7 @@ component GroupCard inherits Rectangle {
     /// Where the pointer is while the handle is dragged, in the window.
     callback dragged(x: length, y: length);
     property <bool> editing;
-    min-width: 200px;
+    min-width: 231px;
     border-width: 1px;
     border-radius: Theme.radius;
     border-color: root.g.on ? Theme.accent : root.over == root.index && root.dragging >= 0 && root.dragging != root.index ? Theme.share : Theme.line;
@@ -120,10 +120,10 @@ component GroupCard inherits Rectangle {
         padding: 8px;
         spacing: 6px;
         HorizontalLayout {
-            height: 24px;
+            height: 28px;
             spacing: 6px;
             Rectangle {
-                width: 16px;
+                width: 18px;
                 Icon { glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
                 handle := TipArea {
                     tip: "拖曳排序";
@@ -141,8 +141,8 @@ component GroupCard inherits Rectangle {
                 }
             }
             if root.editing: Field {
-                width: 120px;
-                height: 24px;
+                width: 138px;
+                height: 28px;
                 value: root.g.name;
                 init => { self.grab(); }
                 committed(t) => { if (root.editing) { root.editing = false; Act.pair("skill.rename", root.g.id, t); } }
@@ -158,12 +158,12 @@ component GroupCard inherits Rectangle {
             if !ChartVms.head.timeline: VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    height: 18px;
+                    height: 21px;
                     border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: root.g.base ? Theme.share : Theme.line;
                     background: root.g.base ? Theme.share : transparent;
-                    HorizontalLayout { padding-left: 5px; padding-right: 5px; Label { text: root.g.base ? "基準" : "設為基準"; font-size: 10px; color: root.g.base ? Theme.bg : Theme.dim; overflow: clip; } }
+                    HorizontalLayout { padding-left: 5px; padding-right: 5px; Label { text: root.g.base ? "基準" : "設為基準"; font-size: 12px; color: root.g.base ? Theme.bg : Theme.dim; overflow: clip; } }
                     if !root.g.base: TouchArea { mouse-cursor: pointer; clicked => { Act.text("skill.base", root.g.id); Act.text("skill.choose", root.g.id); } }
                 }
             }
@@ -212,29 +212,29 @@ component Groups inherits VerticalLayout {
     property <length> at-y;
     if ChartVms.groups.rows.length > 0: VerticalLayout {
         HorizontalLayout {
-            height: 24px;
-            Rectangle { width: 90px; }
+            height: 28px;
+            Rectangle { width: 104px; }
             for g in ChartVms.groups.groups: Rectangle {
                 horizontal-stretch: 1;
-                min-width: 80px;
+                min-width: 92px;
                 HorizontalLayout {
                     padding-right: 8px;
                     spacing: 4px;
                     alignment: end;
                     Label { text: g.name; font-size: Theme.sm; color: g.on ? Theme.accent : Theme.text; }
-                    if g.base: Label { text: "基準"; font-size: 10px; color: Theme.share; overflow: clip; }
+                    if g.base: Label { text: "基準"; font-size: 12px; color: Theme.share; overflow: clip; }
                 }
                 TouchArea { mouse-cursor: pointer; clicked => { Act.text("skill.choose", g.id); } }
             }
         }
         for r in ChartVms.groups.rows: Rectangle {
-            height: 24px;
+            height: 28px;
             Rectangle { y: 0; height: 1px; background: Theme.line; }
             HorizontalLayout {
-                Dim { width: 90px; text: r.label; }
+                Dim { width: 104px; text: r.label; }
                 for c in r.cells: HorizontalLayout {
                     horizontal-stretch: 1;
-                    min-width: 80px;
+                    min-width: 92px;
                     padding-right: 8px;
                     spacing: 5px;
                     alignment: end;
@@ -250,12 +250,12 @@ component HitCell inherits Rectangle {
     in property <SkSlot> s;
     in property <int> index;
     in property <bool> on;
-    width: 24px;
+    width: 28px;
     background: root.s.lit ? Theme.accent.with-alpha(14%) : transparent;
     if root.s.sep: Rectangle { x: 0; width: 1px; background: Theme.dim; }
     if root.on: Rectangle {
-        width: 20px;
-        height: 20px;
+        width: 23px;
+        height: 23px;
         border-width: root.s.lit ? 1px : 0;
         border-color: Theme.accent;
         GameIcon { kind: "cc"; id: root.s.id; width: 18px; opacity: root.s.lit ? 1 : 0.8; }
@@ -272,7 +272,7 @@ component HitRow inherits Rectangle {
     in property <length> fixed;
     /// How far the list is scrolled sideways; time, skill and damage stay in sight.
     in property <length> shift;
-    height: 28px;
+    height: 32px;
     for s[i] in ChartVms.columns.slots: HitCell {
         x: root.fixed + s.x * 1px;
         height: parent.height;
@@ -288,54 +288,54 @@ component HitRow inherits Rectangle {
         HorizontalLayout {
             padding-left: 12px;
             opacity: root.h.dim ? 0.35 : 1;
-            Dim { width: 56px; text: root.h.time; font-family: Theme.num-font; font-size: Theme.md; overflow: clip; }
+            Dim { width: 65px; text: root.h.time; font-family: Theme.num-font; font-size: Theme.md; overflow: clip; }
             if ChartVms.head.timeline: HorizontalLayout {
-                width: 150px;
+                width: 173px;
                 spacing: 5px;
                 VerticalLayout { alignment: center; GameIcon { id: root.h.skill; width: 18px; } }
                 Label { text: root.h.name; horizontal-stretch: 1; }
             }
             Rectangle {
-                width: 110px;
+                width: 127px;
                 Label { width: 100%; text: root.h.damage; font-family: Theme.num-font; horizontal-alignment: right; color: root.h.delayed ? Theme.dim : Theme.number; overflow: clip; }
                 if root.h.delayed: TipArea { tip: "追加傷害（非獨立攻擊）"; }
             }
-            Label { width: 32px; text: root.h.crit ? "爆" : ""; horizontal-alignment: center; color: Theme.err; }
+            Label { width: 37px; text: root.h.crit ? "爆" : ""; horizontal-alignment: center; color: Theme.err; }
         }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
 }
 
 component HitList inherits VerticalLayout {
-    property <length> fixed: ChartVms.head.timeline ? 360px : 210px;
+    property <length> fixed: ChartVms.head.timeline ? 415px : 242px;
     property <length> total: self.fixed + ChartVms.columns.width * 1px;
-    property <length> row-h: 28px;
+    property <length> row-h: 32px;
     function seen() { Act.range("skill.list", -scroll.content-y / root.row-h, ceil(scroll.visible-height / root.row-h) + 1); }
     Rectangle {
-        height: 40px;
+        height: 46px;
         clip: true;
         for c in ChartVms.columns.sides: Rectangle {
             x: root.fixed + scroll.content-x + c.x * 1px;
             y: 0;
-            width: 230px;
-            height: 14px;
+            width: 265px;
+            height: 16px;
             if c.sep: Rectangle { x: 0; width: 1px; background: Theme.dim; }
             HorizontalLayout {
                 padding-left: 4px;
                 spacing: 6px;
                 alignment: start;
-                Dim { text: c.label; font-size: 10px; overflow: clip; }
-                Dim { text: "右鍵可以隱藏CC"; font-size: 10px; opacity: 0.7; overflow: clip; }
+                Dim { text: c.label; font-size: 12px; overflow: clip; }
+                Dim { text: "右鍵可以隱藏CC"; font-size: 12px; opacity: 0.7; overflow: clip; }
                 if c.hidden > 0: Rectangle {
                     border-width: 1px;
                     border-radius: Theme.radius;
                     border-color: Theme.accent;
-                    HorizontalLayout { padding-left: 4px; padding-right: 4px; Label { text: "重設（" + c.hidden + "）"; font-size: 10px; color: Theme.accent; overflow: clip; } }
+                    HorizontalLayout { padding-left: 4px; padding-right: 4px; Label { text: "重設（" + c.hidden + "）"; font-size: 12px; color: Theme.accent; overflow: clip; } }
                     TouchArea { mouse-cursor: pointer; clicked => { Act.int("skill.unhide", c.x == 0 ? 0 : 1); } }
                 }
             }
         }
-        for s[i] in ChartVms.columns.slots: HitCell { x: root.fixed + scroll.content-x + s.x * 1px; y: 14px; height: 25px; s: s; index: i; on: true; }
+        for s[i] in ChartVms.columns.slots: HitCell { x: root.fixed + scroll.content-x + s.x * 1px; y: 16px; height: 29px; s: s; index: i; on: true; }
         Rectangle {
             x: 0;
             width: root.fixed;
@@ -343,9 +343,9 @@ component HitList inherits VerticalLayout {
             HorizontalLayout {
                 padding-left: 12px;
                 padding-top: 16px;
-                Dim { width: 56px; text: "時間"; font-size: Theme.xs; }
-                if ChartVms.head.timeline: Dim { width: 150px; text: "技能"; font-size: Theme.xs; }
-                Dim { width: 110px; text: "傷害"; font-size: Theme.xs; horizontal-alignment: right; }
+                Dim { width: 65px; text: "時間"; font-size: Theme.xs; }
+                if ChartVms.head.timeline: Dim { width: 173px; text: "技能"; font-size: Theme.xs; }
+                Dim { width: 127px; text: "傷害"; font-size: Theme.xs; horizontal-alignment: right; }
                 Rectangle {}
             }
         }
@@ -389,17 +389,17 @@ component SkillPage inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 if ChartVms.head.icon > 0: GameIcon { id: ChartVms.head.icon; width: 24px; }
-                Label { text: ChartVms.head.head; horizontal-stretch: 1; min-height: 24px; }
+                Label { text: ChartVms.head.head; horizontal-stretch: 1; min-height: 28px; }
             }
             if ChartVms.head.stats.length > 0: Rectangle {
-                height: ceil(ChartVms.head.stats.length / 5) * 42px;
+                height: ceil(ChartVms.head.stats.length / 5) * 48px;
                 for s[i] in ChartVms.head.stats: VerticalLayout {
                     x: mod(i, 5) * parent.width / 5;
-                    y: floor(i / 5) * 42px;
+                    y: floor(i / 5) * 48px;
                     width: parent.width / 5 - 6px;
-                    height: 38px;
+                    height: 44px;
                     Dim { text: s.label; font-size: Theme.xs; }
-                    Label { text: s.text; font-family: Theme.num-font; font-size: 16px; color: Theme.number; }
+                    Label { text: s.text; font-family: Theme.num-font; font-size: 18px; color: Theme.number; }
                 }
             }
             Groups {}
@@ -473,13 +473,13 @@ component CondLine inherits Rectangle {
     out property <length> sel-from: track.sel-from;
     out property <length> sel-to: track.sel-to;
     property <float> w: track.width / 1px;
-    height: 18px;
+    height: 21px;
     background: over.has-hover || track.has-hover ? Theme.surface : transparent;
     over := TouchArea {}
     Rectangle { y: 0; height: 1px; background: Theme.lane-grid; }
     HorizontalLayout {
         HorizontalLayout {
-            width: 132px;
+            width: 152px;
             padding-left: 8px;
             padding-right: 4px;
             spacing: 4px;
@@ -515,17 +515,17 @@ component CondLine inherits Rectangle {
             }
             track := Track { tip-key: self.has-hover && !self.pressed ? "cond.at:" + root.r.id + "/" + round(self.ms(self.mouse-x)) : ""; }
         }
-        Label { width: 40px; text: root.r.n; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; }
-        Label { width: 60px; text: root.r.all; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; color: root.r.all-tone == "" ? Theme.text : Theme.tone(root.r.all-tone); }
-        Label { width: 60px; text: root.r.active; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; color: root.r.active-tone == "" ? Theme.text : Theme.tone(root.r.active-tone); }
-        Label { width: 56px; text: root.r.gap; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; }
-        VerticalLayout { width: 24px; alignment: center; IconBtn { size: 10px; glyph: Mdi.close; tip: "移除"; clicked => { Act.int("cond.remove", root.r.id); } } }
+        Label { width: 46px; text: root.r.n; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; }
+        Label { width: 69px; text: root.r.all; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; color: root.r.all-tone == "" ? Theme.text : Theme.tone(root.r.all-tone); }
+        Label { width: 69px; text: root.r.active; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; color: root.r.active-tone == "" ? Theme.text : Theme.tone(root.r.active-tone); }
+        Label { width: 65px; text: root.r.gap; font-family: Theme.num-font; font-size: Theme.sm; horizontal-alignment: right; }
+        VerticalLayout { width: 28px; alignment: center; IconBtn { size: 10px; glyph: Mdi.close; tip: "移除"; clicked => { Act.int("cond.remove", root.r.id); } } }
     }
 }
 
 component CondPage inherits ScrollView {
-    property <length> track-x: 132px;
-    property <length> track-w: root.visible-width - 372px;
+    property <length> track-x: 152px;
+    property <length> track-w: root.visible-width - 429px;
     property <bool> selecting;
     property <length> sel-from;
     property <length> sel-to;
@@ -534,12 +534,12 @@ component CondPage inherits ScrollView {
     page := VerticalLayout {
         width: root.visible-width;
         HorizontalLayout {
-            height: 26px;
+            height: 30px;
             padding-left: 8px;
             padding-right: 8px;
             spacing: 8px;
             Label { text: ChartVms.cond.player; font-weight: 600; overflow: clip; }
-            Dim { text: ChartVms.cond.arcana; horizontal-stretch: 1; min-width: 40px; }
+            Dim { text: ChartVms.cond.arcana; horizontal-stretch: 1; min-width: 46px; }
             Dim { text: ChartVms.cond.time; overflow: clip; }
         }
         Rectangle { height: 1px; background: Theme.line; }
@@ -549,29 +549,29 @@ component CondPage inherits ScrollView {
             padding-right: 8px;
             spacing: 8px;
             Segmented { options: ChartVms.cond.sorts; index: ChartVms.cond.sort; picked(i) => { Act.int("cond.sort", i); } }
-            Check { height: 28px; text: "標出斷掉的空檔"; checked: ChartVms.cond.gaps; toggled(v) => { Act.flag("cond.gaps", v); } }
+            Check { height: 32px; text: "標出斷掉的空檔"; checked: ChartVms.cond.gaps; toggled(v) => { Act.flag("cond.gaps", v); } }
             Rectangle { horizontal-stretch: 1; }
             Btn { text: "重設縮放"; clicked => { Act.run("cond.unzoom"); } }
         }
         HorizontalLayout {
-            height: 20px;
+            height: 23px;
             padding-left: 8px;
             padding-right: 8px;
             spacing: 6px;
             VerticalLayout { alignment: center; Rectangle { width: 12px; height: 8px; background: Theme.err.with-alpha(35%); } }
             Dim { text: "無敵"; font-size: Theme.xs; overflow: clip; }
-            Rectangle { width: 14px; for i in 3: Rectangle { x: i * 5px; width: 3px; height: 1px; background: Theme.dim; } }
+            Rectangle { width: 16px; for i in 3: Rectangle { x: i * 5px; width: 3px; height: 1px; background: Theme.dim; } }
             Dim { text: "斷掉的空檔"; font-size: Theme.xs; overflow: clip; }
-            Dim { text: "色塊顏色依狀態（跟戰鬥分頁時間軸同色），施加者看滑鼠提示"; font-size: Theme.xs; horizontal-stretch: 1; min-width: 40px; }
+            Dim { text: "色塊顏色依狀態（跟戰鬥分頁時間軸同色），施加者看滑鼠提示"; font-size: Theme.xs; horizontal-stretch: 1; min-width: 46px; }
         }
         Rectangle { height: 1px; background: Theme.line; }
         Rectangle {
             background: Theme.bg-deep;
             VerticalLayout {
                 HorizontalLayout {
-                    height: 26px;
+                    height: 30px;
                     padding-left: 8px;
-                    Dim { width: 124px; text: "狀態"; }
+                    Dim { width: 143px; text: "狀態"; }
                     Rectangle {
                         horizontal-stretch: 1;
                         clip: true;
@@ -586,11 +586,11 @@ component CondPage inherits ScrollView {
                             }
                         }
                     }
-                    CondHead { width: 40px; text: "次數"; }
-                    CondHead { width: 60px; text: "一般覆蓋"; tip: "開著的時間／範圍時間"; }
-                    CondHead { width: 60px; text: "活躍覆蓋"; tip: "都扣掉 BOSS 無敵、自身死亡的時段"; }
-                    CondHead { width: 56px; text: "最長斷"; }
-                    Rectangle { width: 24px; }
+                    CondHead { width: 46px; text: "次數"; }
+                    CondHead { width: 69px; text: "一般覆蓋"; tip: "開著的時間／範圍時間"; }
+                    CondHead { width: 69px; text: "活躍覆蓋"; tip: "都扣掉 BOSS 無敵、自身死亡的時段"; }
+                    CondHead { width: 65px; text: "最長斷"; }
+                    Rectangle { width: 28px; }
                 }
                 for r in ChartVms.rows: CondLine {
                     r: r;
@@ -627,14 +627,14 @@ component CondPage inherits ScrollView {
 component Picker inherits Rectangle {
     TouchArea { clicked => { Act.run("picker.close"); } scroll-event(e) => { accept } }
     box := Rectangle {
-        property <length> below: root.height - ChartVms.picker.y * 1px - 16px;
+        property <length> below: root.height - ChartVms.picker.y * 1px - 18px;
         property <length> cap: root.height * 0.6;
-        property <bool> down: self.below >= min(self.cap, 240px) || self.below >= ChartVms.picker.y * 1px - 40px;
-        property <int> columns: max(1, floor((self.width - 26px) / 170px));
-        width: min(720px, root.width - 32px);
-        height: min(max(160px, min(self.cap, self.down ? self.below : ChartVms.picker.y * 1px - 40px)), search.height + items.preferred-height + 26px + (note.visible ? note.height : 0px));
-        x: max(16px, min(ChartVms.picker.x * 1px, root.width - self.width - 16px));
-        y: self.down ? ChartVms.picker.y * 1px + 4px : ChartVms.picker.y * 1px - self.height - 32px;
+        property <bool> down: self.below >= min(self.cap, 277px) || self.below >= ChartVms.picker.y * 1px - 46px;
+        property <int> columns: max(1, floor((self.width - 30px) / 196px));
+        width: min(831px, root.width - 37px);
+        height: min(max(185px, min(self.cap, self.down ? self.below : ChartVms.picker.y * 1px - 46px)), search.height + items.preferred-height + 30px + (note.visible ? note.height : 0px));
+        x: max(18px, min(ChartVms.picker.x * 1px, root.width - self.width - 18px));
+        y: self.down ? ChartVms.picker.y * 1px + 4px : ChartVms.picker.y * 1px - self.height - 37px;
         background: Theme.surface-2;
         border-width: 1px;
         border-color: Theme.line;
@@ -651,23 +651,23 @@ component Picker inherits Rectangle {
                 // Esc clears the search first; a second one closes.
                 cancelled => { if (self.typed == "") { Act.run("picker.close"); } else { self.typed = ""; Act.text("picker.query", ""); } }
             }
-            note := Dim { text: ChartVms.picker.caption; font-size: Theme.xs; height: 16px; }
+            note := Dim { text: ChartVms.picker.caption; font-size: Theme.xs; height: 18px; }
             ScrollView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
                 content-height: items.preferred-height;
                 items := VerticalLayout {
                     width: parent.width;
-                    if ChartVms.picker.empty != "": Dim { height: 26px; text: ChartVms.picker.empty; }
+                    if ChartVms.picker.empty != "": Dim { height: 30px; text: ChartVms.picker.empty; }
                     for s in ChartVms.picker.sections: VerticalLayout {
-                        if s.label != "": Dim { height: 18px; text: s.label; font-size: 10px; }
+                        if s.label != "": Dim { height: 21px; text: s.label; font-size: 12px; }
                         Rectangle {
-                            height: ceil(s.items.length / box.columns) * 26px;
+                            height: ceil(s.items.length / box.columns) * 30px;
                             for o[i] in s.items: Rectangle {
                                 width: parent.width / box.columns;
-                                height: 26px;
+                                height: 30px;
                                 x: mod(i, box.columns) * self.width;
-                                y: floor(i / box.columns) * 26px;
+                                y: floor(i / box.columns) * 30px;
                                 border-radius: Theme.radius;
                                 background: hit.has-hover ? Theme.surface : transparent;
                                 opacity: o.used ? 0.5 : 1;
@@ -693,13 +693,13 @@ export component ChartWindow inherits Window {
     in property <bool> skill;
     title: ChartVms.title;
     icon: @image-url("assets/tray.png");
-    preferred-width: root.skill ? 880px : 640px;
-    preferred-height: root.skill ? 640px : 420px;
-    min-width: 480px;
-    min-height: 280px;
+    preferred-width: root.skill ? 1015px : 738px;
+    preferred-height: root.skill ? 738px : 485px;
+    min-width: 554px;
+    min-height: 323px;
     background: Theme.bg;
     default-font-family: "Microsoft JhengHei";
-    default-font-size: 13px;
+    default-font-size: 15px;
     if root.skill && ChartVms.head.ready: SkillPage {}
     if !root.skill && ChartVms.cond.ready: CondPage { width: parent.width; height: parent.height; }
     if root.skill ? !ChartVms.head.ready : !ChartVms.cond.ready: Empty { text: "等待主視窗…"; }

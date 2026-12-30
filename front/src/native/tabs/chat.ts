@@ -15,7 +15,7 @@ const TONES = ['say', 'party', 'wh', 'meg', 'trade', 'sys', 'ann', 'npc', 'bat']
 /** Rows sent above and below the visible ones. */
 const OVERSCAN = 4;
 // Estimated pixel widths of 12px text, to break the kind chips into lines.
-const textW = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 12 : 7), 0);
+const textW = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 14 : 8), 0);
 const badgeChars = (kinds: ChatKind[]) => +badgeWidth(kinds).match(/\d+/)![0];
 
 /** One line of text, as `white-space: nowrap` shows it. */
@@ -108,7 +108,7 @@ export const chat: TabSetup = active => {
         let used = 0;
         for (const k of groupKinds(g)) {
             const n = k.unsupported ? '未支援' : `${c.kindCounts.value[k.id] ?? 0}`;
-            const w = textW(k.label) + textW(n) + (k.unsupported ? 26 : 44) + 4;
+            const w = textW(k.label) + textW(n) + (k.unsupported ? 30 : 51) + 4;
             if (used && used + w > room) { lines.push([]); used = 0; }
             used += w;
             lines[lines.length - 1].push({

@@ -359,7 +359,7 @@ export const equipment: TabSetup = (active) => {
             otherButton: !others ? '' : table.allColumns.value ? '只顯示主要欄位' : `顯示全部欄位（還有 ${others} 欄）`,
             expandButton: table.allOpen.value ? '全部收合' : '全部展開',
             // A column is as wide as its name: the numbers are all shorter than that.
-            columns: cols.map(c => ({ label: c.label, w: Math.max(56, c.label.length * 12 + 18) })),
+            columns: cols.map(c => ({ label: c.label, w: Math.max(65, c.label.length * 14 + 21) })),
             rows, foot: cols.map(c => table.totalCell(c.key)),
         };
     }, o);

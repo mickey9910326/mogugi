@@ -31,7 +31,7 @@ export global Shell {
 }
 
 component StatusBar inherits Rectangle {
-    height: 32px;
+    height: 37px;
     background: Theme.bg-deep;
     property <bool> notes-open;
     property <bool> import-open;
@@ -69,7 +69,7 @@ component StatusBar inherits Rectangle {
             if Shell.update.kind == "downloading": VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 64px;
+                    width: 74px;
                     height: 4px;
                     border-radius: 2px;
                     background: Theme.line;
@@ -78,7 +78,7 @@ component StatusBar inherits Rectangle {
             }
             Label {
                 font-size: Theme.sm;
-                max-width: 280px;
+                max-width: 323px;
                 TipArea { tip: Shell.update.kind == "error" ? Shell.update.error : ""; }
                 color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
                 text: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
@@ -102,8 +102,8 @@ component StatusBar inherits Rectangle {
     importer := PopupWindow {
         x: root.width - self.width - 8px;
         y: root.height + 2px;
-        width: 190px;
-        height: 82px;
+        width: 219px;
+        height: 95px;
         close-policy: close-on-click-outside;
         Panel {
             background: Theme.surface-2;
@@ -118,14 +118,14 @@ component StatusBar inherits Rectangle {
     notes := PopupWindow {
         x: root.width - self.width - 8px;
         y: root.height + 2px;
-        width: 340px;
-        height: min(notes-text.preferred-height + 24px, 260px);
+        width: 392px;
+        height: min(notes-text.preferred-height + 28px, 300px);
         close-policy: close-on-click-outside;
         Panel {
             background: Theme.surface-2;
             Flickable {
-                content-height: notes-text.preferred-height + 24px;
-                notes-text := Text { x: 12px; y: 12px; width: parent.width - 24px; text: Shell.update.notes; color: Theme.text; wrap: word-wrap; }
+                content-height: notes-text.preferred-height + 28px;
+                notes-text := Text { x: 12px; y: 12px; width: parent.width - 28px; text: Shell.update.notes; color: Theme.text; wrap: word-wrap; }
             }
         }
     }
@@ -153,7 +153,7 @@ component TabButton inherits Rectangle {
 }
 
 component TabBar inherits Rectangle {
-    height: 34px;
+    height: 39px;
     background: Theme.surface;
     HorizontalLayout {
         for t in [
@@ -175,7 +175,7 @@ component TabBar inherits Rectangle {
 
 /// Btn has no drawn icon, so the primary button with the Discord logo is its own.
 component LoginButton inherits Rectangle {
-    height: 28px;
+    height: 32px;
     border-radius: Theme.radius;
     border-width: focus.has-focus ? 1px : 0px;
     border-color: Theme.text;
@@ -187,7 +187,7 @@ component LoginButton inherits Rectangle {
     HorizontalLayout {
         alignment: center;
         spacing: 6px;
-        if Shell.license.busy: VerticalLayout { alignment: center; Spinner { width: 14px; height: 14px; } }
+        if Shell.license.busy: VerticalLayout { alignment: center; Spinner { width: 16px; height: 16px; } }
         VerticalLayout { alignment: center; DiscordMark { fill: #16181d; } }
         Label { text: "用 Discord 登入"; color: #16181d; overflow: clip; }
     }
@@ -207,7 +207,7 @@ component LicenseScreen inherits VerticalLayout {
     HorizontalLayout {
         alignment: center;
         Panel {
-            width: 380px;
+            width: 438px;
             VerticalLayout {
                 padding: 24px;
                 spacing: 14px;
@@ -252,8 +252,8 @@ component MenuBox inherits Rectangle {
         rows := VerticalLayout {
             padding: 4px;
             for r[i] in Shell.menu.items: Rectangle {
-                height: r.divider ? 7px : 26px;
-                min-width: 150px;
+                height: r.divider ? 7px : 30px;
+                min-width: 173px;
                 border-radius: Theme.radius;
                 background: hit.has-hover && !r.disabled && !r.divider ? Theme.line : transparent;
                 if r.divider: Rectangle { height: 1px; background: Theme.line; }
@@ -262,7 +262,7 @@ component MenuBox inherits Rectangle {
                     padding-right: 14px;
                     spacing: 8px;
                     opacity: r.disabled ? 0.4 : 1;
-                    Icon { width: 18px; glyph: Mdi.char(r.icon); color: r.danger ? Theme.err : Theme.dim; }
+                    Icon { width: 21px; glyph: Mdi.char(r.icon); color: r.danger ? Theme.err : Theme.dim; }
                     Label { text: r.label; color: r.danger ? Theme.err : Theme.text; overflow: clip; }
                     Rectangle { horizontal-stretch: 1; }
                 }
@@ -284,7 +284,7 @@ export component ShellFrame inherits Rectangle {
             if Shell.app.phase == "license": LicenseScreen { width: parent.width; height: parent.height; }
             if Shell.app.phase == "boot": Spinner {}
             if Shell.app.phase == "error": VerticalLayout {
-                width: 420px;
+                width: 485px;
                 alignment: center;
                 spacing: 12px;
                 Alert { kind: "error"; text: Shell.app.error; }
@@ -298,14 +298,14 @@ export component ShellFrame inherits Rectangle {
 export component TipBox inherits Rectangle {
     if Tips.shown != "": Rectangle {
         x: max(4px, min(Tips.x, root.width - self.width - 4px));
-        y: Tips.y + self.height + 6px > root.height ? max(4px, Tips.y - self.height - 34px) : Tips.y + 4px;
-        width: tip.preferred-width > 360px ? 376px : tip.preferred-width + 16px;
+        y: Tips.y + self.height + 6px > root.height ? max(4px, Tips.y - self.height - 39px) : Tips.y + 4px;
+        width: tip.preferred-width > 415px ? 434px : tip.preferred-width + 18px;
         height: tip.preferred-height + 10px;
         background: #0c0c0e;
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius;
-        tip := Text { x: 8px; y: 5px; width: min(self.preferred-width, 360px); text: Tips.shown; color: Theme.text; font-size: Theme.sm; wrap: word-wrap; }
+        tip := Text { x: 8px; y: 5px; width: min(self.preferred-width, 415px); text: Tips.shown; color: Theme.text; font-size: Theme.sm; wrap: word-wrap; }
     }
 }
 
@@ -318,7 +318,7 @@ export component ShellOverlays inherits Rectangle {
         closed => { Act.run("app.closeMessage"); }
         // The lines add up, so a long box scrolls and keeps its button.
         Rectangle {
-            height: min(lines.preferred-height, root.height - 180px);
+            height: min(lines.preferred-height, root.height - 208px);
             scroll := ScrollView {
                 content-width: self.visible-width;
                 content-height: lines.preferred-height;
@@ -341,7 +341,7 @@ export component ShellOverlays inherits Rectangle {
     if Shell.menu.items.length > 0: MenuBox { width: parent.width; height: parent.height; }
     TipBox { width: parent.width; height: parent.height; }
     VerticalLayout {
-        y: parent.height - self.preferred-height - 20px;
+        y: parent.height - self.preferred-height - 23px;
         height: self.preferred-height;
         spacing: 6px;
         for t in Shell.toasts: HorizontalLayout {

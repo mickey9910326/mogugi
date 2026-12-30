@@ -67,7 +67,7 @@ export component Icon inherits Text {
     in property <string> glyph;
     text: root.glyph;
     font-family: Mdi.font;
-    font-size: 16px;
+    font-size: 18px;
     color: Theme.text;
     horizontal-alignment: center;
     vertical-alignment: center;
@@ -77,7 +77,7 @@ export component GameIcon inherits Image {
     in property <string> kind: "skill";
     in property <int> id;
     source: root.id > 0 ? GameIcons.get(root.kind, root.id) : GameIcons.get("", 0);
-    width: 20px;
+    width: 23px;
     height: self.width;
     image-fit: contain;
 }
@@ -127,7 +127,7 @@ export component Btn inherits Rectangle {
     callback clicked;
     out property <length> pointer-x: area.absolute-position.x + area.mouse-x;
     out property <length> pointer-y: area.absolute-position.y + area.mouse-y;
-    height: root.small ? 24px : 28px;
+    height: root.small ? 28px : 32px;
     vertical-stretch: 0;
     horizontal-stretch: 0;
     min-width: root.text == "" ? self.height : 0px;
@@ -146,7 +146,7 @@ export component Btn inherits Rectangle {
         padding-right: self.padding-left;
         spacing: 5px;
         alignment: center;
-        if root.glyph != "": Icon { glyph: root.glyph; color: root.ink; font-size: root.small ? 14px : 16px; }
+        if root.glyph != "": Icon { glyph: root.glyph; color: root.ink; font-size: root.small ? 16px : 18px; }
         if root.text != "": Label { text: root.text; color: root.ink; font-size: root.small ? Theme.sm : Theme.md; overflow: clip; }
     }
     focus := FocusScope {
@@ -171,7 +171,7 @@ export component IconBtn inherits Rectangle {
     in property <string> tip;
     in property <bool> active;
     in property <bool> enabled: true;
-    in property <length> size: 16px;
+    in property <length> size: 18px;
     in property <color> ink: Theme.dim;
     callback clicked;
     out property <length> pointer-x: area.absolute-position.x + area.mouse-x;
@@ -201,7 +201,7 @@ export component Check inherits HorizontalLayout {
     /// The wanted new state; `checked` follows the view model.
     callback toggled(bool);
     spacing: 5px;
-    height: 24px;
+    height: 28px;
     horizontal-stretch: 0;
     opacity: root.enabled ? 1 : 0.45;
     accessible-role: checkbox;
@@ -218,7 +218,7 @@ export component Check inherits HorizontalLayout {
             Icon {
                 glyph: root.checked ? Mdi.checkbox-marked : Mdi.checkbox-blank-outline;
                 color: root.checked ? Theme.accent : Theme.dim;
-                font-size: 17px;
+                font-size: 19px;
             }
             if root.text != "": Label { text: root.text; overflow: clip; }
         }
@@ -241,8 +241,8 @@ export component Field inherits Rectangle {
     callback cancelled;
     callback entered;
     public function grab() { input.focus(); input.select-all(); }
-    height: 28px;
-    min-width: 60px;
+    height: 32px;
+    min-width: 69px;
     vertical-stretch: 0;
     border-radius: Theme.radius;
     border-width: 1px;
@@ -281,8 +281,8 @@ export component Field inherits Rectangle {
             if input.text == "" && root.placeholder != "": Dim { x: 0; text: root.placeholder; }
         }
         if root.clearable && input.text != "": Rectangle {
-            width: 16px;
-            Icon { glyph: Mdi.close; font-size: 13px; color: Theme.dim; }
+            width: 18px;
+            Icon { glyph: Mdi.close; font-size: 15px; color: Theme.dim; }
             TouchArea { mouse-cursor: pointer; clicked => { input.text = ""; root.edited(""); root.committed(""); } }
         }
     }
@@ -302,11 +302,11 @@ export component Select inherits Rectangle {
     in property <bool> enabled: true;
     /// Keeps the list open and shows a tick on marked options.
     in property <bool> multiple;
-    in property <length> list-width: max(root.width, 160px);
+    in property <length> list-width: max(root.width, 185px);
     callback picked(int);
     callback searched(string);
-    height: 28px;
-    min-width: 80px;
+    height: 32px;
+    min-width: 92px;
     vertical-stretch: 0;
     border-radius: Theme.radius;
     border-width: 1px;
@@ -351,9 +351,9 @@ export component Select inherits Rectangle {
                     edited(t) => { root.searched(t); }
                 }
                 ListView {
-                    height: min(max(root.options.length, 1) * 26px, 320px);
+                    height: min(max(root.options.length, 1) * 30px, 369px);
                     for o[i] in root.options: Rectangle {
-                        height: 26px;
+                        height: 30px;
                         border-radius: Theme.radius;
                         background: row.has-hover ? Theme.line : i == root.index ? Theme.surface : transparent;
                         HorizontalLayout {
@@ -387,7 +387,7 @@ export component Segmented inherits HorizontalLayout {
     callback picked(int);
     horizontal-stretch: 0;
     for o[i] in root.options: Rectangle {
-        height: 28px;
+        height: 32px;
         border-width: 1px;
         border-color: i == root.index ? Theme.accent : Theme.line;
         background: i == root.index ? Theme.surface-2 : hit.has-hover ? Theme.line : Theme.surface;
@@ -443,8 +443,8 @@ export component Alert inherits Rectangle {
 /// A box over the window; put it last in the tab, under `if open`.
 export component Dialog inherits Rectangle {
     in property <string> title;
-    in property <length> box-width: 480px;
-    in property <length> max-box-height: root.height - 48px;
+    in property <length> box-width: 554px;
+    in property <length> max-box-height: root.height - 55px;
     callback closed;
     background: #000000a0;
     // Eats clicks and the wheel, so nothing behind reacts.
@@ -454,7 +454,7 @@ export component Dialog inherits Rectangle {
         key-pressed(e) => { if (e.text == Key.Escape) { root.closed(); return accept; } reject }
     }
     Rectangle {
-        width: min(root.box-width, root.width - 24px);
+        width: min(root.box-width, root.width - 28px);
         height: min(content.preferred-height, root.max-box-height);
         background: Theme.surface;
         border-width: 1px;
@@ -464,7 +464,7 @@ export component Dialog inherits Rectangle {
         TouchArea {}
         content := VerticalLayout {
             HorizontalLayout {
-                height: 40px;
+                height: 46px;
                 padding-left: 14px;
                 padding-right: 8px;
                 Label { text: root.title; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
@@ -482,8 +482,8 @@ export component Dialog inherits Rectangle {
 }
 
 export component Spinner inherits Rectangle {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     Path {
         viewbox-width: 100;
         viewbox-height: 100;
@@ -501,7 +501,7 @@ export component Empty inherits VerticalLayout {
     in property <string> glyph: Mdi.information-outline;
     alignment: center;
     spacing: 6px;
-    Icon { glyph: root.glyph; font-size: 28px; color: Theme.dim; }
+    Icon { glyph: root.glyph; font-size: 32px; color: Theme.dim; }
     Text { text: root.text; color: Theme.dim; font-size: Theme.md; horizontal-alignment: center; wrap: word-wrap; }
 }
 
@@ -514,8 +514,8 @@ export struct Cell { id: int, text: string, tone: string, tip: string, tip-key: 
 export component CellGrid inherits Rectangle {
     in property <[Cell]> cells;
     in property <string> kind: "cc";
-    in property <length> cell-w: 26px;
-    in property <length> cell-h: 26px;
+    in property <length> cell-w: 30px;
+    in property <length> cell-h: 30px;
     in property <length> icon: 20px;
     in property <bool> sortable;
     in property <bool> clickable;
@@ -581,7 +581,7 @@ export component FilterSelect inherits Rectangle {
     in property <string> placeholder;
     callback picked(int);
     property <bool> chosen: root.index >= 0 && root.index < root.options.length;
-    height: 28px;
+    height: 32px;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.line;
@@ -590,22 +590,22 @@ export component FilterSelect inherits Rectangle {
     accessible-label: root.chosen ? root.options[root.index] : root.placeholder;
     Label {
         x: 8px;
-        width: root.width - (root.chosen ? 48px : 32px);
+        width: root.width - (root.chosen ? 55px : 37px);
         text: root.chosen ? root.options[root.index] : root.placeholder;
         color: root.chosen ? Theme.text : Theme.dim;
     }
-    Icon { x: root.width - 22px; width: 18px; glyph: Mdi.menu-down; color: Theme.dim; }
+    Icon { x: root.width - 25px; width: 21px; glyph: Mdi.menu-down; color: Theme.dim; }
     TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
     if root.chosen: Rectangle {
-        x: root.width - 40px;
-        width: 18px;
-        Icon { glyph: Mdi.close; font-size: 13px; color: Theme.dim; }
+        x: root.width - 46px;
+        width: 21px;
+        Icon { glyph: Mdi.close; font-size: 15px; color: Theme.dim; }
         TouchArea { mouse-cursor: pointer; clicked => { root.picked(-1); } }
     }
     popup := PopupWindow {
         x: 0;
         y: root.height + 2px;
-        width: max(root.width, 160px);
+        width: max(root.width, 185px);
         height: list-box.preferred-height;
         close-policy: close-on-click-outside;
         list-box := Rectangle {
@@ -615,14 +615,14 @@ export component FilterSelect inherits Rectangle {
             border-radius: Theme.radius;
             VerticalLayout {
                 padding: 3px;
-                if root.options.length == 0: Dim { text: "無符合項目"; height: 26px; }
+                if root.options.length == 0: Dim { text: "無符合項目"; height: 30px; }
                 if root.options.length > 0: ListView {
-                    height: min(root.options.length * 26px, 300px);
+                    height: min(root.options.length * 30px, 346px);
                     for o[i] in root.options: Rectangle {
-                        height: 26px;
+                        height: 30px;
                         border-radius: Theme.radius;
                         background: row.has-hover ? Theme.line : transparent;
-                        Label { x: 8px; width: parent.width - 16px; text: o; color: i == root.index ? Theme.accent : Theme.text; }
+                        Label { x: 8px; width: parent.width - 18px; text: o; color: i == root.index ? Theme.accent : Theme.text; }
                         row := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); popup.close(); } }
                     }
                 }
@@ -653,7 +653,7 @@ export component DateField inherits HorizontalLayout {
         root.month = root.month + by < 1 ? 12 : root.month + by > 12 ? 1 : root.month + by;
     }
     spacing: 2px;
-    height: 28px;
+    height: 32px;
     Field {
         value: root.value.text;
         placeholder: root.placeholder;
@@ -661,7 +661,7 @@ export component DateField inherits HorizontalLayout {
         committed(t) => { root.edited(t); }
     }
     Rectangle {
-        width: 24px;
+        width: 28px;
         IconBtn {
             glyph: Mdi.calendar;
             tip: "日曆";
@@ -669,9 +669,9 @@ export component DateField inherits HorizontalLayout {
         }
         calendar := PopupWindow {
             x: parent.width - self.width;
-            y: 30px;
-            width: 204px;
-            height: 212px;
+            y: 35px;
+            width: 235px;
+            height: 245px;
             close-policy: close-on-click-outside;
             Rectangle {
                 background: Theme.surface-2;
@@ -679,18 +679,18 @@ export component DateField inherits HorizontalLayout {
                 border-color: Theme.line;
                 border-radius: Theme.radius;
                 IconBtn { x: 4px; y: 4px; glyph: Mdi.chevron-left; tip: "上個月"; clicked => { root.step(-1); } }
-                Label { x: 30px; y: 4px; width: 144px; height: 24px; horizontal-alignment: center; text: root.year + " 年 " + root.month + " 月"; }
-                IconBtn { x: 176px; y: 4px; glyph: Mdi.chevron-right; tip: "下個月"; clicked => { root.step(1); } }
+                Label { x: 35px; y: 4px; width: 166px; height: 28px; horizontal-alignment: center; text: root.year + " 年 " + root.month + " 月"; }
+                IconBtn { x: 203px; y: 4px; glyph: Mdi.chevron-right; tip: "下個月"; clicked => { root.step(1); } }
                 for w[i] in ["日", "一", "二", "三", "四", "五", "六"]: Dim {
-                    x: 4px + i * 28px; y: 32px; width: 28px; height: 20px; horizontal-alignment: center; text: w;
+                    x: 4px + i * 32px; y: 37px; width: 32px; height: 23px; horizontal-alignment: center; text: w;
                 }
                 for i in 42: Rectangle {
                     property <int> day: i - root.first + 1;
                     property <bool> current: root.year == root.value.year && root.month == root.value.month && self.day == root.value.day;
-                    x: 4px + mod(i, 7) * 28px;
-                    y: 54px + floor(i / 7) * 26px;
-                    width: 28px;
-                    height: 26px;
+                    x: 4px + mod(i, 7) * 32px;
+                    y: 62px + floor(i / 7) * 30px;
+                    width: 32px;
+                    height: 30px;
                     visible: self.day >= 1 && self.day <= root.days;
                     border-radius: Theme.radius;
                     background: self.current ? Theme.accent : pick.has-hover ? Theme.line : transparent;
@@ -730,12 +730,12 @@ export component SortList inherits Rectangle {
     callback menu(key: string, x: length, y: length);
     property <int> dragging: -1;
     property <int> over: -1;
-    height: max(1, root.rows.length) * 26px;
+    height: max(1, root.rows.length) * 30px;
     vertical-stretch: 0;
     if root.rows.length == 0: Dim { x: 6px; text: root.empty; }
     for r[i] in root.rows: Rectangle {
-        y: i * 26px;
-        height: 26px;
+        y: i * 30px;
+        height: 30px;
         border-radius: Theme.radius;
         background: root.dragging == i ? Theme.line : hit.has-hover ? Theme.surface-2 : transparent;
         if root.dragging >= 0 && root.over == i && root.dragging != i: Rectangle {
@@ -748,7 +748,7 @@ export component SortList inherits Rectangle {
             moved => {
                 if (root.sortable && self.pressed && (root.dragging >= 0 || abs(self.mouse-y - self.pressed-y) > 5px)) {
                     root.dragging = i;
-                    root.over = max(0, min(root.rows.length - 1, floor((parent.y + self.mouse-y) / 26px)));
+                    root.over = max(0, min(root.rows.length - 1, floor((parent.y + self.mouse-y) / 30px)));
                 }
             }
             pointer-event(e) => {
@@ -769,16 +769,16 @@ export component SortList inherits Rectangle {
             spacing: 6px;
             if root.sortable: Icon { glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
             if root.checkable: Check { checked: r.checked; toggled => { root.toggled(r.key); } }
-            if root.pickable: Icon { glyph: Mdi.plus; font-size: 13px; color: Theme.dim; }
+            if root.pickable: Icon { glyph: Mdi.plus; font-size: 15px; color: Theme.dim; }
             if root.icon-kind != "": VerticalLayout { alignment: center; GameIcon { kind: root.icon-kind; id: r.icon; width: 16px; } }
             Label { text: r.label; horizontal-stretch: 1; }
             if root.extra != "": VerticalLayout {
                 alignment: center;
-                IconBtn { size: 15px; glyph: root.extra; active: r.lit; tip: r.lit ? root.extra-tip-lit : root.extra-tip; clicked => { root.extra-clicked(r.key); } }
+                IconBtn { size: 17px; glyph: root.extra; active: r.lit; tip: r.lit ? root.extra-tip-lit : root.extra-tip; clicked => { root.extra-clicked(r.key); } }
             }
             if root.removable: VerticalLayout {
                 alignment: center;
-                IconBtn { size: 15px; glyph: Mdi.close; tip: "移除"; clicked => { root.removed(r.key); } }
+                IconBtn { size: 17px; glyph: Mdi.close; tip: "移除"; clicked => { root.removed(r.key); } }
             }
         }
     }
@@ -795,11 +795,11 @@ export component RangeSlider inherits Rectangle {
     property <int> sent: root.value;
     property <int> shown: area.pressed ? root.wanted : root.value;
     function aim(x: length) {
-        root.wanted = root.minimum + round(max(0, min(1, (x - 7px) / (root.width - 14px))) * (root.maximum - root.minimum) / root.step) * root.step;
+        root.wanted = root.minimum + round(max(0, min(1, (x - 7px) / (root.width - 16px))) * (root.maximum - root.minimum) / root.step) * root.step;
     }
     function send() { if (root.wanted != root.sent) { root.sent = root.wanted; root.picked(root.wanted); } }
-    width: 140px;
-    height: 24px;
+    width: 162px;
+    height: 28px;
     accessible-role: slider;
     accessible-value: root.value;
     Rectangle { x: 7px; y: 10px; width: parent.width - 14px; height: 4px; border-radius: 2px; background: Theme.line; }
@@ -838,15 +838,15 @@ export component ColorField inherits Rectangle {
         root.dirty = false;
         root.picked("#" + root.two(hsv(root.h, root.s, root.v).red) + root.two(hsv(root.h, root.s, root.v).green) + root.two(hsv(root.h, root.s, root.v).blue));
     }
-    width: 34px;
-    height: 24px;
+    width: 39px;
+    height: 28px;
     border-radius: Theme.radius;
     border-width: root.marked ? 2px : 1px;
     border-color: root.marked || open.has-hover ? Theme.accent : Theme.line;
     background: root.glyph == "" ? root.value : Theme.surface-2;
     accessible-role: button;
     accessible-label: root.hex;
-    if root.glyph != "": Icon { glyph: root.glyph; font-size: 14px; color: Theme.dim; }
+    if root.glyph != "": Icon { glyph: root.glyph; font-size: 16px; color: Theme.dim; }
     open := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -859,8 +859,8 @@ export component ColorField inherits Rectangle {
     popup := PopupWindow {
         x: 0;
         y: root.height + 2px;
-        width: 216px;
-        height: 180px;
+        width: 249px;
+        height: 208px;
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.surface-2;
@@ -869,7 +869,7 @@ export component ColorField inherits Rectangle {
             border-radius: Theme.radius;
             Timer { interval: 60ms; running: square.pressed || strip.pressed; triggered => { root.send(); } }
             Rectangle {
-                x: 8px; y: 8px; width: 200px; height: 108px;
+                x: 8px; y: 8px; width: 231px; height: 125px;
                 background: hsv(root.h, 1, 1);
                 Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
                 Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
@@ -891,7 +891,7 @@ export component ColorField inherits Rectangle {
                 }
             }
             Rectangle {
-                x: 8px; y: 124px; width: 200px; height: 14px;
+                x: 8px; y: 143px; width: 231px; height: 16px;
                 background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%);
                 Rectangle { x: parent.width * root.h / 360 - 2px; width: 4px; border-width: 1px; border-color: white; }
                 strip := TouchArea {
@@ -904,7 +904,7 @@ export component ColorField inherits Rectangle {
                 }
             }
             Field {
-                x: 8px; y: 146px; width: 200px;
+                x: 8px; y: 168px; width: 231px;
                 value: root.hex;
                 placeholder: "#rrggbb";
                 edited(t) => { root.picked(t); }
@@ -919,7 +919,7 @@ export component LabelSwitch inherits HorizontalLayout {
     in property <bool> checked;
     callback toggled(bool);
     alignment: start;
-    height: 26px;
+    height: 30px;
     accessible-role: switch;
     accessible-label: root.text;
     accessible-checked: root.checked;
@@ -931,10 +931,10 @@ export component LabelSwitch inherits HorizontalLayout {
         HorizontalLayout {
             spacing: 8px;
             Rectangle {
-                width: 28px;
+                width: 32px;
                 Rectangle {
                     y: (parent.height - self.height) / 2;
-                    height: 14px;
+                    height: 16px;
                     border-radius: 7px;
                     border-width: 1px;
                     border-color: root.checked ? Theme.accent : Theme.line;
@@ -949,8 +949,8 @@ export component LabelSwitch inherits HorizontalLayout {
 
 /// DiscordIcon.vue: the Simple Icons logo (CC0); the icon font has no brand icons.
 export component DiscordMark inherits Path {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     viewbox-width: 24;
     viewbox-height: 24;
     fill: Theme.text;

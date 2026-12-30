@@ -23,10 +23,10 @@ const arcana = (p: BattlePlayer) => ({ id: p.Arcana, tip: `${arcanaTitle(p.Arcan
 const num = (v?: number) => (v ? humanReadableNumber(v) : '-');
 
 /** Text width in the list's font, enough to size a column without asking the window. */
-const textWidth = (s: string) => [...s].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e7f ? 13 : 7), 0);
+const textWidth = (s: string) => [...s].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e7f ? 15 : 8.2), 0);
 const CELL_PAD = 16;
 /** A longer name in these columns ends in …, as in the web table. */
-const CLIPPED: Record<string, number> = { dungeon: 140, bossName: 117, player: 104 };
+const CLIPPED: Record<string, number> = { dungeon: 162, bossName: 135, player: 120 };
 
 export const records: TabSetup = active => {
     const t = useRecordsTab();

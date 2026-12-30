@@ -160,7 +160,7 @@ export component LineView inherits Rectangle {
             Text { text: root.line.right; color: root.line.tone == "dim" ? Theme.dim : Theme.text; font-family: Theme.num-font; font-size: Theme.md; horizontal-alignment: right; }
         }
         if root.line.kind == "text": Wrap { text: root.line.left; color: root.ink; }
-        if root.line.kind == "toggle": Fold { height: 24px; open: root.line.on; text: root.line.left; clicked => { Act.run("equipment.toggleList"); } }
+        if root.line.kind == "toggle": Fold { height: 28px; open: root.line.on; text: root.line.left; clicked => { Act.run("equipment.toggleList"); } }
         if root.line.kind == "open": HorizontalLayout {
             spacing: 4px;
             VerticalLayout { alignment: start; Icon { glyph: root.line.on ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; } }
@@ -209,7 +209,7 @@ component Guide inherits Panel {
         padding-right: 12px;
         spacing: 6px;
         TouchArea {
-            height: 22px;
+            height: 25px;
             mouse-cursor: pointer;
             clicked => { Act.run("equipment.guide"); }
             HorizontalLayout {
@@ -228,12 +228,12 @@ component Guide inherits Panel {
                 font-size: Theme.sm;
             }
             HorizontalLayout {
-                height: 22px;
+                height: 25px;
                 spacing: 12px;
-                Rectangle { width: 16px; }
-                Dim { width: 120px; text: "項目"; }
-                if !Equipment.guide.replay: Dim { width: 110px; text: "偵測方式"; }
-                Dim { width: 90px; text: "偵測時間"; }
+                Rectangle { width: 18px; }
+                Dim { width: 138px; text: "項目"; }
+                if !Equipment.guide.replay: Dim { width: 127px; text: "偵測方式"; }
+                Dim { width: 104px; text: "偵測時間"; }
                 Dim { text: "備註"; horizontal-stretch: 1; }
             }
             for it in Equipment.guide.items: VerticalLayout {
@@ -243,10 +243,10 @@ component Guide inherits Panel {
                     padding-bottom: 3px;
                     spacing: 12px;
                     property <bool> good: it.state == "read" || it.state == "none";
-                    Icon { width: 16px; glyph: entry.good ? Mdi.check : it.state == "failed" ? Mdi.alert-outline : Mdi.circle-outline; color: entry.good ? Theme.ok : Theme.warn; }
-                    Label { width: 120px; text: it.label; }
-                    if !Equipment.guide.replay: Dim { width: 110px; text: it.method; font-size: Theme.md; }
-                    Label { width: 90px; text: it.time; }
+                    Icon { width: 18px; glyph: entry.good ? Mdi.check : it.state == "failed" ? Mdi.alert-outline : Mdi.circle-outline; color: entry.good ? Theme.ok : Theme.warn; }
+                    Label { width: 138px; text: it.label; }
+                    if !Equipment.guide.replay: Dim { width: 127px; text: it.method; font-size: Theme.md; }
+                    Label { width: 104px; text: it.time; }
                     Wrap { text: it.note; color: entry.good ? Theme.dim : Theme.warn; }
                 }
             }
@@ -261,8 +261,8 @@ component CodeBar inherits VerticalLayout {
         Label { text: "裝備代碼"; color: Theme.dim; overflow: clip; }
         Rectangle {
             horizontal-stretch: 1;
-            min-width: 100px;
-            height: 28px;
+            min-width: 115px;
+            height: 32px;
             border-width: 1px;
             border-radius: Theme.radius;
             border-color: Theme.line;
@@ -270,7 +270,7 @@ component CodeBar inherits VerticalLayout {
             clip: true;
             Label {
                 x: 7px;
-                width: parent.width - 14px;
+                width: parent.width - 16px;
                 height: parent.height;
                 text: Equipment.code.preview != "" ? Equipment.code.preview : Equipment.code.has ? "" : "讀到角色與裝備後會出現";
                 color: Equipment.code.preview != "" ? Theme.text : Theme.dim;
@@ -319,7 +319,7 @@ component InfoView inherits VerticalLayout {
 
 component StatRow inherits Rectangle {
     in property <EqStat> s;
-    height: max(22px, row.preferred-height);
+    height: max(25px, row.preferred-height);
     background: area.has-hover ? Theme.surface-2 : transparent;
     row := HorizontalLayout {
         padding-left: 4px;
@@ -350,7 +350,7 @@ component StatsView inherits VerticalLayout {
     if Equipment.stats.others-count > 0: VerticalLayout {
         Rectangle { height: 1px; background: Theme.line; }
         Fold {
-            height: 24px;
+            height: 28px;
             open: Equipment.stats.others-open;
             text: "其他素質（" + Equipment.stats.others-count + " 項）";
             clicked => { Act.run("equipment.otherStats"); }
@@ -368,7 +368,7 @@ component Slot inherits Rectangle {
     border-color: root.c.on ? Theme.accent : area.has-hover ? Theme.dim : Theme.line;
     background: root.c.on ? Theme.surface-2 : Theme.surface;
     clip: true;
-    height: root.c.compact ? 84px : root.c.tall ? 180px : 132px;
+    height: root.c.compact ? 97px : root.c.tall ? 208px : 152px;
     VerticalLayout {
         padding: 6px;
         spacing: 2px;
@@ -384,7 +384,7 @@ component Slot inherits Rectangle {
             horizontal-alignment: center;
             wrap: word-wrap;
             overflow: elide;
-            max-height: 34px;
+            max-height: 39px;
         }
         if root.c.has: Text {
             text: root.c.brief;
@@ -440,10 +440,10 @@ component BoardView inherits VerticalLayout {
     // 3x3; only the middle row is tall.
     main := Rectangle {
         property <length> cell: (root.width - 12px) / 3;
-        height: 456px;
+        height: 526px;
         for c[i] in Equipment.board.main: Slot {
             x: mod(i, 3) * (main.cell + 6px);
-            y: i < 3 ? 0px : i < 6 ? 138px : 324px;
+            y: i < 3 ? 0px : i < 6 ? 159px : 374px;
             width: main.cell;
             c: c;
         }
@@ -452,12 +452,12 @@ component BoardView inherits VerticalLayout {
         spacing: 4px;
         Head4 { text: row.label; }
         grid := Rectangle {
-            property <int> columns: max(1, floor((root.width + 6px) / 102px));
+            property <int> columns: max(1, floor((root.width + 6px) / 118px));
             property <length> cell: (root.width - (self.columns - 1) * 6px) / self.columns;
-            height: ceil(row.cells.length / self.columns) * 90px - 6px;
+            height: ceil(row.cells.length / self.columns) * 104px - 6px;
             for c[i] in row.cells: Slot {
                 x: mod(i, grid.columns) * (grid.cell + 6px);
-                y: floor(i / grid.columns) * 90px;
+                y: floor(i / grid.columns) * 104px;
                 width: grid.cell;
                 c: c;
             }
@@ -465,14 +465,14 @@ component BoardView inherits VerticalLayout {
     }
     Head4 { text: "歐甘符文"; }
     runes := Rectangle {
-        property <int> columns: max(1, floor((root.width + 6px) / 102px));
+        property <int> columns: max(1, floor((root.width + 6px) / 118px));
         property <length> cell: (root.width - (self.columns - 1) * 6px) / self.columns;
-        height: ceil(Equipment.board.runes.length / self.columns) * 74px - 6px;
+        height: ceil(Equipment.board.runes.length / self.columns) * 85px - 6px;
         for s[i] in Equipment.board.runes: SourceBtn {
             x: mod(i, runes.columns) * (runes.cell + 6px);
-            y: floor(i / runes.columns) * 74px;
+            y: floor(i / runes.columns) * 85px;
             width: runes.cell;
-            height: 68px;
+            height: 78px;
             key: s.key;
             on: s.on;
             VerticalLayout {
@@ -515,7 +515,7 @@ component DetailLines inherits VerticalLayout {
 }
 
 component TableView inherits VerticalLayout {
-    property <length> name-w: 216px;
+    property <length> name-w: 249px;
     property <length> cols-w: self.part(0) + self.part(8) + self.part(16) + self.part(24);
     property <length> view-w: root.width - self.name-w - 2px;
     property <length> scroll: 0px;
@@ -549,7 +549,7 @@ component TableView inherits VerticalLayout {
             frame := VerticalLayout {
                 padding: 1px;
                 HorizontalLayout {
-                    height: 26px;
+                    height: 30px;
                     Rectangle { width: root.name-w; Dim { x: 8px; text: "來源"; } }
                     Rectangle {
                         clip: true;
@@ -562,14 +562,14 @@ component TableView inherits VerticalLayout {
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 ListView {
-                    height: min(Equipment.table.rows.length * 27px, 360px);
+                    height: min(Equipment.table.rows.length * 31px, 415px);
                     for r in Equipment.table.rows: Rectangle {
                         height: line.preferred-height + 1px;
                         background: r.group ? Theme.surface-2 : Theme.surface;
                         line := HorizontalLayout {
                             Rectangle {
                                 width: root.name-w;
-                                height: max(26px, label.preferred-height);
+                                height: max(30px, label.preferred-height);
                                 label := HorizontalLayout {
                                     padding: 4px;
                                     padding-left: 8px + r.level * 16px;
@@ -620,7 +620,7 @@ component TableView inherits VerticalLayout {
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 Rectangle {
-                    height: 26px;
+                    height: 30px;
                     background: Theme.surface-2;
                     HorizontalLayout {
                         Rectangle { width: root.name-w + 1px; Label { x: 8px; text: "素質資訊"; } }
@@ -649,7 +649,7 @@ component TableView inherits VerticalLayout {
         height: 10px;
         background: Theme.bg-deep;
         border-radius: 5px;
-        property <length> thumb: max(30px, self.width * (root.view-w / root.cols-w));
+        property <length> thumb: max(35px, self.width * (root.view-w / root.cols-w));
         Rectangle {
             x: (parent.width - self.width) * (root.offset / (root.cols-w - root.view-w));
             width: parent.thumb;
@@ -681,7 +681,7 @@ component PartBody inherits VerticalLayout {
         }
         if Equipment.extra.chart-note != "": Dim { text: Equipment.extra.chart-note; }
         columns := HorizontalLayout {
-            property <int> n: max(1, min(4, floor((root.room + 12px) / 252px)));
+            property <int> n: max(1, min(4, floor((root.room + 12px) / 291px)));
             spacing: 12px;
             for col in self.n: VerticalLayout {
                 width: (root.room - (columns.n - 1) * 12px) / columns.n;
@@ -713,7 +713,7 @@ component PartBody inherits VerticalLayout {
         Head4 { text: "牌組"; }
         if Equipment.extra.deck-note != "": Dim { text: Equipment.extra.deck-note; }
         deck := HorizontalLayout {
-            property <int> n: max(1, min(Equipment.extra.deck.length, floor((root.room + 4px) / 214px)));
+            property <int> n: max(1, min(Equipment.extra.deck.length, floor((root.room + 4px) / 247px)));
             spacing: 4px;
             for col in Equipment.extra.deck.length > 0 ? self.n : 0: VerticalLayout {
                 width: (root.room - (deck.n - 1) * 4px) / deck.n;
@@ -747,7 +747,7 @@ component PartBody inherits VerticalLayout {
             if g.name != "": HorizontalLayout {
                 spacing: 4px;
                 alignment: start;
-                width: 76px;
+                width: 88px;
                 VerticalLayout { alignment: start; GameIcon { kind: "astro_card_type"; id: g.type; } }
                 Dim { text: g.name; vertical-alignment: top; }
             }
@@ -755,21 +755,21 @@ component PartBody inherits VerticalLayout {
         }
     }
     if root.id == "traits": traits := Rectangle {
-        property <int> n: max(1, floor((root.room + 16px) / 236px));
-        height: ceil(Equipment.extra.traits.length / self.n) * 24px;
+        property <int> n: max(1, floor((root.room + 18px) / 272px));
+        height: ceil(Equipment.extra.traits.length / self.n) * 28px;
         for t[i] in Equipment.extra.traits: Rectangle {
-            x: mod(i, traits.n) * 236px;
-            y: floor(i / traits.n) * 24px;
-            width: 220px;
-            height: 22px;
+            x: mod(i, traits.n) * 272px;
+            y: floor(i / traits.n) * 28px;
+            width: 254px;
+            height: 25px;
             HorizontalLayout {
                 spacing: 4px;
                 VerticalLayout {
                     alignment: center;
                     // The middle of the 80x150 card, framed in the colour of its kind.
                     Rectangle {
-                        width: 20px;
-                        height: 20px;
+                        width: 23px;
+                        height: 23px;
                         border-width: t.trait ? 1px : 0px;
                         border-color: t.category == 1 ? #d8433f : t.category == 2 ? #3fc060 : #3f9fe0;
                         if t.trait: Image {
@@ -778,8 +778,8 @@ component PartBody inherits VerticalLayout {
                             source-clip-y: 40;
                             source-clip-width: 64;
                             source-clip-height: 64;
-                            width: 18px;
-                            height: 18px;
+                            width: 21px;
+                            height: 21px;
                         }
                         if !t.trait && t.icon > 0: GameIcon { kind: "skill"; id: t.icon; }
                     }
@@ -791,35 +791,35 @@ component PartBody inherits VerticalLayout {
     }
     if root.id == "pets" || root.id == "dolls": lists := Rectangle {
         property <[EqName]> names: root.id == "pets" ? Equipment.extra.pets : Equipment.extra.dolls;
-        property <int> fit: max(1, floor((root.room + 24px) / 274px));
+        property <int> fit: max(1, floor((root.room + 28px) / 316px));
         property <int> rows: max(5, ceil(self.names.length / self.fit));
         property <int> n: ceil(self.names.length / self.rows);
-        property <length> w: min(320px, (root.room - (self.n - 1) * 24px) / max(1, self.n));
+        property <length> w: min(369px, (root.room - (self.n - 1) * 28px) / max(1, self.n));
         property <bool> pets: root.id == "pets";
-        height: 20px + min(self.rows, self.names.length) * 19px;
+        height: 23px + min(self.rows, self.names.length) * 22px;
         for c in self.n: HorizontalLayout {
-            x: c * (lists.w + 24px);
+            x: c * (lists.w + 28px);
             y: 0;
             width: lists.w;
-            height: 18px;
+            height: 21px;
             spacing: 4px;
             Dim { text: "名稱"; horizontal-stretch: 1; }
-            Dim { width: lists.pets ? 40px : 60px; text: lists.pets ? "目前" : "狀態"; horizontal-alignment: right; }
-            if lists.pets: Dim { width: 56px; text: "累積"; horizontal-alignment: right; }
+            Dim { width: lists.pets ? 46px : 69px; text: lists.pets ? "目前" : "狀態"; horizontal-alignment: right; }
+            if lists.pets: Dim { width: 65px; text: "累積"; horizontal-alignment: right; }
         }
         for r[i] in self.names: HorizontalLayout {
-            x: floor(i / lists.rows) * (lists.w + 24px);
-            y: 20px + mod(i, lists.rows) * 19px;
+            x: floor(i / lists.rows) * (lists.w + 28px);
+            y: 23px + mod(i, lists.rows) * 22px;
             width: lists.w;
-            height: 18px;
+            height: 21px;
             spacing: 4px;
             Rectangle {
                 horizontal-stretch: 1;
                 Label { x: 0; width: 100%; height: 100%; text: r.a; }
                 TipArea { tip: r.a; }
             }
-            Label { width: lists.pets ? 40px : 60px; text: r.b; horizontal-alignment: right; }
-            if lists.pets: Label { width: 56px; text: r.c; font-family: Theme.num-font; horizontal-alignment: right; }
+            Label { width: lists.pets ? 46px : 69px; text: r.b; horizontal-alignment: right; }
+            if lists.pets: Label { width: 65px; text: r.c; font-family: Theme.num-font; horizontal-alignment: right; }
         }
     }
     if root.id == "pets": Wrap { text: "這是登入時的資料，寵物升級或增加後，要重新登入才會更新。"; color: Theme.dim; font-size: Theme.sm; }
@@ -830,23 +830,23 @@ component ExtraView inherits VerticalLayout {
     for p[i] in Equipment.extra.parts: VerticalLayout {
         if i > 0: Rectangle { height: 1px; background: Theme.line; }
         Rectangle {
-            height: 26px;
+            height: 30px;
             HorizontalLayout {
                 spacing: 5px;
                 alignment: start;
-                Icon { width: 16px; glyph: !p.has ? "" : p.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                Icon { width: 18px; glyph: !p.has ? "" : p.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
                 Label { text: p.title; overflow: clip; }
                 Dim { text: p.summary; overflow: clip; }
             }
             TouchArea { enabled: p.has; mouse-cursor: p.has ? pointer : default; clicked => { Act.text("equipment.part", p.id); } }
         }
-        if p.open: PartBody { id: p.id; room: root.room - 16px; }
+        if p.open: PartBody { id: p.id; room: root.room - 18px; }
     }
 }
 
 export component EquipmentTab inherits Rectangle {
-    property <length> inner: view.visible-width - 24px;
-    property <bool> wide: self.inner >= 812px;
+    property <length> inner: view.visible-width - 28px;
+    property <bool> wide: self.inner >= 937px;
     property <length> half: (self.inner - 12px) / 2;
     view := ScrollView {
         content-width: self.visible-width;
@@ -901,12 +901,12 @@ export component EquipmentTab inherits Rectangle {
                     x: root.half + 12px;
                     y: max(0px, min(parent.height - self.height, -view.content-y - pair.y));
                     width: root.half;
-                    height: min(detail-head.preferred-height + (Equipment.folds.detail ? lines.preferred-height + 8px : 0px) + 24px, view.visible-height);
+                    height: min(detail-head.preferred-height + (Equipment.folds.detail ? lines.preferred-height + 8px : 0px) + 28px, view.visible-height);
                     detail-head := Fold {
                         x: 12px;
                         y: 12px;
-                        width: parent.width - 24px;
-                        height: 18px;
+                        width: parent.width - 28px;
+                        height: 21px;
                         open: Equipment.folds.detail;
                         text: "明細";
                         strong: true;
@@ -914,9 +914,9 @@ export component EquipmentTab inherits Rectangle {
                     }
                     if Equipment.folds.detail: detail-scroll := ScrollView {
                         x: 12px;
-                        y: 38px;
-                        width: parent.width - 20px;
-                        height: parent.height - 46px;
+                        y: 44px;
+                        width: parent.width - 23px;
+                        height: parent.height - 53px;
                         content-width: self.visible-width;
                         content-height: lines.preferred-height;
                         property <string> key: Equipment.detail.key;
@@ -931,7 +931,7 @@ export component EquipmentTab inherits Rectangle {
                     // Measured here, where it exists even while the list above is scrolled.
                     lines := VerticalLayout {
                         visible: false;
-                        width: root.half - 32px;
+                        width: root.half - 37px;
                         height: self.preferred-height;
                         DetailLines {}
                     }
@@ -950,7 +950,7 @@ export component EquipmentTab inherits Rectangle {
             Block {
                 title: "星盤、特性、寵物與娃娃包";
                 open: Equipment.folds.extra;
-                if Equipment.folds.extra: ExtraView { room: root.inner - 24px; }
+                if Equipment.folds.extra: ExtraView { room: root.inner - 28px; }
             }
         }
     }
@@ -959,13 +959,13 @@ export component EquipmentTab inherits Rectangle {
         property <length> left: Hovered.x - root.absolute-position.x;
         x: self.left + Hovered.w + self.width + 6px <= root.width ? self.left + Hovered.w + 4px : max(0px, self.left - self.width - 4px);
         y: max(0px, min(Hovered.y - root.absolute-position.y, root.height - self.height));
-        width: 340px;
+        width: 392px;
         height: tip-lines.preferred-height;
         border-width: 1px;
         border-color: #555;
         background: #0c0c0e;
         tip-lines := VerticalLayout {
-            width: 340px;
+            width: 392px;
             padding: 1px;
             for l in Equipment.tip: LineView { line: l; }
         }
