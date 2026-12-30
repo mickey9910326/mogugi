@@ -314,8 +314,8 @@ describe('buildGear', () => {
         const gear = buildGear(input({ name: '甲', equipment: [worn(10, meta)], totems: [worn(70, meta)], extraSets })) as any;
         for (const e of [gear.items[0], gear.totems[0], gear.extraSets.sets[0].items[0]]) expect(e.item.metadata).toBe(metadata);
         expect(gear.name).toBe('甲');
-        expect(gear.metaRule).toBe(2);
-        expect(normalizeGear(gear)).toMatchObject({ metaRule: 2 });
+        expect(gear.metaRule).toBe(3);
+        expect(normalizeGear(gear)).toMatchObject({ metaRule: 3 });
     });
 
     it('drops a listed key whose value is not a number', () => {
@@ -387,10 +387,11 @@ describe('buildGear', () => {
         expect(buildGear(input({ conditions: null }))).not.toHaveProperty('conditions');
     });
 
-    it('keeps the listed condition params only, and every condition id', () => {
-        const params = '6:f:36;BuffItemOID:8:4503;NAME:s:甲;11:s:甲;broken;15:f:42;';
-        const gear = buildGear(input({ conditions: [{ id: 1175, params }, { id: 7, params }] }));
-        expect(gear.conditions).toEqual([{ id: 1175, params: '6:f:36;15:f:42;' }, { id: 7, params: '' }]);
+    it('keeps the numbers of every condition, but no names, times or entity ids', () => {
+        const params = '6:f:36;BuffItemOID:8:4503599627370500;NAME:s:甲;SBT:8:63900000000000;broken;SSAD:4:12;';
+        const gear = buildGear(input({ conditions: [{ id: 511, params, temp: true }, { id: 7, params: '' }] }));
+        expect(gear.conditions).toEqual([{ id: 511, params: '6:f:36;NAME:s:;SSAD:4:12;', temp: true }, { id: 7, params: '' }]);
+        expect(normalizeGear(gear)).toMatchObject({ conditions: gear.conditions });
     });
 
     it('stamps local time with a numeric offset', () => {
