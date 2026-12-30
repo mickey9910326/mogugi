@@ -10,12 +10,15 @@ export global GameIcons {
     pure callback sized(kind: string, id: int, px: int) -> image;
 }
 
-/// CC pictures are 16 pixels wide: 20px, or a whole multiple of 16 screen pixels where one is that close.
+/// CC pictures are 16 pixels wide: they get the size asked for, or a whole multiple of 16 screen pixels where one is close.
 export global Cc {
     /// One screen pixel; only a window can tell.
     in-out property <length> dot: 1px;
-    private property <length> whole: max(1, round(20px / (16 * self.dot))) * 16 * self.dot;
-    out property <length> pic: abs(self.whole - 20px) <= 2px ? self.whole : 20px;
+    out property <length> pic: self.fit(18px);
+    /// On the time axis, where every line counts.
+    out property <length> lane: self.fit(16px);
+    pure function whole(want: length) -> length { return max(1, round(want / (16 * self.dot))) * 16 * self.dot; }
+    pure function fit(want: length) -> length { return abs(self.whole(want) - want) <= want * 0.1 ? self.whole(want) : want; }
 }
 
 /// Runs an action of the scripts (onAction in front/src/native/view.ts). The

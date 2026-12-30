@@ -78,7 +78,7 @@ export global Battle {
     in-out property <length> room: 1000px;
     out property <bool> low: !root.shot && root.room < 800px;
     out property <length> plot-h: root.shot ? 190px : max(110px, min(190px, root.room * 0.19));
-    out property <length> lane-h: Cc.pic;
+    out property <length> lane-h: Cc.lane;
     out property <length> lane-gap: 24px;
     /// Keeps the lanes of 自身 apart from those of the BOSS.
     out property <length> group-gap: root.chart.boss-lanes > 0 ? 8px : 0px;
