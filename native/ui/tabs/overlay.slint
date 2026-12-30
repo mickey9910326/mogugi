@@ -86,6 +86,12 @@ export global OverlayPage {
     in property <OsImport> import-box;
 }
 
+/// CC art is 16x16 and unsmoothed: only whole multiples of it stay sharp.
+component Art inherits GameIcon {
+    in property <length> box;
+    width: self.kind == "cc" ? max(1, round(self.box / 16phx)) * 16phx : self.box;
+}
+
 component Switch inherits Rectangle {
     in property <bool> checked;
     callback toggled(bool);
@@ -94,7 +100,7 @@ component Switch inherits Rectangle {
     accessible-role: switch;
     accessible-checked: root.checked;
     Rectangle {
-        y: 3px; width: 34px; height: 18px; border-radius: 9px;
+        x: 0; y: 5px; width: 34px; height: 18px; border-radius: 9px;
         background: root.checked ? Theme.accent : Theme.line;
         Rectangle { x: root.checked ? 18px : 2px; y: 2px; width: 14px; height: 14px; border-radius: 7px; background: Theme.text; }
     }
@@ -132,7 +138,7 @@ component Box inherits Rectangle {
         padding: 10px;
         spacing: 6px;
         if root.title != "": HorizontalLayout {
-            Dim { text: root.title; horizontal-stretch: 1; }
+            Label { text: root.title; font-weight: 600; horizontal-stretch: 1; }
             if root.resettable: IconBtn { glyph: Mdi.restore; tip: "重設"; size: 16px; clicked => { root.reset(); } }
         }
         @children
@@ -152,6 +158,31 @@ component Value inherits Dim {
     overflow: clip;
 }
 
+/// The slider is wider here and its track sits on the centre of the row.
+component Slider inherits Rectangle {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    callback picked(int);
+    width: 240px;
+    height: 28px;
+    RangeSlider {
+        y: 2px; width: parent.width;
+        value: root.value; minimum: root.minimum; maximum: root.maximum; step: root.step;
+        picked(v) => { root.picked(v); }
+    }
+}
+
+/// A colour field with a picker glyph, so that the swatch reads as a button.
+component Swatch inherits ColorField {
+    Icon {
+        glyph: Mdi.eyedropper-variant;
+        font-size: 15px;
+        color: root.value.red * 3 + root.value.green * 6 + root.value.blue > 1400 ? Theme.bg-deep : Theme.text;
+    }
+}
+
 /// A slider with its value, reporting to ovset.slide.
 component Slide inherits HorizontalLayout {
     in property <string> target;
@@ -161,11 +192,11 @@ component Slide inherits HorizontalLayout {
     in property <int> step: 5;
     in property <string> shown: root.value + "%";
     spacing: 8px;
-    RangeSlider {
+    Slider {
         value: root.value; minimum: root.minimum; maximum: root.maximum; step: root.step;
         picked(v) => { Act.pair("ovset.slide", root.target, v); }
     }
-    Value { width: 51px; text: root.shown; }
+    Value { width: 51px; text: root.shown; color: Theme.text; }
 }
 
 component Choice inherits Segmented { }
@@ -192,14 +223,14 @@ component PanelBg inherits VerticalLayout {
     }
     if root.bg.own: Row {
         name: "自訂底色";
-        ColorField { value: Theme.rgb(root.bg.color); hex: root.bg.hex; picked(c) => { Act.pair("ovset.color", "panel=" + root.owner, c); } }
-        RangeSlider { value: root.bg.alpha; step: 5; picked(v) => { root.set("bgAlpha", v); } }
-        Value { text: root.bg.alpha + "%"; }
+        Swatch { value: Theme.rgb(root.bg.color); hex: root.bg.hex; picked(c) => { Act.pair("ovset.color", "panel=" + root.owner, c); } }
+        Slider { value: root.bg.alpha; step: 5; picked(v) => { root.set("bgAlpha", v); } }
+        Value { text: root.bg.alpha + "%"; color: Theme.text; }
     }
     if root.bg.own && root.padded: Row {
         name: "圖示邊距";
-        RangeSlider { value: root.bg.pad; maximum: 20; picked(v) => { root.set("bgPad", v); } }
-        Value { text: root.bg.pad + " px"; }
+        Slider { value: root.bg.pad; maximum: 20; picked(v) => { root.set("bgPad", v); } }
+        Value { text: root.bg.pad + " px"; color: Theme.text; }
     }
 }
 
@@ -211,14 +242,16 @@ component Members inherits VerticalLayout {
     in property <bool> spare;
     property <int> dragging: -1;
     property <int> over: -1;
-    HorizontalLayout {
+    if root.rows.length > 0: HorizontalLayout {
+        height: Theme.head;
         padding-left: 4px;
+        if root.sortable || root.spare: Rectangle { width: 18px; }
         Dim { text: "角色"; horizontal-stretch: 1; }
         for c in root.columns: Dim { width: 65px; text: c; horizontal-alignment: center; }
         if root.sortable || root.spare: Rectangle { width: 55px; }
     }
     for m[i] in root.rows: Rectangle {
-        height: 32px;
+        height: Theme.list-row;
         border-radius: Theme.radius;
         background: root.dragging == i ? Theme.line : root.sortable && hit.has-hover ? Theme.surface-2 : transparent;
         border-width: root.dragging >= 0 && root.over == i && root.dragging != i ? 1px : 0px;
@@ -229,7 +262,7 @@ component Members inherits VerticalLayout {
             moved => {
                 if (self.pressed && (root.dragging >= 0 || abs(self.mouse-y - self.pressed-y) > 5px)) {
                     root.dragging = i;
-                    root.over = max(0, min(root.rows.length - 1, i + floor((self.mouse-y) / 32px)));
+                    root.over = max(0, min(root.rows.length - 1, i + floor((self.mouse-y) / Theme.list-row)));
                 }
             }
             pointer-event(e) => {
@@ -242,7 +275,8 @@ component Members inherits VerticalLayout {
         }
         HorizontalLayout {
             padding-left: 4px;
-            if root.sortable: Icon { glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
+            if root.sortable: Icon { width: 18px; glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
+            if root.spare: Rectangle { width: 18px; }
             Label { text: m.label; horizontal-stretch: 1; }
             for c[j] in m.cells: Rectangle {
                 width: 65px;
@@ -251,8 +285,9 @@ component Members inherits VerticalLayout {
             if root.sortable: VerticalLayout {
                 width: 55px;
                 alignment: center;
-                Btn { small: true; text: "刪除"; clicked => { Act.text("ovset.memberRemove", m.name); } }
+                Btn { small: true; text: "移除"; clicked => { Act.text("ovset.memberRemove", m.name); } }
             }
+            if root.spare: Rectangle { width: 55px; }
         }
     }
 }
@@ -278,7 +313,7 @@ component General inherits VerticalLayout {
         title: "面板";
         resettable: true;
         reset => { Act.run("ovset.resetBg"); }
-        Row { name: "面板底色"; ColorField { value: Theme.rgb(root.g.bg.color); hex: root.g.bg.hex; picked(c) => { Act.pair("ovset.color", "general", c); } } }
+        Row { name: "面板底色"; Swatch { value: Theme.rgb(root.g.bg.color); hex: root.g.bg.hex; picked(c) => { Act.pair("ovset.color", "general", c); } } }
         Row { name: "不透明度"; Slide { target: "alpha"; value: root.g.bg.alpha; } }
         Row { name: "圖示邊距"; Slide { target: "pad"; value: root.g.bg.pad; maximum: 20; step: 1; shown: root.g.bg.pad + " px"; } }
     }
@@ -288,7 +323,7 @@ component General inherits VerticalLayout {
         reset => { Act.run("ovset.resetColors"); }
         for c in root.g.colors: Row {
             name: c.label;
-            ColorField { value: Theme.rgb(c.color); hex: c.hex; picked(v) => { Act.pair("ovset.color", "tone=" + c.key, v); } }
+            Swatch { value: Theme.rgb(c.color); hex: c.hex; picked(v) => { Act.pair("ovset.color", "tone=" + c.key, v); } }
         }
     }
     Box {
@@ -307,7 +342,10 @@ component General inherits VerticalLayout {
 component Ticks inherits Row {
     in property <[OsNamed]> list;
     in property <string> target;
-    for c in root.list: Check { text: c.label; checked: c.on; toggled(v) => { Act.pair("ovset.check", root.target + "=" + c.key, v ? "1" : "0"); } }
+    HorizontalLayout {
+        spacing: 16px;
+        for c in root.list: Check { text: c.label; checked: c.on; toggled(v) => { Act.pair("ovset.check", root.target + "=" + c.key, v ? "1" : "0"); } }
+    }
 }
 
 component Dps inherits VerticalLayout {
@@ -374,7 +412,7 @@ component CcChip inherits Rectangle {
         padding-left: 2px;
         padding-right: 4px;
         spacing: 4px;
-        VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.icon; width: 20px; } }
+        VerticalLayout { alignment: center; Art { kind: "cc"; id: root.icon; box: 21px; } }
         Label { text: root.text; font-size: Theme.xs; overflow: clip; }
         if root.removable: VerticalLayout { alignment: center; IconBtn { size: 11px; glyph: Mdi.close; tip: "移除"; clicked => { root.removed(); } } }
     }
@@ -382,7 +420,7 @@ component CcChip inherits Rectangle {
 
 /// Text and voice reminders are not out yet: shown, never stored.
 component Soon inherits HorizontalLayout {
-    spacing: 8px;
+    spacing: 16px;
     for l in ["文字", "語音"]: Check { text: l; enabled: false; tip: "尚未開放"; }
 }
 
@@ -398,18 +436,20 @@ component Item inherits Rectangle {
     VerticalLayout {
         Rectangle {
             height: 46px;
-            TouchArea { mouse-cursor: pointer; clicked => { root.set("open"); } }
+            background: head.has-hover ? Theme.surface-2 : transparent;
+            border-radius: 5px;
+            head := TouchArea { mouse-cursor: pointer; clicked => { root.set("open"); } }
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
                 spacing: 8px;
                 Icon { width: 16px; glyph: root.it.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
-                VerticalLayout { alignment: center; GameIcon { kind: root.it.icon-kind; id: root.it.icon; width: 28px; } }
-                Label { text: root.it.name; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Art { kind: root.it.icon-kind; id: root.it.icon; box: 28px; opacity: root.it.enabled ? 1 : 0.45; } }
+                Label { text: root.it.name; horizontal-stretch: 1; color: root.it.enabled ? Theme.text : Theme.dim; }
                 VerticalLayout {
                     alignment: center;
                     move := IconBtn {
-                        size: 17px; glyph: Mdi.arrow-all; tip: "移動";
+                        size: 17px; glyph: Mdi.arrow-all; tip: "調整順序或移到別的框";
                         clicked => { Act.at("ovset.moveMenu", root.it.block + "/" + root.it.key, move.pointer-x, move.pointer-y); }
                     }
                 }
@@ -435,7 +475,7 @@ component Item inherits Rectangle {
                 Rectangle {
                     width: 38px; height: 38px; border-width: 1px; border-radius: 5px; background: Theme.bg-deep;
                     border-color: pick.has-hover ? Theme.accent : Theme.line;
-                    GameIcon { x: 3px; y: 3px; kind: root.it.icon-kind; id: root.it.icon; width: 32px; }
+                    Art { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; kind: root.it.icon-kind; id: root.it.icon; box: 32px; }
                     pick := TipArea { tip: "更換圖示"; mouse-cursor: pointer; clicked => { root.set("icon"); } }
                 }
             }
@@ -462,8 +502,8 @@ component Item inherits Rectangle {
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
             }
-            if !root.cooldown: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Soon {} }
-            if !root.cooldown: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Soon {} }
+            if !root.cooldown: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } Soon {} }
+            if !root.cooldown: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } Soon {} }
             HorizontalLayout {
                 spacing: 8px;
                 Dim { width: 97px; text: "自身秘法"; vertical-alignment: top; }
@@ -514,8 +554,8 @@ component Look inherits VerticalLayout {
     }
     if root.own && root.look.dim >= 0: Row {
         name: "平常不透明度";
-        RangeSlider { value: root.look.dim; minimum: 10; step: 5; picked(v) => { root.set("dim=" + v); } }
-        Value { text: root.look.dim + "%"; }
+        Slider { value: root.look.dim; minimum: 10; step: 5; picked(v) => { root.set("dim=" + v); } }
+        Value { text: root.look.dim + "%"; color: Theme.text; }
     }
     if root.own: PanelBg { bg: root.look.bg; owner: root.owner; padded: true; }
 }
@@ -528,17 +568,20 @@ component Section inherits VerticalLayout {
         Label { text: b.title; font-weight: 700; }
         Rectangle {
             height: 28px;
-            TouchArea { mouse-cursor: pointer; clicked => { Act.text("ovset.fold", b.id); } }
+            // Wider than the row, so that the text keeps its column.
+            Rectangle { x: -4px; width: parent.width + 8px; border-radius: Theme.radius; background: fold.has-hover ? Theme.surface-2 : transparent; }
+            fold := TouchArea { mouse-cursor: pointer; clicked => { Act.text("ovset.fold", b.id); } }
             HorizontalLayout {
                 spacing: 8px;
-                Dim { text: "外觀"; }
+                Label { text: "外觀"; font-size: Theme.sm; }
                 Icon { width: 16px; glyph: b.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
                 Dim { text: b.summary; horizontal-stretch: 1; }
                 IconBtn { size: 16px; glyph: Mdi.restore; tip: "重設外觀"; clicked => { Act.text("ovset.resetFrame", b.id); } }
             }
         }
         if b.open: Look { look: b.look; owner: b.id; }
-        if !root.s.look-only: Dim { text: "監測項目"; height: 23px; }
+        if !root.s.look-only: Label { text: "監測項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
+        if !root.s.look-only && b.items.length == 0: Dim { text: "還沒有監測項目"; }
         for it in b.items: Item { it: it; cooldown: root.s.cooldown; who: root.s.who; }
         if !root.s.look-only && b.main: HorizontalLayout {
             alignment: start;
@@ -560,7 +603,7 @@ component Picker inherits Rectangle {
             Label { text: root.p.title; font-weight: 700; horizontal-stretch: 1; }
             if root.p.sources.length > 0: Choice { options: root.p.sources; index: root.p.source; picked(i) => { Act.int("ovset.pickSource", i); } }
             Choice { options: root.p.views; index: root.p.view; picked(i) => { Act.int("ovset.pickView", i); } }
-            Btn { small: true; text: "關閉"; clicked => { Act.run("ovset.pickClose"); } }
+            Btn { text: "關閉"; clicked => { Act.run("ovset.pickClose"); } }
         }
         Rectangle { height: 1px; background: Theme.line; }
         HorizontalLayout {
@@ -587,7 +630,7 @@ component Picker inherits Rectangle {
                         border-radius: 4px;
                         border-color: self.x-item.cur || (hit.has-hover && !self.x-item.added) ? Theme.accent : transparent;
                         opacity: self.x-item.added ? 0.4 : 1;
-                        if self.index < root.p.items.length: GameIcon { x: 2px; y: 2px; kind: root.p.kind; id: parent.x-item.id; width: 36px; }
+                        if self.index < root.p.items.length: Art { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; kind: root.p.kind; id: parent.x-item.id; box: 36px; }
                         if self.x-item.added: Rectangle {
                             x: 24px; y: 26px; width: 16px; height: 14px; border-radius: 3px; background: Theme.ok;
                             Icon { glyph: Mdi.check; font-size: 14px; color: Theme.bg-deep; }
@@ -613,7 +656,7 @@ component Picker inherits Rectangle {
                         padding-left: 6px;
                         padding-right: 10px;
                         spacing: 8px;
-                        VerticalLayout { alignment: center; GameIcon { kind: root.p.kind; id: x.id; width: 26px; } }
+                        VerticalLayout { alignment: center; Art { kind: root.p.kind; id: x.id; box: 26px; } }
                         Label { text: x.name; horizontal-stretch: 1; }
                         Dim { text: x.sub; }
                         if x.tag != "": Label { text: x.tag; color: Theme.ok; font-size: Theme.xs; }
@@ -625,7 +668,7 @@ component Picker inherits Rectangle {
         Rectangle { height: 1px; background: Theme.line; }
         HorizontalLayout {
             padding: 8px;
-            Dim { height: 21px; text: root.p.view == 0 ? root.hovered : "共 " + root.p.items.length + " 項"; }
+            Dim { height: 21px; text: root.p.view == 0 && root.hovered != "" ? root.hovered : "共 " + root.p.items.length + " 項"; }
         }
     }
 }
@@ -648,22 +691,23 @@ component CcSelect inherits VerticalLayout {
                 padding-left: 6px;
                 padding-right: 8px;
                 spacing: 6px;
-                VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.cc.id; width: 16px; } }
+                VerticalLayout { alignment: center; Art { kind: "cc"; id: root.cc.id; box: 21px; } }
                 Label { text: root.cc.name; overflow: clip; }
+                Icon { glyph: Mdi.menu-down; color: Theme.dim; }
             }
             hit := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.rule", root.rule, "cc=" + root.slot); } }
         }
     }
     if root.cc.open: Field { placeholder: "搜尋 CC（名稱或編號）"; clearable: true; init => { self.grab(); } edited(t) => { Act.text("ovset.ccQuery", t); } }
     if root.cc.open && OverlayPage.alerts.found.length > 0: ListView {
-        height: min(OverlayPage.alerts.found.length * 30px, 231px);
+        height: min(OverlayPage.alerts.found.length * Theme.list-row, 231px);
         for f in OverlayPage.alerts.found: Rectangle {
-            height: 30px;
+            height: Theme.list-row;
             background: row.has-hover ? Theme.line : transparent;
             HorizontalLayout {
                 padding-left: 6px;
                 spacing: 6px;
-                VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: f.id; width: 16px; } }
+                VerticalLayout { alignment: center; Art { kind: "cc"; id: f.id; box: 21px; } }
                 Label { text: f.label; horizontal-stretch: 1; }
             }
             row := TouchArea { mouse-cursor: pointer; clicked => { Act.int("ovset.ccPick", f.id); } }
@@ -674,8 +718,8 @@ component CcSelect inherits VerticalLayout {
 
 component Field-row inherits HorizontalLayout {
     in property <string> name;
-    spacing: 10px;
-    Dim { width: 69px; height: 32px; text: root.name; }
+    spacing: 8px;
+    Dim { width: 97px; height: 32px; text: root.name; }
     VerticalLayout { horizontal-stretch: 1; spacing: 4px; @children }
 }
 
@@ -765,9 +809,9 @@ component Alerts inherits VerticalLayout {
                     width: 23px;
                     height: 28px;
                     Rectangle {
-                        y: 2px; width: 20px; height: 20px; border-radius: 4px; background: Theme.rgb(c.color);
-                        border-width: c.color == root.a.bg ? 2px : 1px; border-color: c.color == root.a.bg ? Theme.accent : Theme.line;
-                        TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.color", "alerts", c.hex); } }
+                        y: 4px; width: 20px; height: 20px; border-radius: 4px; background: Theme.rgb(c.color);
+                        border-width: c.color == root.a.bg ? 2px : 1px; border-color: c.color == root.a.bg || pick.has-hover ? Theme.accent : Theme.line;
+                        pick := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.color", "alerts", c.hex); } }
                     }
                 }
                 ColorField {
@@ -809,16 +853,22 @@ component Alerts inherits VerticalLayout {
         border-color: Theme.line;
         VerticalLayout {
             padding: 1px;
-            HorizontalLayout {
-                padding: 6px;
+            Rectangle {
+            height: max(Theme.list-row, line.preferred-height);
+            background: summary.has-hover ? Theme.surface-2 : transparent;
+            summary := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.rule", r.id, "edit"); } }
+            line := HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
                 spacing: 8px;
                 VerticalLayout { alignment: center; Switch { checked: r.enabled; toggled(v) => { Act.pair("ovset.rule", r.id, v ? "enabled=1" : "enabled=0"); } } }
                 Text {
                     text: r.summary; color: r.enabled ? Theme.text : Theme.dim; font-size: Theme.sm; wrap: word-wrap;
                     horizontal-stretch: 1; vertical-alignment: center;
                 }
-                VerticalLayout { alignment: center; IconBtn { glyph: r.open ? Mdi.chevron-up : Mdi.pencil-outline; tip: "編輯"; clicked => { Act.pair("ovset.rule", r.id, "edit"); } } }
+                VerticalLayout { alignment: center; IconBtn { glyph: r.open ? Mdi.chevron-up : Mdi.pencil-outline; tip: r.open ? "收合" : "編輯"; clicked => { Act.pair("ovset.rule", r.id, "edit"); } } }
                 VerticalLayout { alignment: center; ArmButton { fire => { Act.pair("ovset.rule", r.id, "remove"); } } }
+            }
             }
             if r.open: Editor { e: r.editor; rule: r.id; }
         }
@@ -831,7 +881,7 @@ component HotkeyButton inherits Rectangle {
     in property <string> hotkey;
     property <bool> listening: OverlayPage.bar.listen == root.which;
     width: 173px;
-    height: 30px;
+    height: 32px;
     border-width: 1px;
     border-color: root.listening || hit.has-hover ? Theme.accent : Theme.line;
     border-radius: Theme.radius;
@@ -851,7 +901,9 @@ component HotkeyButton inherits Rectangle {
         }
         focus-changed-event => { if (!self.has-focus) { Act.int("ovset.listenStop", root.which); } }
     }
-    hit := TouchArea {
+    if !root.listening: Icon { x: parent.width - 20px; width: 16px; height: 100%; glyph: Mdi.pencil-outline; font-size: 14px; color: Theme.dim; }
+    hit := TipArea {
+        tip: root.listening ? "" : "點一下變更快捷鍵";
         mouse-cursor: pointer;
         clicked => { keys.focus(); Act.int("ovset.listen", root.which); }
     }
@@ -860,9 +912,10 @@ component HotkeyButton inherits Rectangle {
 component Status inherits HorizontalLayout {
     in property <string> glyph;
     in property <string> text;
+    in property <color> ink: Theme.text;
     spacing: 6px;
-    Icon { glyph: root.glyph; }
-    Label { text: root.text; horizontal-stretch: 1; }
+    Icon { glyph: root.glyph; color: root.ink; }
+    Label { text: root.text; color: root.ink; horizontal-stretch: 1; }
 }
 
 component LockBar inherits VerticalLayout {
@@ -880,6 +933,7 @@ component LockBar inherits VerticalLayout {
             width: root.narrow ? 172px : 219px;
             glyph: root.b.locked ? Mdi.lock : Mdi.lock-open-variant;
             text: root.b.locked ? "已鎖定（滑鼠穿透）" : "已解鎖（編輯版面）";
+            ink: root.b.locked ? Theme.text : Theme.warn;
         }
         HotkeyButton { which: 1; hotkey: root.b.hotkey; }
         Btn {
@@ -896,6 +950,7 @@ component LockBar inherits VerticalLayout {
             width: root.narrow ? 172px : 219px;
             glyph: root.b.hidden ? Mdi.eye-off-outline : Mdi.eye-outline;
             text: root.b.hidden ? "已隱藏全部 overlay" : "顯示中";
+            ink: root.b.hidden ? Theme.warn : Theme.text;
         }
         HotkeyButton { which: 2; hotkey: root.b.visible-hotkey; }
         Btn {
@@ -905,8 +960,8 @@ component LockBar inherits VerticalLayout {
             clicked => { Act.flag("ovset.hide", !root.b.hidden); }
         }
         Rectangle { horizontal-stretch: 1; }
-        Btn { small: true; glyph: Mdi.export-variant; text: root.narrow ? "" : "匯出設定"; tip: root.narrow ? "匯出設定" : ""; clicked => { Act.run("ovset.exportOpen"); } }
-        Btn { small: true; glyph: Mdi.import; text: root.narrow ? "" : "匯入設定"; tip: root.narrow ? "匯入設定" : ""; clicked => { Act.run("ovset.importOpen"); } }
+        Btn { glyph: Mdi.export-variant; text: root.narrow ? "" : "匯出設定"; tip: root.narrow ? "匯出設定" : ""; clicked => { Act.run("ovset.exportOpen"); } }
+        Btn { glyph: Mdi.import; text: root.narrow ? "" : "匯入設定"; tip: root.narrow ? "匯入設定" : ""; clicked => { Act.run("ovset.importOpen"); } }
     }
     if !root.wide: Dim { text: "overlay 只在視窗模式或無邊框視窗模式下看得到"; }
     if root.b.invalid != "": Dim { text: root.b.invalid; color: Theme.err; }
@@ -1099,16 +1154,17 @@ export component OverlayTab inherits Rectangle {
                     width: root.narrow ? body.width : 173px;
                     nav := ScrollView {
                         content-width: self.visible-width;
-                        content-height: max(self.visible-height, OverlayPage.page.pages.length * 37px);
+                        content-height: max(self.visible-height, OverlayPage.page.pages.length * Theme.list-row);
                         for p[i] in OverlayPage.page.pages: Rectangle {
                             x: 0;
-                            y: i * 37px;
+                            y: i * Theme.list-row;
                             width: nav.visible-width;
                             property <bool> on: !root.narrow && root.current == i;
-                            height: 37px;
+                            height: Theme.list-row;
                             background: self.on || item.has-hover ? Theme.surface-2 : transparent;
                             if self.on: Rectangle { x: 0; width: 2px; background: Theme.accent; }
-                            Label { x: 16px; width: parent.width - 21px; height: 100%; text: p; }
+                            Label { x: 16px; width: parent.width - 37px; height: 100%; text: p; }
+                            if root.narrow: Icon { x: parent.width - 26px; width: 16px; height: 100%; glyph: Mdi.chevron-right; color: Theme.dim; }
                             item := TouchArea { mouse-cursor: pointer; clicked => { Act.int("ovset.page", i); } }
                         }
                     }
