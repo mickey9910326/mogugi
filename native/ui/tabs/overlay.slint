@@ -444,7 +444,8 @@ component Item inherits Rectangle {
                 padding-right: 8px;
                 spacing: 8px;
                 Icon { width: 16px; glyph: root.it.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
-                VerticalLayout { alignment: center; Art { kind: root.it.icon-kind; id: root.it.icon; box: 28px; opacity: root.it.enabled ? 1 : 0.45; } }
+                // CC and skill art differ in size; the names line up all the same.
+                Rectangle { width: 32px; Art { box: 28px; kind: root.it.icon-kind; id: root.it.icon; opacity: root.it.enabled ? 1 : 0.45; } }
                 Label { text: root.it.name; horizontal-stretch: 1; color: root.it.enabled ? Theme.text : Theme.dim; }
                 VerticalLayout {
                     alignment: center;
