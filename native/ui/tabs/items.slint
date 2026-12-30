@@ -1,4 +1,4 @@
-import { Act, Alert, Btn, Dim, Field, Icon, IconBtn, Label, ListView, Mdi, Pager, SortList, SortRow, Spinner, Theme } from "../widgets.slint";
+import { Act, Btn, Dim, Empty, Field, HeadCell, Icon, IconBtn, Label, ListView, Mdi, Pager, SheetState, SortList, SortRow, Theme, TipArea } from "../widgets.slint";
 import { EqLine, LineView } from "equipment.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
@@ -15,7 +15,7 @@ export struct ItemBar {
     range: string, page: int, page-count: int, pages: [int], page-size: string, shows: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
-export struct ItemColumn { key: string, title: string, right: bool, ex: bool, width: float }
+export struct ItemColumn { key: string, title: string, right: bool, ex: bool, width: float, sorted: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
 export struct ItemTable { columns: [ItemColumn], width: float }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
@@ -60,7 +60,8 @@ component Picker inherits Rectangle {
         color: root.data.label != "" ? Theme.text : Theme.dim;
     }
     Icon { x: root.width - 25px; width: 21px; glyph: Mdi.menu-down; color: Theme.dim; }
-    TouchArea {
+    TipArea {
+        tip: root.data.label;
         mouse-cursor: pointer;
         clicked => { Act.pair("items.search", root.which, ""); popup.show(); }
     }
@@ -116,9 +117,9 @@ component Picker inherits Rectangle {
 component Toolbar inherits Rectangle {
     height: counted.y + 32px;
     query := Field {
-        x: 0; y: 0; width: 240px;
+        x: 0; y: 0; width: 280px;
         value: Items.bar.query;
-        placeholder: "搜尋（名稱 / 賦予 / 細工 / ID，或 /正則/）";
+        placeholder: "搜尋名稱／賦予／細工／ID，或 /正則/";
         clearable: true;
         invalid: Items.bar.query-error != "";
         edited(t) => { Act.text("items.query", t); }
@@ -126,17 +127,17 @@ component Toolbar inherits Rectangle {
     entity := Picker {
         x: query.x + query.width + 8px + self.width > root.width ? 0px : query.x + query.width + 8px;
         y: self.x == 0px ? query.y + 39px : query.y;
-        width: 180px; which: 0; placeholder: "角色";
+        width: 160px; which: 0; placeholder: "角色";
     }
     master := Picker {
         x: entity.x + entity.width + 8px + self.width > root.width ? 0px : entity.x + entity.width + 8px;
         y: self.x == 0px ? entity.y + 39px : entity.y;
-        width: 150px; which: 1; placeholder: "主人";
+        width: 130px; which: 1; placeholder: "主人";
     }
     storage := Picker {
         x: master.x + master.width + 8px + self.width > root.width ? 0px : master.x + master.width + 8px;
         y: self.x == 0px ? master.y + 39px : master.y;
-        width: 150px; which: 2; placeholder: "存放處";
+        width: 130px; which: 2; placeholder: "存放處";
     }
     reload := Btn {
         x: storage.x + storage.width + 8px + self.width > root.width ? 0px : storage.x + storage.width + 8px;
@@ -150,7 +151,7 @@ component Toolbar inherits Rectangle {
         x: reload.x + reload.width + 8px + self.width > root.width ? 0px : reload.x + reload.width + 8px;
         y: self.x == 0px ? reload.y + 39px : reload.y;
         width: 32px; height: 32px;
-        IconBtn { x: 0; y: 0; size: 23px; glyph: Mdi.view-column; tip: "顯示欄位"; clicked => { columns.show(); } }
+        Btn { x: 0; y: 0; width: 32px; glyph: Mdi.view-column; tip: "顯示欄位"; clicked => { columns.show(); } }
         columns := PopupWindow {
             x: -99px;
             y: 35px;
@@ -263,7 +264,7 @@ component Cell inherits TouchArea {
         }
     }
     body := HorizontalLayout {
-        padding: 4px;
+        padding: 3px;
         padding-left: 8px;
         padding-right: 8px;
         spacing: 4px;
@@ -280,7 +281,7 @@ component Cell inherits TouchArea {
             }
             if root.named: HorizontalLayout {
                 alignment: start;
-                Rectangle { width: min(name.preferred-width, root.width - (root.spec.ex ? 42px : 18px)); height: 1px; background: Theme.dim.with-alpha(50%); }
+                Rectangle { width: min(name.preferred-width, root.width - (root.spec.ex ? 42px : 18px)); height: 1px; background: Theme.dim.with-alpha(root.has-hover ? 100% : 35%); }
             }
         }
         if root.spec.ex: Rectangle {
@@ -324,7 +325,7 @@ component Line inherits TouchArea {
 }
 
 export component ItemsTab inherits Rectangle {
-    property <length> room: self.width - 18px;
+    property <length> room: self.width - 2 * Theme.page - 2px;
     changed room => { Act.int("items.room", root.room / 1px); }
     init => { Named.rid = -1; }
     property <string> shows: Items.bar.shows;
@@ -342,75 +343,77 @@ export component ItemsTab inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 8px;
-        spacing: 8px;
+        padding: Theme.page;
+        spacing: Theme.gap;
         Toolbar {}
         if Items.bar.query-error != "": Text { text: Items.bar.query-error; color: Theme.err; font-size: Theme.xs; wrap: word-wrap; }
         if Items.bar.excludes.chips.length > 0: Excludes {}
-        if Items.bar.sheet == "error": Alert { kind: "error"; text: Items.bar.error; }
-        if Items.bar.sheet == "empty": HorizontalLayout { padding: 16px; Dim { text: "目前沒有物品資料。"; font-size: Theme.md; } }
-        if Items.bar.sheet == "loading": HorizontalLayout { padding: 16px; alignment: start; Spinner { width: 16px; height: 16px; } }
-        // Kept in place while hidden, so the scroll position holds.
         Rectangle {
-            height: 35px;
-            clip: true;
-            visible: Items.bar.sheet == "";
-            Rectangle {
-                x: list.content-x;
-                width: Items.table.width * 1px;
-                HorizontalLayout {
-                    alignment: start;
-                    for col in Items.table.columns: Rectangle {
-                        width: col.width * 1px;
-                        Label {
-                            x: 8px;
-                            width: parent.width - 16px;
-                            height: parent.height;
-                            text: col.title;
-                            color: sorter.has-hover ? Theme.text : Theme.dim;
-                            font-size: Theme.sm;
-                            horizontal-alignment: col.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                        }
-                        sorter := TouchArea {
-                            mouse-cursor: pointer;
-                            pointer-event(e) => {
-                                if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover) {
-                                    Act.pair("items.sort", col.key, e.modifiers.shift ? "1" : "");
+            vertical-stretch: 1;
+            VerticalLayout {
+                // Kept in place while hidden, so the scroll position holds.
+                Rectangle {
+                    height: Theme.head;
+                    clip: true;
+                    visible: Items.bar.sheet == "";
+                    Rectangle {
+                        x: list.content-x;
+                        width: Items.table.width * 1px;
+                        HorizontalLayout {
+                            alignment: start;
+                            for col in Items.table.columns: Rectangle {
+                                width: col.width * 1px;
+                                HeadCell {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    text: col.title;
+                                    right: col.right;
+                                    sortable: true;
+                                    sorted: col.sorted;
+                                    clicked(shift) => { Act.pair("items.sort", col.key, shift ? "1" : ""); }
                                 }
                             }
                         }
                     }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                }
+                list := ListView {
+                    vertical-stretch: 1;
+                    visible: Items.bar.sheet == "";
+                    content-width: max(self.visible-width, Items.table.width * 1px);
+                    property <length> at: self.content-y;
+                    changed at => {
+                        if (restore.done) { Items.scroll = self.at; }
+                        if (Named.rid >= 0) { Named.rid = -1; Act.int("items.hover", -1); }
+                    }
+                    for row in Items.rows: Line { line: row; }
                 }
             }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-        }
-        list := ListView {
-            vertical-stretch: 1;
-            visible: Items.bar.sheet == "";
-            content-width: max(self.visible-width, Items.table.width * 1px);
-            property <length> at: self.content-y;
-            changed at => {
-                if (restore.done) { Items.scroll = self.at; }
-                if (Named.rid >= 0) { Named.rid = -1; Act.int("items.hover", -1); }
+            if Items.bar.sheet == "" && Items.rows.length == 0: Empty { text: "沒有符合條件的物品"; }
+            if Items.bar.sheet != "": SheetState {
+                state: Items.bar.sheet;
+                text: Items.bar.sheet == "error" ? Items.bar.error : "目前沒有物品資料。";
             }
-            for row in Items.rows: Line { line: row; }
         }
         if Items.bar.sheet == "": HorizontalLayout {
             spacing: 12px;
-            Dim { text: Items.bar.range; width: 162px; height: 32px; }
+            Dim { text: Items.bar.range; width: 150px; height: 32px; }
             VerticalLayout { alignment: center; horizontal-stretch: 1; Pager { pages: Items.bar.pages; page: Items.bar.page; page-count: Items.bar.page-count; picked(p) => { Act.int("items.page", p); } } }
             HorizontalLayout {
                 width: 150px;
-                spacing: 2px;
+                alignment: end;
+                spacing: 6px;
                 Dim { text: "每頁"; overflow: clip; }
-                Field {
-                    placeholder: "每頁筆數";
-                    value: Items.bar.page-size;
-                    committed(t) => { Act.text("items.pageSize", t); }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    IconBtn { glyph: Mdi.menu-down; tip: "每頁筆數"; clicked => { Act.at("items.sizeMenu", "", self.pointer-x, self.pointer-y); } }
+                // The arrow sits inside the box it fills.
+                Rectangle {
+                    width: 82px;
+                    Field {
+                        width: parent.width;
+                        placeholder: "每頁筆數";
+                        value: Items.bar.page-size;
+                        committed(t) => { Act.text("items.pageSize", t); }
+                    }
+                    IconBtn { x: parent.width - self.width - 3px; glyph: Mdi.menu-down; tip: "選擇每頁筆數"; clicked => { Act.at("items.sizeMenu", "", self.pointer-x, self.pointer-y); } }
                 }
             }
         }
