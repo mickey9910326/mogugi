@@ -517,6 +517,71 @@ export component Empty inherits VerticalLayout {
     Text { text: root.text; color: Theme.dim; font-size: Theme.md; horizontal-alignment: center; wrap: word-wrap; }
 }
 
+/// What a tab shows instead of its content: `state` is loading, error or empty.
+export component SheetState inherits VerticalLayout {
+    in property <string> state;
+    in property <string> text;
+    in property <string> glyph: Mdi.information-outline;
+    alignment: center;
+    vertical-stretch: 1;
+    if root.state == "loading": HorizontalLayout { alignment: center; Spinner {} }
+    if root.state == "error": HorizontalLayout { padding: Theme.page; Alert { kind: "error"; text: root.text; horizontal-stretch: 1; } }
+    if root.state == "empty": Empty { text: root.text; glyph: root.glyph; }
+}
+
+/// A column title; `sorted` marks the column the lines are in order of.
+export component HeadCell inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> right;
+    in property <bool> sortable;
+    in property <bool> sorted;
+    /// With whether shift was held.
+    callback clicked(bool);
+    height: Theme.head;
+    HorizontalLayout {
+        Label {
+            text: root.text;
+            horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            font-size: Theme.sm;
+            color: root.sorted ? Theme.accent : root.sortable && area.has-hover ? Theme.text : Theme.dim;
+        }
+    }
+    area := TipArea {
+        tip: root.tip;
+        mouse-cursor: root.sortable ? pointer : default;
+        pointer-event(e) => {
+            if (root.sortable && e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover) {
+                root.clicked(e.modifiers.shift);
+            }
+        }
+    }
+}
+
+/// Page numbers; 0 in `pages` stands for the pages left out.
+export component Pager inherits HorizontalLayout {
+    in property <[int]> pages;
+    in property <int> page;
+    in property <int> page-count;
+    callback picked(int);
+    alignment: center;
+    spacing: 4px;
+    height: Theme.row;
+    if root.pages.length > 0: IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 21px; enabled: root.page > 1; clicked => { root.picked(root.page - 1); } }
+    for p in root.pages: Rectangle {
+        min-width: 30px;
+        border-radius: Theme.radius;
+        background: p == root.page ? Theme.accent : p != 0 && hit.has-hover ? Theme.surface-2 : transparent;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            Label { text: p == 0 ? "…" : p; color: p == root.page ? Theme.bg-deep : p == 0 ? Theme.dim : Theme.text; horizontal-alignment: center; overflow: clip; }
+        }
+        hit := TouchArea { enabled: p != 0; mouse-cursor: p != 0 ? pointer : default; clicked => { root.picked(p); } }
+    }
+    if root.pages.length > 0: IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 21px; enabled: root.page < root.page-count; clicked => { root.picked(root.page + 1); } }
+}
+
 /// One cell of a CellGrid.
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct Cell { id: int, text: string, tone: string, tip: string, tip-key: string, marked: bool }

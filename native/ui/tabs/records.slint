@@ -1,5 +1,5 @@
 import { TextEdit } from "std-widgets.slint";
-import { Act, Btn, IconBtn, Icon, Label, Dim, Empty, Spinner, GameIcon, TipArea, FilterSelect, DateField, DateVm, Field, Theme, Mdi, ListView } from "../widgets.slint";
+import { Act, Btn, IconBtn, Icon, Label, Dim, Empty, Pager, Spinner, GameIcon, TipArea, FilterSelect, DateField, DateVm, Field, Theme, Mdi, ListView } from "../widgets.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct RecordIcon { id: int, count: string, tip: string, initial: string, winner: string }
@@ -524,25 +524,6 @@ component Toolbar inherits Rectangle {
     }
 }
 
-component Pager inherits HorizontalLayout {
-    alignment: center;
-    spacing: 4px;
-    height: 30px;
-    IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 21px; enabled: Records.bar.page > 1; clicked => { Act.int("records.page", Records.bar.page - 1); } }
-    for p in Records.bar.pages: Rectangle {
-        min-width: 30px;
-        border-radius: Theme.radius;
-        background: p == Records.bar.page ? Theme.accent : p != 0 && hit.has-hover ? Theme.surface-2 : transparent;
-        HorizontalLayout {
-            padding-left: 8px;
-            padding-right: 8px;
-            Label { text: p == 0 ? "…" : p; color: p == Records.bar.page ? Theme.bg-deep : p == 0 ? Theme.dim : Theme.text; horizontal-alignment: center; overflow: clip; }
-        }
-        hit := TouchArea { enabled: p != 0; mouse-cursor: pointer; clicked => { Act.int("records.page", p); } }
-    }
-    IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 21px; enabled: Records.bar.page < Records.bar.page-count; clicked => { Act.int("records.page", Records.bar.page + 1); } }
-}
-
 export component RecordsTab inherits VerticalLayout {
     padding: 8px;
     spacing: 8px;
@@ -628,5 +609,5 @@ export component RecordsTab inherits VerticalLayout {
             Rectangle { height: 1px; background: Theme.line; }
         }
     }
-    if Records.bar.pages.length > 0 && Records.bar.sheet == "": Pager {}
+    if Records.bar.pages.length > 0 && Records.bar.sheet == "": Pager { pages: Records.bar.pages; page: Records.bar.page; page-count: Records.bar.page-count; picked(p) => { Act.int("records.page", p); } }
 }

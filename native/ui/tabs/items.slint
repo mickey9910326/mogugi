@@ -1,4 +1,4 @@
-import { Act, Alert, Btn, Dim, Field, Icon, IconBtn, Label, ListView, Mdi, SortList, SortRow, Spinner, Theme } from "../widgets.slint";
+import { Act, Alert, Btn, Dim, Field, Icon, IconBtn, Label, ListView, Mdi, Pager, SortList, SortRow, Spinner, Theme } from "../widgets.slint";
 import { EqLine, LineView } from "equipment.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
@@ -323,25 +323,6 @@ component Line inherits TouchArea {
     }
 }
 
-component Pager inherits HorizontalLayout {
-    alignment: center;
-    spacing: 4px;
-    height: 30px;
-    if Items.bar.pages.length > 0: IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 21px; enabled: Items.bar.page > 1; clicked => { Act.int("items.page", Items.bar.page - 1); } }
-    for p in Items.bar.pages: Rectangle {
-        min-width: 30px;
-        border-radius: Theme.radius;
-        background: p == Items.bar.page ? Theme.accent : p != 0 && hit.has-hover ? Theme.surface-2 : transparent;
-        HorizontalLayout {
-            padding-left: 8px;
-            padding-right: 8px;
-            Label { text: p == 0 ? "…" : p; color: p == Items.bar.page ? Theme.bg-deep : p == 0 ? Theme.dim : Theme.text; horizontal-alignment: center; overflow: clip; }
-        }
-        hit := TouchArea { enabled: p != 0; mouse-cursor: pointer; clicked => { Act.int("items.page", p); } }
-    }
-    if Items.bar.pages.length > 0: IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 21px; enabled: Items.bar.page < Items.bar.page-count; clicked => { Act.int("items.page", Items.bar.page + 1); } }
-}
-
 export component ItemsTab inherits Rectangle {
     property <length> room: self.width - 18px;
     changed room => { Act.int("items.room", root.room / 1px); }
@@ -417,7 +398,7 @@ export component ItemsTab inherits Rectangle {
         if Items.bar.sheet == "": HorizontalLayout {
             spacing: 12px;
             Dim { text: Items.bar.range; width: 162px; height: 32px; }
-            VerticalLayout { alignment: center; horizontal-stretch: 1; Pager {} }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Pager { pages: Items.bar.pages; page: Items.bar.page; page-count: Items.bar.page-count; picked(p) => { Act.int("items.page", p); } } }
             HorizontalLayout {
                 width: 150px;
                 spacing: 2px;
