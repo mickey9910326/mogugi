@@ -1,7 +1,7 @@
 // gearCode.ts — the character's raw gear as a copyable `mogugi-gear:2:` code (pure; no Vue).
 import type { extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerDolls, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
 import type { FarmRecord } from './characterInfo';
-import { EXTRA_ITEM_UNUSED, FARM_KEYS, META_RULE, PETS_MAX, trimItemMeta, trimMeta, trimStateParams } from '@/vendor/gear/keys.js';
+import { EXTRA_ITEM_UNUSED, META_RULE, PETS_MAX, trimFarmText, trimItemMeta, trimStateParams } from '@/vendor/gear/keys.js';
 import { packRanks } from '@/vendor/gear/ranks.js';
 import { SWITCHED } from '@/vendor/gear/stardust.js';
 import { deflateToBase64Url } from './deflateText';
@@ -160,7 +160,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     gear.panel = i.panel;
     gear.profile = i.profile && profile;
     gear.items = i.equipment.map(gearItem);
-    if (i.farm?.recorded) gear.farm = i.farm.items.map(f => ({ facility: f.facilityId, text: trimMeta(f.metadata, FARM_KEYS) }));
+    if (i.farm?.recorded) gear.farm = i.farm.items.map(f => ({ facility: f.facilityId, text: trimFarmText(f.metadata) }));
     if (ogham) gear.ogham = ogham;
     // Totems arrive with the snapshot, so without a profile they are unread.
     if (i.profile && i.totems) gear.totems = i.totems.map(gearItem);

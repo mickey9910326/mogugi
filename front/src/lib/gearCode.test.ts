@@ -403,17 +403,17 @@ describe('buildGear', () => {
 });
 
 describe('buildGear farm text', () => {
-    const house = 'PHSLOT1:8:4503000000000001;PHSLOT1_PREV:8:4503000000000002;PHSLOT1_LAST_COLLECT_TIME:8:12345;'
-        + 'PHSLOT2:s:4503000000000003;PHSLOT3:s:;JBD:s:4503000000000004;NEW:s:4503000000000005;';
-    const model = 'EST:1:5;ETL:1:3;';
+    const house = 'PHSLOT1:8:4503000000000001;PHSLOT1_PREV:s:4503000000000002;PHSLOT2:s:4503000000000c,490122,220,0,ffaa10,0,8dc0a1;'
+        + 'PHSLOT3:s:;JBD:8:63925780455070;_LAST_COLLECT_TIME:8:63933808684620;NEW:s:4503000000000005;ECD_AD:1:-18;';
+    const model = 'EST:1:5;ESTL:1:5;ETL:1:3;COMPLT:b:true;';
     const farm = { recorded: true, count: 2, at: 0, items: [
         { facilityId: 602, metadata: house }, { facilityId: 57, metadata: model },
     ] };
     const cleaned = () => buildGear(input({ farm })).farm as { facility: number; text: string }[];
 
-    it('tells only whether a pet slot is taken, without any id', () => {
+    it('keeps the numbers and the races of the pets, without any id or time', () => {
         expect(cleaned()).toEqual([
-            { facility: 602, text: 'PHSLOT1:8:1;PHSLOT2:s:1;PHSLOT3:s:;' }, { facility: 57, text: model },
+            { facility: 602, text: 'PHSLOT1:8:1;PHSLOT2:s:,490122,220;PHSLOT3:s:;NEW:s:;ECD_AD:1:-18;' }, { facility: 57, text: model },
         ]);
         expect(JSON.stringify(cleaned())).not.toContain('4503');
     });
