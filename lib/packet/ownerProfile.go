@@ -64,9 +64,11 @@ func SupportRaceOf(held uint8, titles OwnerTitles) uint8 {
 }
 
 // OwnerCondition is one active condition; Expiry is MabiTime, all ones for none.
+// Temp tells clients that it has an end.
 type OwnerCondition struct {
 	Id     uint32 `json:"id"`
 	Params string `json:"params"`
+	Temp   bool   `json:"temp,omitempty"`
 	Expiry uint64 `json:"-"`
 }
 
