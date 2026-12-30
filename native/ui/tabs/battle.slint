@@ -85,6 +85,8 @@ export global Battle {
     out property <length> w-total: 74px;
     out property <length> w-dps: 69px;
     out property <length> w-share: 55px;
+    /// A player and a skill.
+    out property <length> row: 26px;
 }
 
 component Toolbar inherits HorizontalLayout {
@@ -523,6 +525,8 @@ component Timeline inherits Rectangle {
 }
 
 component CoverageStrip inherits HorizontalLayout {
+    // See CellGrid: the size the pictures get.
+    property <length> pic: max(1, round(21px / 16phx)) * 16phx;
     padding-top: 4px;
     padding-bottom: 6px;
     padding-right: 10px;
@@ -534,15 +538,15 @@ component CoverageStrip inherits HorizontalLayout {
         for p in Battle.coverage.parts: HorizontalLayout {
             Rectangle {
                 width: Battle.left - 23px;
-                if p.first: GroupLabel { x: 22px; own: p.own; room: 20px; }
+                if p.first: GroupLabel { x: 22px; own: p.own; room: 24px; }
                 if p.first && !Battle.shot: PlusBtn { x: 2px; key: p.own ? "self/strip" : "boss/strip"; tip: p.own ? "加入自身僅覆蓋率 CC" : "加入 BOSS 僅覆蓋率 CC"; }
             }
             CellGrid {
                 horizontal-stretch: 1;
                 cells: p.cells;
                 cell-w: 78px;
-                cell-h: 20px;
-                icon: 14px;
+                cell-h: root.pic + 3px;
+                icon: root.pic;
                 sortable: true;
                 moved(a, b) => { Act.move("battle.ccMove", p.own ? "self" : "boss", p.cells[a].id, p.cells[b].id); }
                 menu(i, x, y) => { Act.at("battle.ccMenu", (p.own ? "self/" : "boss/") + p.cells[i].id, x, y); }
@@ -555,7 +559,7 @@ component CoverageStrip inherits HorizontalLayout {
             padding: 4px;
             padding-left: 8px;
             Dim { text: "破防保最高"; font-size: Theme.xs; }
-            CellGrid { width: 160px; cells: Battle.coverage.box; cell-w: 78px; cell-h: 20px; icon: 18px; }
+            CellGrid { width: 160px; cells: Battle.coverage.box; cell-w: 78px; cell-h: root.pic + 3px; icon: root.pic; }
         }
     }
 }
@@ -601,7 +605,7 @@ component PlayerHead inherits HorizontalLayout {
     padding-left: 6px;
     padding-right: 8px;
     spacing: 6px;
-    height: Theme.row;
+    height: Battle.row;
     Icon { width: 18px; glyph: root.p.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
     VerticalLayout {
         alignment: center;
@@ -614,7 +618,7 @@ component PlayerHead inherits HorizontalLayout {
     }
     if root.p.editing: Field {
         width: 219px;
-        height: 28px;
+        height: 24px;
         value: root.p.name;
         init => { self.grab(); }
         committed(t) => { Act.pair("battle.renamed", root.p.id, t); }
@@ -622,8 +626,8 @@ component PlayerHead inherits HorizontalLayout {
     }
     if !root.p.editing: Label { width: 106px; text: root.p.name; font-weight: 600; }
     if !root.p.editing: HorizontalLayout {
-        padding-top: 3px;
-        padding-bottom: 3px;
+        padding-top: 1px;
+        padding-bottom: 1px;
         visible: !Battle.shot;
         SmallBtn { glyph: Mdi.pencil; tip: "改名"; clicked => { Act.text("battle.rename", root.p.id); } }
         SmallBtn { glyph: Mdi.dice-5; tip: "隨機別名"; clicked => { Act.text("battle.randomName", root.p.id); } }
@@ -639,7 +643,7 @@ component PlayerHead inherits HorizontalLayout {
             alignment: start;
             if root.p.music == 0: Dim { text: "—"; }
             if root.p.music-changed && !root.narrow: Dim { text: "→"; }
-            if root.p.music > 0: VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.p.music; width: 16px; } }
+            if root.p.music > 0: VerticalLayout { alignment: center; GameIcon { kind: "cc"; id: root.p.music; width: max(1, round(21px / 16phx)) * 16phx; } }
             if root.p.music > 0 && !root.narrow: Label { text: root.p.music-text; font-size: Theme.sm; }
         }
         TipArea { enabled: root.p.music > 0; tip: root.p.music-tip; clicked => { Act.text("battle.toggle", root.p.id); } }
@@ -656,10 +660,10 @@ component SkillRowView inherits Rectangle {
     in property <string> player;
     in property <bool> detailed;
     background: hit.has-hover ? Theme.surface : Theme.bg-deep;
-    Rectangle { x: 0; y: 0; height: Theme.row; width: parent.width * min(1, root.s.fill); background: Theme.rgb(root.s.tone).with-alpha(40%); }
+    Rectangle { x: 0; y: 0; height: Battle.row; width: parent.width * min(1, root.s.fill); background: Theme.rgb(root.s.tone).with-alpha(40%); }
     VerticalLayout {
         Rectangle {
-            height: Theme.row;
+            height: Battle.row;
             hit := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { Act.pair("battle.hits", root.player, root.s.id); }
@@ -694,11 +698,11 @@ component SkillRowView inherits Rectangle {
                 if gi > 0: Rectangle { width: 1px; background: Theme.line; }
                 CellGrid {
                     // Two groups share the row by their size, so long lists wrap.
-                    width: min(g.chips.length * 67px, max(67px, (root.width - 185px) * (root.s.groups.length > 1 ? 0.5 : 1)));
+                    width: min(g.chips.length * 74px, max(74px, (root.width - 185px) * (root.s.groups.length > 1 ? 0.5 : 1)));
                     cells: g.chips;
-                    cell-w: 67px;
-                    cell-h: 22px;
-                    icon: 14px;
+                    cell-w: 74px;
+                    cell-h: 25px;
+                    icon: 21px;
                     menu(i, x, y) => { Act.at("battle.chipMenu", (g.own ? "self/" : "boss/") + g.chips[i].id + "/" + root.player, x, y); }
                 }
             }
@@ -730,7 +734,7 @@ component Head inherits Rectangle {
 component SkillTable inherits VerticalLayout {
     in property <PlayerRowVm> p;
     Rectangle {
-        height: Theme.row;
+        height: Battle.row;
         background: Theme.bg-deep;
         HorizontalLayout {
             padding-left: 8px;
@@ -788,7 +792,7 @@ component PlayerView inherits VerticalLayout {
         PlayerHead { p: root.p; narrow: root.narrow; }
     }
     Rectangle {
-        height: 4px;
+        height: 3px;
         background: Theme.surface-2;
         Rectangle { x: 0; width: parent.width * min(1, root.p.fill); background: (root.p.series >= 0 ? Theme.series[root.p.series] : Theme.rgb(root.p.tone)).with-alpha(60%); }
     }
@@ -860,7 +864,7 @@ component RewardsView inherits Rectangle {
 export component BattleSheet inherits VerticalLayout {
     in property <length> available;
     property <bool> narrow: root.available < 992px;
-    spacing: 6px;
+    spacing: 4px;
     alignment: start;
     // Its own row: a wide skill table must not stretch the chart.
     if Battle.chart.shown: HorizontalLayout { alignment: start; ChartPanel { width: root.available; } }
