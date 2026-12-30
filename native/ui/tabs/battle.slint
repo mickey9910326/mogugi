@@ -80,6 +80,8 @@ export global Battle {
     out property <length> plot-h: root.shot ? 190px : max(110px, min(190px, root.room * 0.19));
     out property <length> lane-h: Cc.pic;
     out property <length> lane-gap: 24px;
+    /// Keeps the lanes of 自身 apart from those of the BOSS.
+    out property <length> group-gap: root.chart.boss-lanes > 0 ? 8px : 0px;
     // The numeric columns of a player row.
     out property <length> w-time: 51px;
     out property <length> w-total: 74px;
@@ -240,23 +242,29 @@ component PlusBtn inherits Rectangle {
 component GroupLabel inherits Rectangle {
     in property <bool> own;
     in property <length> room;
-    width: 9px;
+    in property <bool> named: true;
+    property <color> tone: root.own ? Theme.accent : Theme.err;
+    width: 12px;
+    Rectangle { x: 10px; width: 2px; border-radius: 1px; background: root.tone; }
     // BOSS reads upwards, 自身 stacks upright.
-    if root.own: Text {
+    if root.own && root.named: Text {
+        x: -2px;
+        width: 12px;
         text: "自\n身";
-        color: Theme.accent;
-        font-size: min(9px, max(6px, root.room / 2 / 1.25));
+        color: root.tone;
+        font-size: min(11px, max(6px, root.room / 2 / 1.25));
         horizontal-alignment: center;
         vertical-alignment: center;
     }
     // "BOSS" as strokes: the software renderer cannot turn text.
-    if !root.own: Path {
+    if !root.own && root.named: Path {
+        x: (9px - self.width) / 2;
         width: 9px * self.k;
         height: 28px * self.k;
         property <float> k: min(1, root.room / 30px);
         viewbox-width: 9;
         viewbox-height: 24;
-        stroke: Theme.dim;
+        stroke: root.tone;
         stroke-width: 1px;
         commands: "M1.0 22.9 L8.0 22.9 L8.0 20.8 L8.0 20.8 L7.8 20.0 L7.3 19.3 L6.6 18.9 L5.8 18.9 L5.1 19.3 L4.6 20.0 L4.4 20.8 L4.4 22.9 M1.0 22.9 L1.0 21.0 L1.0 21.0 L1.2 20.3 L1.6 19.7 L2.3 19.4 L3.1 19.4 L3.8 19.7 L4.2 20.3 L4.4 21.0 M4.5 12.4 L5.8 12.6 L7.0 13.1 L7.7 13.8 L8.0 14.7 L7.7 15.6 L7.0 16.3 L5.8 16.8 L4.5 17.0 L3.2 16.8 L2.0 16.3 L1.3 15.6 L1.0 14.7 L1.3 13.8 L2.0 13.1 L3.2 12.6 L4.5 12.4 M1.9 6.5 L1.2 7.2 L1.0 8.1 L1.2 9.0 L1.9 9.7 L2.8 9.9 L3.6 9.7 L4.3 9.0 L4.5 8.1 L4.5 8.1 L4.7 7.1 L5.4 6.5 L6.2 6.2 L7.1 6.5 L7.8 7.1 L8.0 8.1 L7.8 9.0 L7.1 9.7 M1.9 0.9 L1.2 1.6 L1.0 2.5 L1.2 3.4 L1.9 4.1 L2.8 4.3 L3.6 4.1 L4.3 3.4 L4.5 2.5 L4.5 2.5 L4.7 1.5 L5.4 0.9 L6.2 0.6 L7.1 0.9 L7.8 1.5 L8.0 2.5 L7.8 3.4 L7.1 4.1";
     }
@@ -322,12 +330,15 @@ component Timeline inherits Rectangle {
     private property <length> lanes-top: self.plot-top + Battle.plot-h + Battle.lane-gap;
     private property <int> lane-count: Battle.chart.lanes.length;
     private property <bool> own-row: Battle.chart.self-plus && Battle.chart.self-lanes == 0;
-    private property <length> lanes-bottom: self.lanes-top + self.lane-count * Battle.lane-h;
+    private property <length> own-top: self.lanes-top + Battle.chart.boss-lanes * Battle.lane-h + Battle.group-gap;
+    private property <length> lanes-bottom: Battle.chart.self-lanes > 0 ? self.own-top + Battle.chart.self-lanes * Battle.lane-h
+        : self.lanes-top + self.lane-count * Battle.lane-h;
     private property <float> from: Battle.zoom.from;
     private property <float> to: Battle.zoom.to;
     private property <bool> boxing;
-    height: self.lanes-bottom + (self.own-row ? Battle.lane-h : 0px) + 8px;
+    height: self.lanes-bottom + (self.own-row ? Battle.group-gap + Battle.lane-h : 0px) + 8px;
     vertical-stretch: 0;
+    pure function lane-y(i: int) -> length { return i < Battle.chart.boss-lanes ? root.lanes-top + i * Battle.lane-h : root.own-top + (i - Battle.chart.boss-lanes) * Battle.lane-h; }
     function ms(x: length) -> float { return root.from + (x / root.pw) * (root.to - root.from); }
 
     Dim { x: Battle.left + 5px; y: 2px; height: 18px; text: "DPS（每 15 秒）"; }
@@ -414,9 +425,16 @@ component Timeline inherits Rectangle {
             font-size: Theme.xs;
         }
     }
+    if Battle.chart.self-lanes > 0: Rectangle {
+        x: Battle.left;
+        y: root.own-top;
+        width: root.pw;
+        height: Battle.chart.self-lanes * Battle.lane-h;
+        background: Theme.accent.with-alpha(6%);
+    }
     for l[i] in Battle.chart.lanes: Rectangle {
         x: Battle.left;
-        y: root.lanes-top + i * Battle.lane-h;
+        y: root.lane-y(i);
         width: root.pw;
         height: Battle.lane-h;
         clip: true;
@@ -501,12 +519,12 @@ component Timeline inherits Rectangle {
     }
     for own in [false, true]: Rectangle {
         property <int> n: own ? Battle.chart.self-lanes : Battle.chart.boss-lanes;
-        property <length> top: root.lanes-top + (own ? Battle.chart.boss-lanes * Battle.lane-h : 0px);
+        property <length> top: own ? root.own-top : root.lanes-top;
         x: 0;
         width: Battle.left - 4px;
         y: self.n > 0 || own ? self.top : root.lanes-top - 25px;
         height: max(1, self.n) * Battle.lane-h;
-        if self.n > 0 || (own && root.own-row): GroupLabel { x: 22px; own: own; room: parent.height; height: parent.height; }
+        if self.n > 0 || (own && root.own-row): GroupLabel { x: 20px; own: own; room: parent.height; height: parent.height; }
         if !Battle.shot && (own ? Battle.chart.self-plus : Battle.chart.boss-plus): PlusBtn {
             x: 2px;
             key: own ? "self/chart" : "boss/chart";
@@ -516,7 +534,7 @@ component Timeline inherits Rectangle {
     // The icons take clicks, menus and sorting.
     for l[i] in Battle.chart.lanes: LaneIcon {
         x: Battle.left - 23px;
-        y: root.lanes-top + i * Battle.lane-h;
+        y: root.lane-y(i);
         lane: l;
         index: i;
     }
@@ -531,10 +549,11 @@ component CoverageStrip inherits HorizontalLayout {
         horizontal-stretch: 1;
         alignment: center;
         spacing: 3px;
-        for p in Battle.coverage.parts: HorizontalLayout {
+        for p[i] in Battle.coverage.parts: HorizontalLayout {
+            padding-top: p.first && i > 0 ? 6px : 0px;
             Rectangle {
                 width: Battle.left - 23px;
-                if p.first: GroupLabel { x: 22px; own: p.own; room: 24px; }
+                GroupLabel { x: 20px; own: p.own; room: 24px; named: p.first; }
                 if p.first && !Battle.shot: PlusBtn { x: 2px; key: p.own ? "self/strip" : "boss/strip"; tip: p.own ? "加入自身僅覆蓋率 CC" : "加入 BOSS 僅覆蓋率 CC"; }
             }
             CellGrid {
