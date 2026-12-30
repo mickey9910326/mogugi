@@ -56,7 +56,7 @@ component Credit inherits VerticalLayout {
     in property <string> tail;
     in property <string> thanks;
     spacing: 4px;
-    padding-bottom: 12px;
+    padding-bottom: 16px;
     Dim { text: root.lang; }
     HorizontalLayout {
         alignment: start;
@@ -70,14 +70,15 @@ component Credit inherits VerticalLayout {
 export component AboutTab inherits Rectangle {
     ScrollView {
         content-width: self.visible-width;
-        VerticalLayout {
+        // Without it a short window squeezes the Slint badge instead of scrolling.
+        content-height: page.preferred-height;
+        page := VerticalLayout {
             alignment: start;
-            padding: 12px;
-            padding-left: 16px;
+            padding: Theme.page;
             HorizontalLayout {
                 alignment: start;
                 VerticalLayout {
-                    width: min(738px, root.width - 51px);
+                    width: min(738px, root.width - 45px);
                     Label { text: "關於"; font-size: Theme.lg; font-weight: 700; height: 35px; }
                     Rectangle {
                         height: 39px;
@@ -101,8 +102,9 @@ export component AboutTab inherits Rectangle {
                     }
                     VerticalLayout {
                         spacing: 4px;
-                        padding-bottom: 12px;
-                        if About.page.app != "": Label { text: About.page.app; }
+                        padding-bottom: 16px;
+                        // The title has this version already; only a different one is news.
+                        if About.page.app != "" && About.page.app != "程式版本 v" + Shell.version: Label { text: About.page.app; }
                         if About.page.data != "": Label { text: About.page.data; }
                         if About.page.disabled: Dim { text: "開發版，不檢查更新"; }
                         if About.page.app != "" && !About.page.disabled: HorizontalLayout {
