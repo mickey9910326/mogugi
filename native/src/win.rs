@@ -20,9 +20,28 @@ pub fn start() -> Result<(), slint::PlatformError> {
     // Now, not with the first window: where that one goes is checked in real pixels.
     // SAFETY: takes no pointers.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    i_slint_renderer_software::set_subpixel_order(subpixel_order());
     slint::BackendSelector::new()
         .with_winit_window_attributes_hook(|a| if QUIET.get() { a.with_active(false).with_skip_taskbar(true) } else { a })
         .select()
+}
+
+/// What Windows is set to for its own text.
+fn subpixel_order() -> i_slint_renderer_software::SubpixelOrder {
+    use i_slint_renderer_software::SubpixelOrder;
+    let get = |what| {
+        let mut v = 0u32;
+        // SAFETY: each of these settings is written as one 32-bit value.
+        let ok = unsafe { SystemParametersInfoW(what, 0, (&raw mut v).cast(), 0) };
+        if ok == 0 { 0 } else { v }
+    };
+    if get(SPI_GETFONTSMOOTHING) == 0 || get(SPI_GETFONTSMOOTHINGTYPE) != FE_FONTSMOOTHINGCLEARTYPE {
+        SubpixelOrder::None
+    } else if get(SPI_GETFONTSMOOTHINGORIENTATION) == FE_FONTSMOOTHINGORIENTATIONBGR {
+        SubpixelOrder::Bgr
+    } else {
+        SubpixelOrder::Rgb
+    }
 }
 
 /// Makes a window that is not activated and has no taskbar button.

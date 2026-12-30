@@ -135,6 +135,12 @@ impl DrawTextureArgs {
                         stride,
                         size,
                     ),
+                    SharedBufferData::Subpixel(b) => TextureData::new(
+                        &b.as_bytes()[start * 3..end * 3],
+                        TexturePixelFormat::Rgb,
+                        stride * 3,
+                        size,
+                    ),
                     SharedBufferData::AlphaMap { data, .. } => TextureData::new(
                         &data.as_slice()[start..end],
                         TexturePixelFormat::AlphaMap,
@@ -154,6 +160,13 @@ impl DrawTextureArgs {
                 }
             }
         }
+    }
+
+    pub(super) fn is_subpixel(&self) -> bool {
+        matches!(
+            self.data,
+            TextureDataContainer::Shared { buffer: SharedBufferData::Subpixel(_), .. }
+        )
     }
 
     pub(super) fn source_size(&self) -> PhysicalSize {

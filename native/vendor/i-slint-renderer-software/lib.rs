@@ -26,6 +26,8 @@ mod path;
 mod scene;
 
 pub use self::api::*;
+#[cfg(feature = "systemfonts")]
+pub use self::fonts::smoothing::{SubpixelOrder, set_subpixel_order};
 use self::box_shadow::{BoxShadowCommand, process_drop_shadow};
 use self::fonts::GlyphRenderer;
 use self::scene::*;
@@ -2853,6 +2855,7 @@ impl<'a, T: ProcessScene> SceneBuilder<'a, T> {
                             dy: scale_delta,
                             off_x: Fixed::try_from_fixed(off_x).unwrap(),
                             off_y: Fixed::try_from_fixed(off_y).unwrap(),
+                            subpixel: false,
                         };
                         let geometry = geometry.transformed(self.rotation);
                         match &glyph.alpha_map {
@@ -3826,7 +3829,9 @@ impl<T: ProcessScene> sharedparley::GlyphRenderer for SceneBuilder<'_, T> {
             font_size.cast(),
             normalized_coords,
         )
-        .with_synthesis(*synthesis);
+        .with_synthesis(*synthesis)
+        .with_exact_size(font_size.get())
+        .with_hinting(self.scale_factor.get() == 1.);
 
         let global_offset: euclid::Vector2D<f32, PhysicalPx> =
             self.current_state.offset.to_vector().cast() * self.scale_factor;
@@ -3862,6 +3867,7 @@ impl<T: ProcessScene> sharedparley::GlyphRenderer for SceneBuilder<'_, T> {
                 subpixel_bin,
                 brush.stroke,
                 Some(text_rgb),
+                self.rotation.orientation == RenderingRotation::NoRotation,
                 slint_context,
             ) else {
                 continue;
@@ -3894,6 +3900,9 @@ impl<T: ProcessScene> sharedparley::GlyphRenderer for SceneBuilder<'_, T> {
                     },
                     Some(color),
                 ),
+                fonts::VectorGlyphPixels::Subpixel(pixels) => {
+                    (SharedBufferData::Subpixel(pixels), Some(color))
+                }
                 fonts::VectorGlyphPixels::Color(pixels) => (
                     SharedBufferData::SharedImage(SharedImageBuffer::RGBA8Premultiplied(pixels)),
                     None,

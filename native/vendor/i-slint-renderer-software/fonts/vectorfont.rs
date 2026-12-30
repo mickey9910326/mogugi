@@ -15,6 +15,7 @@ use i_slint_core::graphics::{Rgba8Pixel, SharedPixelBuffer};
 use i_slint_core::lengths::PhysicalPx;
 use i_slint_core::textlayout::{Glyph, TextShaper};
 
+use super::smoothing::{self, SubpixelOrder};
 use super::{RenderableVectorGlyph, VectorGlyphPixels};
 
 // A length in font design space.
@@ -57,8 +58,9 @@ struct GlyphCacheKey {
     font_blob_id: u64,
     /// Font index within the blob.
     font_index: u32,
-    /// Rendered pixel size.
-    pixel_size: PhysicalLength,
+    /// Rendered pixel size, bit-cast.
+    size_bits: u32,
+    hinted: bool,
     /// Glyph id.
     glyph_id: core::num::NonZeroU16,
     /// Hash of the normalized variation coordinates.
@@ -73,6 +75,8 @@ struct GlyphCacheKey {
     /// Whether a color glyph was asked for, where the font has one, and for a font with color
     /// layers the text's color, which layers drawn in the text's color use (`[0; 3]` otherwise).
     color: Option<[u8; 3]>,
+    /// One coverage value per color stripe.
+    subpixel: bool,
 }
 
 struct RenderableGlyphWeightScale;
@@ -118,6 +122,9 @@ pub struct VectorFont {
     /// [`with_synthesis`](Self::with_synthesis). Left at the default (no-op) for instances used
     /// only for shaping and metrics, where synthesis is irrelevant.
     synthesis: fontique::Synthesis,
+    /// The size glyphs are rendered at: `pixel_size` before it was cut to whole pixels.
+    exact_size: f32,
+    hinted: bool,
 }
 
 fn hash_coords(coords: &[i16]) -> u64 {
@@ -202,6 +209,8 @@ impl VectorFont {
             normalized_coords: normalized_coords.to_vec(),
             coords_hash,
             synthesis: fontique::Synthesis::default(),
+            exact_size: pixel_size.get() as f32,
+            hinted: false,
         }
     }
 
@@ -214,16 +223,31 @@ impl VectorFont {
         self
     }
 
+    /// Renders glyphs at the size their positions were laid out for. At a scale of 150% a size is
+    /// often half a pixel more than `pixel_size`, which leaves gaps between smaller glyphs.
+    pub fn with_exact_size(mut self, size: f32) -> Self {
+        self.exact_size = size;
+        self
+    }
+
+    /// Fits outlines to the pixel grid. That helps small text on a 100% screen; at other scales it
+    /// makes some strokes of a glyph thicker than others.
+    pub fn with_hinting(mut self, hinted: bool) -> Self {
+        self.hinted = hinted;
+        self
+    }
+
     /// Renders a glyph. With `color` (the text's red, green and blue), a glyph the font draws in
     /// color (an emoji's layers or bitmap) comes back as [`VectorGlyphPixels::Color`], its layers
     /// that use the text's color drawn in `color`; otherwise, and for a stroke, it's the
-    /// outline's coverage.
+    /// outline's coverage, per color stripe where the screen has them and `subpixel` allows it.
     pub fn render_vector_glyph(
         &self,
         glyph_id: core::num::NonZeroU16,
         subpixel_bin: u8,
         stroke_width: Option<StrokeWidth>,
         color: Option<[u8; 3]>,
+        subpixel: bool,
         slint_context: &i_slint_core::SlintContext,
     ) -> Option<RenderableVectorGlyph> {
         GLYPH_CACHE.with(|cache| {
@@ -239,16 +263,26 @@ impl VectorFont {
                 if has_layers { rgb } else { [0; 3] }
             });
 
+            // Color glyphs and strokes are drawn in whole pixels.
+            let subpixel = subpixel
+                && stroke_width.is_none()
+                && smoothing::subpixel_order() != SubpixelOrder::None
+                && [b"COLR", b"CBDT", b"sbix"]
+                    .iter()
+                    .all(|t| self.swash_font_ref().table(swash::tag_from_bytes(t)).is_none());
+
             let cache_key = GlyphCacheKey {
                 font_blob_id: self.font_blob.id(),
                 font_index: self.font_index,
-                pixel_size: self.pixel_size,
+                size_bits: self.exact_size.to_bits(),
+                hinted: self.hinted,
                 glyph_id,
                 coords_hash: self.coords_hash,
                 subpixel_bin,
                 skew_bits: skew_degrees.map(f32::to_bits),
                 stroke_width,
                 color,
+                subpixel,
             };
 
             if let Some(entry) = cache.get(&cache_key) {
@@ -262,8 +296,9 @@ impl VectorFont {
                 let mut ctx = slint_context.swash_scale_context().borrow_mut();
                 let mut scaler = ctx
                     .builder(font_ref)
-                    .size(self.pixel_size.get() as f32)
+                    .size(self.exact_size)
                     .normalized_coords(&self.normalized_coords)
+                    .hint(self.hinted)
                     .build();
                 // Faux italic, for fonts fontique picked as the closest match to an `italic`
                 // request but that carry neither a true italic face nor an `ital`/`slnt`
@@ -278,6 +313,14 @@ impl VectorFont {
                         swash::zeno::Angle::ZERO,
                     )
                 });
+                // Three stripes per pixel: render three times as wide.
+                let stripes = if subpixel { 3. } else { 1. };
+                let transform = if subpixel {
+                    let wide = swash::zeno::Transform::scale(stripes, 1.);
+                    Some(transform.map_or(wide, |t| t.then(&wide)))
+                } else {
+                    transform
+                };
                 // Color first: the layers of a `COLR` font (version 0), then the bitmaps of a
                 // `CBDT` or `sbix` font, scaled to the pixel size. A font without either, and a
                 // stroke, gives the outline.
@@ -294,7 +337,7 @@ impl VectorFont {
                 let mut render = swash::scale::Render::new(sources);
                 render
                     .format(swash::zeno::Format::Alpha)
-                    .offset(swash::zeno::Vector::new(subpixel_offset_x, 0.0))
+                    .offset(swash::zeno::Vector::new(subpixel_offset_x * stripes, 0.0))
                     .transform(transform);
                 if let Some([r, g, b]) = color {
                     // Opaque: the text's alpha applies when the glyph is drawn.
@@ -309,9 +352,9 @@ impl VectorFont {
                         .cap(swash::zeno::Cap::Butt);
                     render.style(stroke);
                 }
-                let image = render.render(&mut scaler, glyph_id.get())?;
+                let mut image = render.render(&mut scaler, glyph_id.get())?;
 
-                let placement = image.placement;
+                let mut placement = image.placement;
                 let pixels = match image.content {
                     swash::scale::image::Content::Color => {
                         let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
@@ -331,7 +374,25 @@ impl VectorFont {
                         }
                         VectorGlyphPixels::Color(buffer)
                     }
-                    _ => VectorGlyphPixels::AlphaMap(image.data.into()),
+                    _ if subpixel => {
+                        let (pixels, width, left) = smoothing::filter(
+                            &image.data,
+                            placement.width as usize,
+                            placement.left,
+                            smoothing::subpixel_order() == SubpixelOrder::Bgr,
+                        );
+                        placement.width = width as u32;
+                        placement.left = left;
+                        VectorGlyphPixels::Subpixel(SharedPixelBuffer::clone_from_slice(
+                            &pixels,
+                            placement.width,
+                            placement.height,
+                        ))
+                    }
+                    _ => {
+                        smoothing::lift(&mut image.data);
+                        VectorGlyphPixels::AlphaMap(image.data.into())
+                    }
                 };
 
                 Some(RenderableVectorGlyph {
@@ -427,7 +488,7 @@ impl super::GlyphRenderer for VectorFont {
         slint_context: &i_slint_core::SlintContext,
     ) -> Option<super::RenderableGlyph> {
         // A coverage map, like the bitmap fonts' glyphs this path also draws.
-        self.render_vector_glyph(glyph_id, 0, None, None, slint_context).and_then(|glyph| {
+        self.render_vector_glyph(glyph_id, 0, None, None, false, slint_context).and_then(|glyph| {
             let VectorGlyphPixels::AlphaMap(alpha_map) = glyph.pixels else { return None };
             Some(super::RenderableGlyph {
                 x: glyph.x,

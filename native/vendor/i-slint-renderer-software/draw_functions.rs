@@ -32,13 +32,21 @@ pub(super) fn draw_texture_line(
         data,
         format,
         pixel_stride,
-        extra: super::SceneTextureExtra { colorize, alpha, rotation, dx, dy, off_x, off_y },
+        extra: super::SceneTextureExtra { colorize, alpha, rotation, dx, dy, off_x, off_y, subpixel },
     } = *texture;
 
     let source_size = texture.source_size().cast::<i32>();
     let len = line_buffer.len();
     let y = line - span.origin.y_length();
     let y = if rotation.mirror_width() { span.size.height - y.get() - 1 } else { y.get() } as i32;
+
+    if subpixel {
+        let first = (y as usize + off_y.truncate() as usize) * pixel_stride as usize
+            + off_x.truncate() as usize
+            + extra_clip_begin as usize;
+        let coverage = data[first * 3..][..len * 3].as_chunks::<3>().0;
+        return draw_subpixel_line(line_buffer, coverage, colorize, alpha);
+    }
 
     let off_y = Fixed::<i32, 8>::from_fixed(off_y);
     let dx = Fixed::<i32, 8>::from_fixed(dx);
@@ -411,6 +419,52 @@ pub(super) fn draw_texture_line(
             }
         };
     }
+}
+
+/// Draws text whose coverage differs between the color stripes of a pixel.
+///
+/// Only the pixels of a window are blended per stripe, and only where they are opaque already:
+/// what is behind a transparent one is unknown, and a picture may end up on any screen.
+fn draw_subpixel_line<T: TargetPixel>(
+    line_buffer: &mut [T],
+    coverage: &[[u8; 3]],
+    color: Color,
+    alpha: u8,
+) {
+    let opaque = T::from_rgb(color.red(), color.green(), color.blue());
+    for (pix, c) in line_buffer.iter_mut().zip(coverage) {
+        if *c == [0; 3] {
+            continue;
+        }
+        if let Some([b, g, r, 0xff]) = window_pixel(pix) {
+            let mix = |old: u8, new: u8, c: u8| {
+                let c = c as u32 * alpha as u32 / 255;
+                ((old as u32 * (255 - c) + new as u32 * c + 127) / 255) as u8
+            };
+            *pix = T::from_rgb(
+                mix(r, color.red(), c[0]),
+                mix(g, color.green(), c[1]),
+                mix(b, color.blue(), c[2]),
+            );
+            continue;
+        }
+        let whole = c.iter().map(|&c| c as u32).sum::<u32>() / 3;
+        blend_coverage(pix, opaque, color, (whole * alpha as u32 / 255) as u8);
+    }
+}
+
+/// The blue, green, red and alpha of a pixel that is laid out like those of a window.
+/// `TargetPixel` cannot tell its channels, and a method for it would need a changed windowing
+/// backend as well.
+#[inline(always)]
+#[allow(unsafe_code)]
+fn window_pixel<T: TargetPixel>(pix: &T) -> Option<[u8; 4]> {
+    if size_of::<T>() != 4 {
+        return None;
+    }
+    // SAFETY: `T` is `Copy` and four bytes long; the pixel types are plain integers.
+    let bytes = |p: &T| unsafe { core::mem::transmute_copy::<T, [u8; 4]>(p) };
+    (bytes(&T::from_rgb(1, 2, 3)) == [3, 2, 1, 255]).then(|| bytes(pix))
 }
 
 #[inline(always)]
@@ -2111,6 +2165,7 @@ fn unscaled_texture_line_wraps_into_next_tile() {
                 colorize: Color::default(),
                 alpha: 0xff,
                 rotation: Default::default(),
+                subpixel: false,
             },
         };
         let mut line = [Rgb8Pixel::default(); 7];
@@ -2241,4 +2296,30 @@ fn clipped_line_does_not_depend_on_split() {
             }
         }
     }
+}
+
+#[test]
+fn subpixel_text_only_colors_opaque_window_pixels() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    #[repr(transparent)]
+    struct Window(u32);
+    impl TargetPixel for Window {
+        fn blend(&mut self, c: PremultipliedRgbaColor) {
+            self.0 = u32::from_le_bytes([c.blue, c.green, c.red, c.alpha]);
+        }
+        fn from_rgb(r: u8, g: u8, b: u8) -> Self {
+            Self(u32::from_le_bytes([b, g, r, 255]))
+        }
+    }
+    let white = Color::from_rgb_u8(255, 255, 255);
+    let mut line = [Window(0xff00_0000), Window(0), Window(0xff12_3456)];
+    draw_subpixel_line(&mut line, &[[255, 90, 0], [255, 90, 0], [0; 3]], white, 255);
+    assert_eq!(line[0], Window(0xffff_5a00));
+    // Gray where the window is transparent, untouched where there is no ink.
+    assert_eq!(line[1], Window(0x7373_7373));
+    assert_eq!(line[2], Window(0xff12_3456));
+
+    let mut picture = [PremultipliedRgbaColor::from_rgb(0, 0, 0)];
+    draw_subpixel_line(&mut picture, &[[255, 90, 0]], white, 255);
+    assert_eq!((picture[0].red, picture[0].green, picture[0].blue), (115, 115, 115));
 }

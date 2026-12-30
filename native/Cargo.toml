@@ -15,6 +15,8 @@ path = "src/main.rs"
 [dependencies]
 clipboard-win = "5"
 flate2 = "1"
+# Only to tell it how the screen's color stripes lie; it is the renderer Slint uses.
+i-slint-renderer-software = "=1.19.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 paste = "1"
 raw-window-handle = "0.6"
@@ -48,4 +50,6 @@ opt-level = "s"
 
 # Upstream has no bindings for 32-bit Windows; only that file is added.
 [patch.crates-io]
+# Text as smooth as in the old window: exact sizes, contrast, color stripes. See its README.
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
 rquickjs-sys = { path = "vendor/rquickjs-sys" }

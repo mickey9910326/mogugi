@@ -1,3 +1,19 @@
+# Changes in this copy
+
+Version 1.19.1 from crates.io, changed so that text looks like the text Windows draws. Search for
+`subpixel` to find the places; the core is `fonts/smoothing.rs`.
+
+- Glyphs are rendered at the exact font size instead of whole pixels, hinted at a scale of 100%, and
+  partly covered pixels are lifted a little (contrast).
+- After `set_subpixel_order`, glyphs carry one coverage value per color stripe of a pixel. They are
+  blended that way only onto opaque pixels of a window: transparent windows and pictures get gray.
+- Rotated and stroked text and color glyphs are drawn as upstream does.
+
+To move to a new version, copy the crate again and redo these changes. The licenses are unchanged.
+The normal build does not run its tests: `cargo test -p i-slint-renderer-software --lib` in `native`.
+
+---
+
 
 # Slint Software Renderer
 

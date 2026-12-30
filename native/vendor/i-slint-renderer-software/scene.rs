@@ -437,6 +437,9 @@ pub struct SceneTextureExtra {
     pub colorize: Color,
     pub alpha: u8,
     pub rotation: RenderingRotation,
+    /// The RGB values are the coverage of a pixel's color stripes. Such a texture is drawn
+    /// neither scaled nor rotated.
+    pub subpixel: bool,
 }
 
 impl SceneTextureExtra {
@@ -496,6 +499,7 @@ impl SceneTextureExtra {
                 dy: Fixed::try_from_fixed(dy).ok()?,
                 off_x: Fixed::try_from_fixed(dx * offset.x).ok()?,
                 off_y: Fixed::try_from_fixed(dy * offset.y).ok()?,
+                subpixel: texture.is_subpixel(),
             },
             clipped_geometry.to_rect().cast(),
         ))
@@ -505,6 +509,8 @@ impl SceneTextureExtra {
 #[derive(Clone)]
 pub enum SharedBufferData {
     SharedImage(SharedImageBuffer),
+    /// A glyph with one coverage value per color stripe.
+    Subpixel(i_slint_core::graphics::SharedPixelBuffer<i_slint_core::graphics::Rgb8Pixel>),
     AlphaMap {
         data: crate::fonts::GlyphAlphaMap,
         width: u16,
@@ -521,6 +527,7 @@ impl SharedBufferData {
     pub fn width(&self) -> usize {
         match self {
             SharedBufferData::SharedImage(image) => image.width() as usize,
+            SharedBufferData::Subpixel(b) => b.width() as usize,
             SharedBufferData::AlphaMap { width, .. } => *width as usize,
             #[cfg(feature = "owned-pre-rendered-resources")]
             SharedBufferData::Texture { texture, .. } => texture.rect.width() as usize,
@@ -529,6 +536,7 @@ impl SharedBufferData {
     pub fn height(&self) -> usize {
         match self {
             SharedBufferData::SharedImage(image) => image.height() as usize,
+            SharedBufferData::Subpixel(b) => b.height() as usize,
             SharedBufferData::AlphaMap { data, width, .. } => {
                 data.as_slice().len() / *width as usize
             }
@@ -593,6 +601,12 @@ impl SharedBufferCommand {
                 data: &b.as_bytes()[start..end],
                 pixel_stride: stride as u16,
                 format: TexturePixelFormat::Gray8,
+                extra: self.extra,
+            },
+            SharedBufferData::Subpixel(b) => SceneTexture {
+                data: &b.as_bytes()[start * 3..end * 3],
+                pixel_stride: stride as u16,
+                format: TexturePixelFormat::Rgb,
                 extra: self.extra,
             },
             SharedBufferData::AlphaMap { data, width, sdf } => SceneTexture {

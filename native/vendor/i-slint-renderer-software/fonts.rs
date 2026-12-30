@@ -123,6 +123,8 @@ pub enum VectorGlyphPixels {
     AlphaMap(Rc<[u8]>),
     /// Premultiplied RGBA pixels of a color glyph, such as an emoji, drawn as they are.
     Color(SharedPixelBuffer<Rgba8Pixel>),
+    /// One coverage value per color stripe of a pixel, drawn in the text's color.
+    Subpixel(SharedPixelBuffer<i_slint_core::graphics::Rgb8Pixel>),
 }
 
 // Subset of `RenderableGlyph`, specifically for VectorFonts.
@@ -149,6 +151,7 @@ impl RenderableVectorGlyph {
         match &self.pixels {
             VectorGlyphPixels::AlphaMap(alpha_map) => alpha_map.len(),
             VectorGlyphPixels::Color(buffer) => buffer.as_bytes().len(),
+            VectorGlyphPixels::Subpixel(buffer) => buffer.as_bytes().len(),
         }
     }
 }
@@ -166,6 +169,8 @@ pub trait GlyphRenderer {
 pub(super) use i_slint_core::textlayout::DEFAULT_FONT_SIZE;
 
 mod pixelfont;
+#[cfg(feature = "systemfonts")]
+pub mod smoothing;
 #[cfg(feature = "systemfonts")]
 pub mod vectorfont;
 
