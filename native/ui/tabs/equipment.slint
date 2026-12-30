@@ -149,7 +149,7 @@ export component LineView inherits Rectangle {
             padding-bottom: 2px;
             spacing: 8px;
             Wrap { text: root.line.left; color: root.ink; }
-            if root.line.right != "": Text { text: root.line.right; color: root.ink; font-size: Theme.md; horizontal-alignment: right; }
+            if root.line.right != "": Text { text: root.line.right; color: root.line.right == "—" ? Theme.dim : root.ink; font-size: Theme.md; horizontal-alignment: right; }
         }
         if root.line.kind == "stat": HorizontalLayout {
             padding-left: 12px;
@@ -157,7 +157,7 @@ export component LineView inherits Rectangle {
             padding-bottom: 1px;
             spacing: 8px;
             Wrap { text: root.line.left; color: Theme.dim; }
-            Text { text: root.line.right; color: root.line.tone == "dim" ? Theme.dim : Theme.text; font-family: Theme.num-font; font-size: Theme.md; horizontal-alignment: right; }
+            Text { text: root.line.right; color: root.line.tone == "dim" || root.line.right == "—" ? Theme.dim : Theme.text; font-size: Theme.md; horizontal-alignment: right; }
         }
         if root.line.kind == "text": Wrap { text: root.line.left; color: root.ink; }
         if root.line.kind == "toggle": Fold { height: 28px; open: root.line.on; text: root.line.left; clicked => { Act.run("equipment.toggleList"); } }
@@ -228,7 +228,7 @@ component Guide inherits Panel {
                 font-size: Theme.sm;
             }
             HorizontalLayout {
-                height: 25px;
+                height: 22px;
                 spacing: 12px;
                 Rectangle { width: 18px; }
                 Dim { width: 138px; text: "項目"; }
@@ -239,15 +239,17 @@ component Guide inherits Panel {
             for it in Equipment.guide.items: VerticalLayout {
                 Rectangle { height: 1px; background: Theme.line; }
                 entry := HorizontalLayout {
-                    padding-top: 3px;
-                    padding-bottom: 3px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
                     spacing: 12px;
                     property <bool> good: it.state == "read" || it.state == "none";
-                    Icon { width: 18px; glyph: entry.good ? Mdi.check : it.state == "failed" ? Mdi.alert-outline : Mdi.circle-outline; color: entry.good ? Theme.ok : Theme.warn; }
+                    // Only what cannot be read is a warning; a column of them would hide it.
+                    property <bool> failed: it.state == "failed";
+                    Icon { width: 18px; glyph: entry.good ? Mdi.check : entry.failed ? Mdi.alert-outline : Mdi.circle-outline; color: entry.good ? Theme.ok : entry.failed ? Theme.warn : Theme.dim; }
                     Label { width: 138px; text: it.label; }
                     if !Equipment.guide.replay: Dim { width: 127px; text: it.method; font-size: Theme.md; }
-                    Label { width: 104px; text: it.time; }
-                    Wrap { text: it.note; color: entry.good ? Theme.dim : Theme.warn; }
+                    Label { width: 104px; text: it.time; color: it.time == "—" ? Theme.dim : Theme.text; }
+                    Wrap { text: it.note; color: entry.failed ? Theme.warn : entry.good ? Theme.dim : Theme.text; }
                 }
             }
         }
@@ -265,7 +267,7 @@ component CodeBar inherits VerticalLayout {
             height: 32px;
             border-width: 1px;
             border-radius: Theme.radius;
-            border-color: Theme.line;
+            border-color: copy.has-hover && copy.enabled ? Theme.dim : Theme.line;
             background: Theme.bg-deep;
             clip: true;
             Label {
@@ -274,8 +276,9 @@ component CodeBar inherits VerticalLayout {
                 height: parent.height;
                 text: Equipment.code.preview != "" ? Equipment.code.preview : Equipment.code.has ? "產生代碼中…" : "讀到角色與裝備後會出現";
                 color: Equipment.code.preview != "" ? Theme.text : Theme.dim;
+                font-family: Equipment.code.preview != "" ? Theme.num-font : "";
             }
-            TipArea {
+            copy := TipArea {
                 enabled: Equipment.code.preview != "";
                 tip: Equipment.code.preview != "" ? "點一下複製完整代碼" : "";
                 mouse-cursor: pointer;
@@ -285,26 +288,32 @@ component CodeBar inherits VerticalLayout {
         Btn { text: "複製"; enabled: Equipment.code.preview != ""; clicked => { Act.run("equipment.copyCode"); } }
         Btn { text: "在網頁開啟"; enabled: Equipment.code.preview != ""; clicked => { Act.run("equipment.openCode"); } }
     }
-    if Equipment.code.lacking != "": Wrap { text: Equipment.code.lacking; color: Theme.warn; font-size: Theme.sm; }
+    if Equipment.code.lacking != "": HorizontalLayout {
+        VerticalLayout { alignment: start; Label { text: "還缺："; color: Theme.warn; font-size: Theme.sm; overflow: clip; } }
+        Wrap { text: Equipment.code.lacking; color: Theme.dim; font-size: Theme.sm; }
+    }
     if Equipment.code.long: Wrap { text: "代碼太長，「在網頁開啟」可能打不開。請按「複製」後到網頁貼上。"; color: Theme.warn; font-size: Theme.sm; }
 }
 
 component InfoView inherits VerticalLayout {
     if Equipment.info.length == 0: Dim { text: "還沒讀到"; }
     for r in Equipment.info: VerticalLayout {
-        HorizontalLayout {
-            padding: 4px;
-            padding-left: 8px;
-            padding-right: 8px;
-            spacing: 8px;
-            Label { text: r.label; color: Theme.dim; overflow: clip; }
-            Text {
-                text: r.value;
-                horizontal-stretch: 1;
-                horizontal-alignment: right;
-                font-size: Theme.md;
-                color: r.state == "ok" ? Theme.ok : r.state == "short" ? Theme.accent : Theme.text;
-                wrap: word-wrap;
+        Rectangle {
+            height: max(24px, row.preferred-height);
+            row := HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Label { text: r.label; color: Theme.dim; overflow: clip; }
+                Text {
+                    text: r.value;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    font-size: Theme.md;
+                    color: r.state == "ok" ? Theme.ok : r.state == "short" ? Theme.warn : r.value == "—" ? Theme.dim : Theme.text;
+                    wrap: word-wrap;
+                }
             }
         }
         if r.missing != "": HorizontalLayout {
@@ -319,17 +328,19 @@ component InfoView inherits VerticalLayout {
 
 component StatRow inherits Rectangle {
     in property <EqStat> s;
-    height: max(25px, row.preferred-height);
+    height: max(24px, row.preferred-height) + 1px;
     background: area.has-hover ? Theme.surface-2 : transparent;
     row := HorizontalLayout {
-        padding-left: 4px;
-        padding-right: 4px;
-        spacing: 6px;
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-bottom: 1px;
+        spacing: 12px;
         Wrap { text: root.s.label; color: Theme.dim; vertical-alignment: center; }
-        if root.s.cap != "": Dim { text: root.s.cap; font-size: Theme.xs; }
-        if root.s.partial != "": Dim { text: root.s.partial; font-size: Theme.xs; }
-        Label { text: root.s.value; font-family: Theme.num-font; horizontal-alignment: right; overflow: clip; }
+        if root.s.cap != "": Dim { text: root.s.cap; }
+        if root.s.partial != "": Dim { text: root.s.partial; }
+        Label { text: root.s.value; color: root.s.value == "—" ? Theme.dim : Theme.text; horizontal-alignment: right; overflow: clip; }
     }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     area := TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
@@ -344,13 +355,14 @@ component StatsView inherits VerticalLayout {
     if Equipment.stats.warning != "": Wrap { text: Equipment.stats.warning; color: Theme.warn; font-size: Theme.sm; }
     if Equipment.stats.loading: Dim { text: "讀取遊戲資料中"; }
     for g[i] in Equipment.stats.groups: VerticalLayout {
-        if i > 0: Rectangle { height: 1px; background: Theme.line; }
+        // The gap, not the line, parts the groups: every row has a line.
+        padding-top: i > 0 ? Theme.gap : 0px;
         for s in g.rows: StatRow { s: s; }
     }
     if Equipment.stats.others-count > 0: VerticalLayout {
-        Rectangle { height: 1px; background: Theme.line; }
+        padding-top: Theme.gap;
         Fold {
-            height: 28px;
+            height: 25px;
             open: Equipment.stats.others-open;
             text: "其他素質（" + Equipment.stats.others-count + " 項）";
             clicked => { Act.run("equipment.otherStats"); }
@@ -480,7 +492,7 @@ component BoardView inherits VerticalLayout {
                 alignment: center;
                 spacing: 2px;
                 Dim { text: s.label; horizontal-alignment: center; }
-                Label { text: s.value; horizontal-alignment: center; }
+                Label { text: s.value; color: s.value == "—" ? Theme.dim : Theme.text; horizontal-alignment: center; }
                 if s.extra != "": Dim { text: s.extra; horizontal-alignment: center; }
             }
         }
@@ -500,7 +512,7 @@ component BoardView inherits VerticalLayout {
                 Wrap {
                     text: s.value;
                     horizontal-alignment: right;
-                    color: s.tone == "none" ? Theme.dim : s.tone == "ok" ? Theme.ok : s.tone == "short" ? Theme.accent : Theme.text;
+                    color: s.tone == "none" || s.value == "—" ? Theme.dim : s.tone == "ok" ? Theme.ok : s.tone == "short" ? Theme.warn : Theme.text;
                     font-size: s.tone == "none" ? Theme.sm : Theme.md;
                 }
                 if s.extra != "": Wrap { text: s.extra; horizontal-alignment: right; color: Theme.dim; font-size: Theme.sm; }
@@ -551,29 +563,34 @@ component TableView inherits VerticalLayout {
             frame := VerticalLayout {
                 padding: 1px;
                 HorizontalLayout {
-                    height: 30px;
+                    height: Theme.head;
                     Rectangle { width: root.name-w; Dim { x: 8px; text: "來源"; } }
                     Rectangle {
                         clip: true;
                         HorizontalLayout {
                             x: -root.offset;
                             width: max(root.cols-w, root.view-w);
-                            for c in Equipment.table.columns: Dim { width: c.w * 1px + root.spare; text: c.label + " "; horizontal-alignment: right; overflow: clip; }
+                            for c in Equipment.table.columns: HorizontalLayout {
+                                width: c.w * 1px + root.spare;
+                                padding-right: 6px;
+                                Dim { text: c.label; horizontal-alignment: right; overflow: clip; }
+                            }
                         }
                     }
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 ListView {
-                    height: min(Equipment.table.rows.length * 31px, min(415px, max(155px, root.page-h * 0.55)));
+                    height: min(Equipment.table.rows.length * Theme.list-row, min(415px, max(155px, root.page-h * 0.55)));
                     for r in Equipment.table.rows: Rectangle {
                         height: line.preferred-height + 1px;
                         background: r.group ? Theme.surface-2 : Theme.surface;
                         line := HorizontalLayout {
                             Rectangle {
                                 width: root.name-w;
-                                height: max(30px, label.preferred-height);
+                                height: max(Theme.list-row - 1px, label.preferred-height);
+                                background: hit.has-hover && r.toggle > 0 ? Theme.line : transparent;
                                 label := HorizontalLayout {
-                                    padding: 4px;
+                                    padding: 3px;
                                     padding-left: 8px + r.level * 16px;
                                     spacing: 5px;
                                     if r.toggle > 0: VerticalLayout {
@@ -589,7 +606,7 @@ component TableView inherits VerticalLayout {
                                         if r.under != "": Wrap { text: r.under; color: Theme.dim; font-size: Theme.xs; }
                                     }
                                 }
-                                TouchArea {
+                                hit := TouchArea {
                                     mouse-cursor: r.toggle > 0 ? pointer : default;
                                     clicked => { if (r.toggle > 0) { Act.text("equipment.toggleRow", r.key); } }
                                     pointer-event(e) => {
@@ -605,14 +622,16 @@ component TableView inherits VerticalLayout {
                                 HorizontalLayout {
                                     x: -root.offset;
                                     width: max(root.cols-w, root.view-w);
-                                    for c[i] in r.cells: Text {
+                                    for c[i] in r.cells: HorizontalLayout {
                                         width: Equipment.table.columns[i].w * 1px + root.spare;
-                                        text: c + " ";
-                                        color: r.dim ? Theme.dim : Theme.text;
-                                        font-family: Theme.num-font;
-                                        font-size: Theme.md;
-                                        horizontal-alignment: right;
-                                        vertical-alignment: center;
+                                        padding-right: 6px;
+                                        Text {
+                                            text: c;
+                                            color: r.dim || c == "—" ? Theme.dim : Theme.text;
+                                            font-size: Theme.md;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
                                     }
                                 }
                             }
@@ -622,7 +641,7 @@ component TableView inherits VerticalLayout {
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 Rectangle {
-                    height: 30px;
+                    height: Theme.list-row;
                     background: Theme.surface-2;
                     HorizontalLayout {
                         Rectangle { width: root.name-w + 1px; Label { x: 8px; text: "合計"; } }
@@ -631,14 +650,16 @@ component TableView inherits VerticalLayout {
                             HorizontalLayout {
                                 x: -root.offset;
                                 width: max(root.cols-w, root.view-w);
-                                for c[i] in Equipment.table.foot: Text {
+                                for c[i] in Equipment.table.foot: HorizontalLayout {
                                     width: Equipment.table.columns[i].w * 1px + root.spare;
-                                    text: c + " ";
-                                    color: Theme.text;
-                                    font-family: Theme.num-font;
-                                    font-size: Theme.md;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: c;
+                                        color: c == "—" ? Theme.dim : Theme.text;
+                                        font-size: Theme.md;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                         }
@@ -787,7 +808,7 @@ component PartBody inherits VerticalLayout {
                     }
                 }
                 Label { text: t.name; }
-                Label { text: t.level; font-family: Theme.num-font; color: Theme.number; overflow: clip; }
+                Label { text: t.level; color: Theme.number; overflow: clip; }
                 Rectangle { horizontal-stretch: 1; }
             }
         }
@@ -822,7 +843,7 @@ component PartBody inherits VerticalLayout {
                 TipArea { tip: r.a; }
             }
             Label { width: lists.pets ? 46px : 69px; text: r.b; horizontal-alignment: right; }
-            if lists.pets: Label { width: 65px; text: r.c; font-family: Theme.num-font; horizontal-alignment: right; }
+            if lists.pets: Label { width: 65px; text: r.c; horizontal-alignment: right; }
         }
     }
     if root.id == "pets": Wrap { text: "這是登入時的資料，寵物升級或增加後，要重新登入才會更新。"; color: Theme.dim; font-size: Theme.sm; }
@@ -833,7 +854,8 @@ component ExtraView inherits VerticalLayout {
     for p[i] in Equipment.extra.parts: VerticalLayout {
         if i > 0: Rectangle { height: 1px; background: Theme.line; }
         Rectangle {
-            height: 30px;
+            height: Theme.list-row;
+            background: part.has-hover && p.has ? Theme.surface-2 : transparent;
             HorizontalLayout {
                 spacing: 5px;
                 alignment: start;
@@ -841,23 +863,23 @@ component ExtraView inherits VerticalLayout {
                 Label { text: p.title; overflow: clip; }
                 Dim { text: p.summary; overflow: clip; }
             }
-            TouchArea { enabled: p.has; mouse-cursor: p.has ? pointer : default; clicked => { Act.text("equipment.part", p.id); } }
+            part := TouchArea { enabled: p.has; mouse-cursor: p.has ? pointer : default; clicked => { Act.text("equipment.part", p.id); } }
         }
         if p.open: PartBody { id: p.id; room: root.room - 18px; }
     }
 }
 
 export component EquipmentTab inherits Rectangle {
-    property <length> inner: view.visible-width - 28px;
+    property <length> inner: view.visible-width - 2 * Theme.page - 4px;
     property <bool> wide: self.inner >= 937px;
-    property <length> half: (self.inner - 12px) / 2;
+    property <length> half: (self.inner - Theme.gap) / 2;
     view := ScrollView {
         content-width: self.visible-width;
         content-height: max(self.visible-height, content.preferred-height);
         content := VerticalLayout {
             width: view.visible-width;
-            padding: 12px;
-            spacing: 12px;
+            padding: Theme.page;
+            spacing: Theme.gap;
             alignment: start;
             HorizontalLayout {
                 spacing: 12px;
@@ -879,7 +901,7 @@ export component EquipmentTab inherits Rectangle {
 
             // Two columns when both fit, never more.
             if root.wide: HorizontalLayout {
-                spacing: 12px;
+                spacing: Theme.gap;
                 VerticalLayout {
                     width: root.half;
                     alignment: Equipment.folds.info ? stretch : start;
@@ -902,7 +924,7 @@ export component EquipmentTab inherits Rectangle {
                 }
                 // The board is far taller than the window, so the detail beside it follows the scrolling.
                 detail-box := Panel {
-                    x: root.half + 12px;
+                    x: root.half + Theme.gap;
                     y: max(0px, min(parent.height - self.height, -view.content-y - pair.y));
                     width: root.half;
                     height: min(detail-head.preferred-height + (Equipment.folds.detail ? lines.preferred-height + 8px : 0px) + 28px, view.visible-height);
@@ -927,7 +949,9 @@ export component EquipmentTab inherits Rectangle {
                         changed key => { self.content-y = 0; }
                         VerticalLayout {
                             y: 0;
-                            width: detail-scroll.visible-width - 4px;
+                            // Leaves the scroll bar clear of the right-hand column.
+                            x: 0;
+                            width: detail-scroll.visible-width - 12px;
                             height: self.preferred-height;
                             DetailLines {}
                         }
@@ -947,7 +971,7 @@ export component EquipmentTab inherits Rectangle {
             if !root.wide: Block {
                 // The board is above and longer than the window: go to what was just clicked.
                 property <string> key: Equipment.detail.key;
-                changed key => { if (Equipment.tip.length > 0) { view.content-y = -max(0px, min(self.y - 12px, view.content-height - view.visible-height)); } }
+                changed key => { if (Equipment.tip.length > 0) { view.content-y = -max(0px, min(self.y - Theme.page, view.content-height - view.visible-height)); } }
                 title: "明細"; open: Equipment.folds.detail; if Equipment.folds.detail: DetailLines {} }
 
             Block {
