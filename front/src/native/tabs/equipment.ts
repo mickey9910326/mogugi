@@ -100,7 +100,7 @@ export const equipment: TabSetup = (active) => {
     publish('equipment.code', () => ({
         has: !!m.gearInput.value.profile,
         preview: code.value.length > CODE_SHOWN ? `${code.value.slice(0, CODE_SHOWN)}…` : code.value,
-        lacking: code.value && m.lacking.value.length ? `還缺：${m.lacking.value.join('、')}。這些不會放進代碼，也不會算進素質。` : '',
+        lacking: code.value && m.lacking.value.length ? `${m.lacking.value.join('、')}。這些不會放進代碼，也不會算進素質。` : '',
         long: code.value.length > LONG_CODE,
     }), o);
 
@@ -125,9 +125,14 @@ export const equipment: TabSetup = (active) => {
         get version() { return m.tables.value?.version ?? null; },
         get warning() { return m.warning.value; },
     }, text => { void m.copy(text); });
-    const statLine = (s: { key: string; label: string; value: string; partial?: string }) => ({
-        key: s.key, label: s.label, value: s.value, partial: s.partial ?? '', cap: s.key === 'critRate' ? stats.critCap.value : '',
-    });
+    const statLine = (s: { key: string; label: string; value: string; partial?: string }) => {
+        // A value not read is one dash, and what it leaves out says nothing.
+        const none = /^[—／]+$/.test(s.value);
+        return {
+            key: s.key, label: s.label, value: none ? '—' : s.value, partial: none ? '' : s.partial ?? '',
+            cap: s.key === 'critRate' ? stats.critCap.value : '',
+        };
+    };
     publish('equipment.stats', () => {
         const version = m.tables.value?.version;
         return {
