@@ -983,6 +983,8 @@ component LockBar inherits VerticalLayout {
 component Notice inherits VerticalLayout {
     in property <string> text;
     in property <color> ink;
+    // Otherwise it shares the free height with the page below it.
+    vertical-stretch: 0;
     HorizontalLayout { padding: 6px; padding-left: 14px; Dim { text: root.text; color: root.ink; } }
     Rectangle { height: 1px; background: Theme.line; }
 }
