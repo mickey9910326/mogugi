@@ -130,7 +130,7 @@ export const records: TabSetup = active => {
             picked: selects.value.map(s => s.items.findIndex(i => i.value === s.model.value)),
             from: dateView(t.fromInput.value, '00:00'), to: dateView(t.toInput.value, '23:59'),
             pageSize: t.pageSizeText.value,
-            count: `${t.rows.value.length}場戰鬥`, files: `${t.fileCount.value}個檔案`, size: `檔案大小 ${t.sizeText.value}`,
+            stats: t.loading.value && none ? '讀取中…' : `${t.rows.value.length} 場・${t.fileCount.value} 個檔案・${t.sizeText.value}`,
             chip: recordsItemFilter.value ? `只看開到 ${t.itemChipName.value} 的場次` : '',
             loading: t.loading.value,
             // The list goes back to its start when this changes.

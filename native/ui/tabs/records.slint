@@ -30,7 +30,7 @@ export struct FilterOptions { items: [string] }
 export struct ColumnToggle { key: string, label: string, on: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct RecordsBar {
-    picked: [int], from: DateVm, to: DateVm, page-size: string, count: string, files: string, size: string, chip: string,
+    picked: [int], from: DateVm, to: DateVm, page-size: string, stats: string, chip: string,
     loading: bool, shows: string, sheet: string, error: string, page: int, pages: [int], page-count: int, columns: [ColumnToggle],
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -99,9 +99,9 @@ component TextCell inherits Rectangle {
     Label {
         x: 8px;
         width: parent.width - 18px;
-        text: root.text;
-        color: root.ink;
-        font-family: root.font;
+        text: root.text == "-" ? "—" : root.text;
+        color: root.text == "-" ? Theme.dim : root.ink;
+        font-family: root.text == "-" ? "" : root.font;
         horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
     }
     Tip { tip: root.tip; menu(x, y) => { root.menu(x, y); } }
@@ -110,7 +110,7 @@ component TextCell inherits Rectangle {
 /// The actions column of a row.
 component Actions inherits HorizontalLayout {
     in property <RecordLine> line;
-    width: 194px;
+    width: 142px;
     padding-left: 8px;
     spacing: 4px;
     alignment: start;
@@ -129,16 +129,18 @@ component Actions inherits HorizontalLayout {
     // Both stay, one hidden: a button that goes away under the pointer leaves its tooltip behind.
     Rectangle {
         property <bool> armed: Records.state.armed == root.line.file;
-        width: 78px;
+        width: 26px;
         IconBtn {
             x: 0;
             visible: !parent.armed;
             glyph: Mdi.delete-outline;
-            tip: "刪除（移到資源回收桶）";
+            // Hidden, it still owns the tooltip that is on the screen.
+            tip: parent.armed ? "再按一次確認刪除（整個檔案，含同場其他王戰）" : "刪除（移到資源回收桶）";
             clicked => { Act.text("records.remove", root.line.file); }
         }
+        // Over the other actions: room for it in every row would cost a column.
         Btn {
-            x: 0;
+            x: parent.width - self.width;
             width: 78px;
             visible: parent.armed;
             small: true;
@@ -191,9 +193,9 @@ component Line inherits TouchArea {
                     Tip { tip: "這場是同 BOSS 的個人最佳"; menu(x, y) => { root.menu(x, y); } }
                 }
                 Label {
-                    text: root.line.dps;
-                    color: Theme.number;
-                    font-family: Theme.num-font;
+                    text: root.line.dps == "-" ? "—" : root.line.dps;
+                    color: root.line.dps == "-" ? Theme.dim : Theme.number;
+                    font-family: root.line.dps == "-" ? "" : Theme.num-font;
                     overflow: clip;
                     Tip { tip: root.line.dps-tip; menu(x, y) => { root.menu(x, y); } }
                 }
@@ -202,7 +204,7 @@ component Line inherits TouchArea {
                 padding-left: 8px;
                 spacing: 2px;
                 alignment: start;
-                if root.line.arcana.length == 0: Label { text: "-"; }
+                if root.line.arcana.length == 0: Dim { text: "—"; }
                 for a[i] in root.line.arcana: HorizontalLayout {
                     spacing: 2px;
                     if i == 1 && root.line.sep: Dim { text: "|"; overflow: clip; }
@@ -225,11 +227,11 @@ component Line inherits TouchArea {
                 for it in self.items: VerticalLayout { alignment: center; Pic { it: it; menu(x, y) => { root.menu(x, y); } } }
             }
         }
-        Rectangle { width: 194px; }
+        Rectangle { width: 142px; }
     }
     Rectangle {
         x: root.pinned;
-        width: 194px;
+        width: 142px;
         background: root.has-hover ? Theme.surface : Theme.bg;
         // Keeps what scrolls underneath from taking the click.
         TouchArea {}
@@ -304,7 +306,7 @@ component Detail inherits Rectangle {
                 Label { width: 115px; text: p.name; font-size: Theme.sm; }
                 Rectangle {
                     width: 37px;
-                    if p.arcana == 0: Label { x: 0; text: "-"; font-size: Theme.sm; }
+                    if p.arcana == 0: Dim { x: 0; text: "—"; }
                     if p.arcana != 0: Pic { x: 0; it: { id: p.arcana, tip: p.arcana-tip }; kind: "arcana"; }
                 }
                 Label { width: 88px; text: p.damage; font-size: Theme.sm; horizontal-alignment: right; }
@@ -335,7 +337,7 @@ component Detail inherits Rectangle {
                         spacing: 4px;
                         alignment: start;
                         VerticalLayout { alignment: center; Pic { it: it; } }
-                        if it.winner != "": Dim { text: it.winner; max-width: root.cell-w - 37px; }
+                        if it.winner != "": Label { font-size: Theme.sm; text: it.winner; max-width: root.cell-w - 37px; }
                     }
                 }
             }
@@ -392,7 +394,7 @@ component Detail inherits Rectangle {
 /// The toolbar; items wrap to new lines like the web's.
 component Toolbar inherits Rectangle {
     function picked(which: int) -> int { return which < Records.bar.picked.length ? Records.bar.picked[which] : -1; }
-    height: tail.y + 51px;
+    height: tail.y + 32px;
     code := FilterSelect {
         x: 0; y: 0; width: 196px; placeholder: "副本";
         options: Records.options[0].items; index: root.picked(0);
@@ -450,30 +452,24 @@ component Toolbar inherits Rectangle {
     low := HorizontalLayout {
         x: to.x + to.width + 8px + self.width > root.width ? 0px : to.x + to.width + 8px;
         y: self.x == 0px ? to.y + 39px : to.y;
-        width: 144px; height: 28px; spacing: 4px;
+        width: 170px; height: 32px; spacing: 6px;
         Dim { text: "版本從"; overflow: clip; }
         FilterSelect { width: 115px; options: Records.options[4].items; index: root.picked(4); picked(i) => { Act.range("records.pick", 4, i); } }
     }
     high := HorizontalLayout {
         x: low.x + low.width + 8px + self.width > root.width ? 0px : low.x + low.width + 8px;
         y: self.x == 0px ? low.y + 39px : low.y;
-        width: 144px; height: 28px; spacing: 4px;
+        width: 170px; height: 32px; spacing: 6px;
         Dim { text: "版本到"; overflow: clip; }
         FilterSelect { width: 115px; options: Records.options[5].items; index: root.picked(5); picked(i) => { Act.range("records.pick", 5, i); } }
     }
     tail := Rectangle {
         x: root.width - self.width;
         y: high.x + high.width + 8px + self.width > root.width ? high.y + 39px : high.y;
-        width: 205px; height: 51px;
+        width: 74px + stats.preferred-width; height: 32px;
         IconBtn { x: 0; y: 2px; glyph: Mdi.refresh; tip: "重新整理"; enabled: !Records.bar.loading; clicked => { Act.run("records.reload"); } }
         IconBtn { x: 37px; y: 2px; glyph: Mdi.view-column; tip: "顯示欄位"; clicked => { columns.show(); } }
-        VerticalLayout {
-            x: 74px;
-            width: 132px;
-            Dim { text: Records.bar.count; font-size: Theme.xs; }
-            Dim { text: Records.bar.files; font-size: Theme.xs; }
-            Dim { text: Records.bar.size; font-size: Theme.xs; }
-        }
+        stats := Dim { x: 74px; height: 32px; text: Records.bar.stats; overflow: clip; }
         columns := PopupWindow {
             property <int> dragging: -1;
             property <int> over: -1;
@@ -609,21 +605,21 @@ export component RecordsTab inherits VerticalLayout {
                     clicked => { Act.text("records.sort", col.key); }
                 }
             }
-            Rectangle { width: 194px; }
+            Rectangle { width: 142px; }
         }
         // Over the pinned actions column.
-        Rectangle { x: list.visible-width - 194px; width: 194px; background: Theme.bg; }
+        Rectangle { x: list.visible-width - 142px; width: 142px; background: Theme.bg; }
         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     }
     list := ListView {
         vertical-stretch: 1;
         visible: Records.bar.sheet == "";
-        content-width: max(self.visible-width, Records.head.min * 1px + 194px);
+        content-width: max(self.visible-width, Records.head.min * 1px + 142px);
         property <length> at: self.content-y;
         changed at => { if (restore.done) { Records.scroll = self.at; } }
         for row in Records.rows: VerticalLayout {
             width: list.content-width;
-            Line { line: row; pinned: list.visible-width - list.content-x - 194px; }
+            Line { line: row; pinned: list.visible-width - list.content-x - 142px; }
             if row.detail >= 0: Rectangle {
                 height: detail.height;
                 // Stays in view when the table is scrolled sideways.

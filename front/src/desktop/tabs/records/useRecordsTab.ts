@@ -203,7 +203,11 @@ export function useRecordsTab() {
     }
     function onDeleteClick(file: string) {
         if (armed.isArmed(file)) void deleteRecord(file);
-        else armed.arm(file);
+        else {
+            armed.arm(file);
+            const n = battles.value.find(b => b.file === file)?.fights?.length ?? 0;
+            toast.show(`再按一次會刪除整個檔案${n > 1 ? `（含同檔的 ${n} 場）` : ''}，可從資源回收桶救回。`);
+        }
     }
 
     async function copy(text: string) {
