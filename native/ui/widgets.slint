@@ -156,7 +156,7 @@ export component Btn inherits Rectangle {
     opacity: root.enabled ? 1 : 0.45;
     property <color> ink: root.filled ? #16181d : root.danger ? Theme.err : root.active ? Theme.accent : Theme.text;
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.text == "" ? root.tip : root.text;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         padding-left: root.text == "" ? 4px : 10px;

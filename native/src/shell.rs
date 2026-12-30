@@ -34,16 +34,31 @@ fn update(json: &str) -> UpdateVm {
         "error" if v["started"] == true => "error",
         _ => "",
     };
-    let title = match app["version"].as_str() {
-        Some(v) if !v.is_empty() => format!("mogugi 有新版 v{v}"),
-        _ => format!("遊戲資料有更新（{}）", text(&s["available"]["data"]["source"])),
+    let version = text(&app["version"]);
+    let (name, title) = if version.is_empty() {
+        ("遊戲資料更新".to_owned(), format!("遊戲資料有更新（{}）", text(&s["available"]["data"]["source"])))
+    } else {
+        (format!("v{version}"), format!("有新版 v{version}"))
     };
     let (done, total) = (s["progress"]["done"].as_f64().unwrap_or(0.0), s["progress"]["total"].as_f64().unwrap_or(0.0));
     UpdateVm {
         kind: kind.into(),
         title: title.into(),
+        name: name.into(),
+        app: !version.is_empty(),
         percent: if total > 0.0 { (done * 100.0 / total).min(100.0) as i32 } else { 0 },
         error: text(&s["error"]).into(),
         notes: text(&app["notes"]).into(),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_update_shows_when_the_user_can_act_on_it() {
+    let u = update(r#"{"status":{"state":"available","available":{"app":{"version":"0.9.0","notes":"n"}}}}"#);
+    assert_eq!((u.kind.as_str(), u.name.as_str(), u.app), ("available", "v0.9.0", true));
+    let u = update(r#"{"status":{"state":"ready","available":{"data":{"source":"v176"}}}}"#);
+    assert_eq!((u.kind.as_str(), u.title.as_str(), u.app), ("available", "遊戲資料有更新（v176）", false));
+    assert_eq!(update(r#"{"started":false,"status":{"state":"error"}}"#).kind, "");
+    assert_eq!(update(r#"{"started":true,"status":{"state":"error"}}"#).kind, "error");
 }

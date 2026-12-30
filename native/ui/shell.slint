@@ -14,7 +14,8 @@ export struct MenuVm { x: float, y: float, items: [MenuRow] }
 export struct LicenseVm { state: string, message: string, remaining: int, busy: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct ImportVm { battles: bool }
-export struct UpdateVm { kind: string, title: string, percent: int, error: string, notes: string }
+/// `name` is what gets updated, `title` says so in a sentence.
+export struct UpdateVm { kind: string, title: string, name: string, app: bool, percent: int, error: string, notes: string }
 struct TabDef { id: string, label: string, glyph: string }
 
 export global Shell {
@@ -52,13 +53,66 @@ component WindowButton inherits Rectangle {
     hit := TouchArea { clicked => { root.clicked(); } }
 }
 
+/// The update as an icon; a ring around it fills with the download.
+component UpdateMark inherits Rectangle {
+    width: 24px;
+    height: 24px;
+    property <bool> ringed: Shell.update.kind == "downloading" || Shell.update.kind == "applying";
+    if Shell.update.kind == "downloading": Rectangle {
+        // As wide as the arc, whose middle runs at 42 of 50.
+        width: 22.6px;
+        height: 22.6px;
+        border-radius: 11.3px;
+        border-width: 2.4px;
+        border-color: #3a3e48;
+    }
+    if Shell.update.kind == "downloading": Path {
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.accent;
+        stroke-width: 2.4px;
+        // A full turn would end where it starts and draw nothing.
+        property <angle> end: clamp(Shell.update.percent, 1, 99.9) * 3.6deg;
+        MoveTo { x: 50; y: 8; }
+        ArcTo { x: 50 + 42 * sin(parent.end); y: 50 - 42 * cos(parent.end); radius-x: 42; radius-y: 42; large-arc: parent.end > 180deg; sweep: true; }
+    }
+    if Shell.update.kind == "applying": Spinner { width: 24px; height: 24px; }
+    Icon {
+        glyph: Shell.update.kind == "error" ? Mdi.alert-circle-outline : Shell.update.kind == "downloading" ? Mdi.download
+            : Shell.update.kind == "applying" ? Mdi.restart : Mdi.arrow-up-bold-circle-outline;
+        font-size: root.ringed ? 14px : 21px;
+        color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
+    }
+}
+
+component UpdateButton inherits Rectangle {
+    callback clicked;
+    width: 42px;
+    background: hit.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: hit.tip;
+    accessible-action-default => { root.clicked(); }
+    UpdateMark {}
+    if Shell.update.kind == "available": Rectangle {
+        x: root.width / 2 + 5px;
+        y: root.height / 2 - 12px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.err;
+    }
+    hit := TipArea {
+        tip: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
+            : Shell.update.kind == "applying" ? "正在重新啟動" : "更新失敗：" + Shell.update.error;
+        clicked => { root.clicked(); }
+    }
+}
+
 /// In place of the one of Windows: the capture state, what is replayed and updates.
 /// Windows still moves the window by it, see `win::own_title_bar`.
 component TitleBar inherits Rectangle {
     height: 34px;
     background: Theme.bg-deep;
-    // An update needs the room of the less important texts in a small window.
-    property <bool> tight: Shell.update.kind != "" && root.width < 960px;
     // Up to the first button.
     property <length> grip: buttons.x;
     changed grip => { Shell.grip(self.grip, self.height); }
@@ -71,7 +125,7 @@ component TitleBar inherits Rectangle {
         spacing: 8px;
         VerticalLayout { alignment: center; Image { width: 18px; height: 18px; source: @image-url("assets/tray.png"); } }
         Label { text: "mogugi"; color: Shell.focused ? Theme.text : Theme.dim; overflow: clip; }
-        if Shell.app.phase == "ready" && !root.tight: Dim { text: "v" + Shell.version; overflow: clip; }
+        if Shell.app.phase == "ready": Dim { text: "v" + Shell.version; overflow: clip; }
         if Shell.app.phase == "ready": VerticalLayout {
             alignment: center;
             padding-left: 4px;
@@ -82,11 +136,11 @@ component TitleBar inherits Rectangle {
                 background: Shell.app.tone == "ok" ? Theme.ok : Shell.app.tone == "warn" ? Theme.warn : Shell.app.tone == "err" ? Theme.err : Theme.dim;
             }
         }
-        if Shell.app.phase == "ready": Label { text: Shell.app.status; font-size: Theme.sm; overflow: root.tight ? TextOverflow.elide : TextOverflow.clip; }
-        if Shell.app.phase == "ready" && Shell.app.owner != "" && !root.tight: Label { text: Shell.app.owner; font-size: Theme.sm; overflow: clip; }
-        if Shell.app.phase == "ready" && Shell.app.replay != "" && !root.tight: Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
+        if Shell.app.phase == "ready": Label { text: Shell.app.status; font-size: Theme.sm; overflow: clip; }
+        if Shell.app.phase == "ready" && Shell.app.owner != "": Label { text: Shell.app.owner; font-size: Theme.sm; overflow: clip; }
+        if Shell.app.phase == "ready" && Shell.app.replay != "": Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
         Label {
-            text: Shell.app.phase == "ready" && !root.tight ? Shell.app.replay : "";
+            text: Shell.app.phase == "ready" ? Shell.app.replay : "";
             color: Theme.accent;
             font-size: Theme.sm;
             horizontal-stretch: 1;
@@ -103,36 +157,7 @@ component TitleBar inherits Rectangle {
                 alignment: center;
                 Btn { small: true; danger: true; text: "結束重播"; clicked => { Act.run("app.stopReplay"); } }
             }
-            if Shell.update.kind != "": HorizontalLayout {
-                spacing: 6px;
-                alignment: end;
-                if Shell.update.kind == "downloading": VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 74px;
-                        height: 4px;
-                        border-radius: 2px;
-                        background: Theme.line;
-                        Rectangle { x: 0; width: parent.width * Shell.update.percent / 100; border-radius: 2px; background: Theme.accent; }
-                    }
-                }
-                if !(root.tight && Shell.app.replaying && Shell.update.kind == "available"): Label {
-                    font-size: Theme.sm;
-                    max-width: root.tight ? 170px : 323px;
-                    TipArea { tip: Shell.update.kind == "error" ? Shell.update.error : ""; }
-                    color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
-                    text: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
-                        : Shell.update.kind == "applying" ? "正在重新啟動…" : Shell.update.error;
-                }
-                if Shell.update.kind == "available" && Shell.update.notes != "": VerticalLayout {
-                    alignment: center;
-                    Btn { small: true; text: "更新內容"; clicked => { notes.show(); } }
-                }
-                if Shell.update.kind == "available" || Shell.update.kind == "error": VerticalLayout {
-                    alignment: center;
-                    Btn { small: true; primary: true; text: Shell.update.kind == "error" ? "重試" : "更新並重新啟動"; clicked => { Act.run("update.apply"); } }
-                }
-            }
+            if Shell.update.kind != "": UpdateButton { clicked => { updates.show(); } }
         }
         HorizontalLayout {
             WindowButton { glyph: Mdi.window-minimize; name: "縮到最小"; clicked => { Shell.minimize(); } }
@@ -140,17 +165,76 @@ component TitleBar inherits Rectangle {
             WindowButton { glyph: Mdi.window-close; name: "關閉"; closes: true; clicked => { Shell.close(); } }
         }
     }
-    notes := PopupWindow {
+    property <string> update-kind: Shell.update.kind;
+    changed update-kind => { if (self.update-kind == "") { updates.close(); } }
+    updates := PopupWindow {
         x: root.width - self.width - 8px;
         y: root.height + 2px;
-        width: 392px;
-        height: min(notes-text.preferred-height + 28px, 300px);
+        width: 300px;
+        // The same in every state, so nothing moves when the download starts.
+        height: 104px + notes.height;
         close-policy: close-on-click-outside;
         Panel {
             background: Theme.surface-2;
-            Flickable {
-                content-height: notes-text.preferred-height + 28px;
-                notes-text := Text { x: 12px; y: 12px; width: parent.width - 28px; text: Shell.update.notes; color: Theme.text; wrap: word-wrap; }
+            HorizontalLayout {
+                x: 12px;
+                y: 10px;
+                width: parent.width - 24px;
+                height: 28px;
+                spacing: 8px;
+                VerticalLayout { alignment: center; UpdateMark {} }
+                Label { text: Shell.update.name; overflow: clip; }
+                Dim {
+                    font-size: Theme.sm;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: Shell.update.kind == "downloading" ? Shell.update.percent + "%" : Shell.update.kind == "applying" ? "正在重新啟動"
+                        : Shell.update.kind == "error" ? "更新失敗" : Shell.update.app ? "目前 v" + Shell.version : "";
+                }
+            }
+            notes := Flickable {
+                x: 12px;
+                y: 46px;
+                width: parent.width - 24px;
+                height: Shell.update.notes == "" ? 0px : min(notes-text.preferred-height, 220px);
+                content-height: notes-text.preferred-height;
+                notes-text := Text { width: parent.width; text: Shell.update.notes; color: Theme.text; font-size: Theme.md; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                x: 12px;
+                y: parent.height - self.height - 10px;
+                width: parent.width - 24px;
+                height: 38px;
+                spacing: 8px;
+                if Shell.update.kind == "available" || Shell.update.kind == "error": Text {
+                    text: Shell.update.kind == "error" ? Shell.update.error : "會重新啟動，擷取中斷幾秒";
+                    color: Shell.update.kind == "error" ? Theme.err : Theme.dim;
+                    font-size: Theme.sm;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if Shell.update.kind == "available" || Shell.update.kind == "error": VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        primary: true;
+                        min-width: 38px;
+                        glyph: Shell.update.kind == "error" ? Mdi.refresh : Mdi.restart;
+                        tip: Shell.update.kind == "error" ? "重試" : "更新並重新啟動";
+                        clicked => { Act.run("update.apply"); }
+                    }
+                }
+                if Shell.update.kind == "downloading": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.line;
+                        Rectangle { x: 0; width: parent.width * Shell.update.percent / 100; border-radius: 2px; background: Theme.accent; }
+                    }
+                }
             }
         }
     }
