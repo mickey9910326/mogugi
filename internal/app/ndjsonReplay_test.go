@@ -464,3 +464,31 @@ func TestDecodeNdjsonOwnerProfileWithoutAwakeningExp(t *testing.T) {
 		t.Errorf("re-encoded = %s", raw)
 	}
 }
+
+func TestReplayNdjsonPacesMarkedEvents(t *testing.T) {
+	c, pub, _ := sourceFixture(t)
+	ch := make(chan []event.IEvent, 64)
+	pub.addClient(context.Background(), ch)
+	plain, err := os.ReadFile(writeNdjson(t, damageEvents(3)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(plain)), "\n")
+	lines[1] = `{"Ms":0,` + lines[1][1:]
+	lines[2] = `{"Ms":1500,` + lines[2][1:]
+	file := filepath.Join(t.TempDir(), "paced.ndjson")
+	if err := os.WriteFile(file, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.StopReplay)
+	start := time.Now()
+	if err := c.StartReplay(file, ReplayOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := collectDamage(ch, 2, 5*time.Second); len(got) != 2 || time.Since(start) >= 1500*time.Millisecond {
+		t.Fatalf("%d events before the pause after %v", len(got), time.Since(start))
+	}
+	if got := collectDamage(ch, 1, 5*time.Second); len(got) != 1 || time.Since(start) < 1500*time.Millisecond {
+		t.Fatalf("%d paced events after %v", len(got), time.Since(start))
+	}
+}
