@@ -109,6 +109,7 @@ func run(ctx context.Context, o options, out io.Writer) error {
 }
 
 func main() {
+	shell.SetDPIAware()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	shell.AttachConsole(stop)
