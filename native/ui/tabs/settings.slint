@@ -7,7 +7,7 @@ export struct SetCheck { label: string, ok: bool, dim: bool }
 export struct SettingsVm {
     loaded: bool, path: string, load-error: string, fetch-error: string,
     mem: string, mem-error: string, auto-port: bool, port: string, port-error: string,
-    labels: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
+    labels: int, place: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
     url: string, url-copied: bool, allow-lan: bool, lan-urls: [string], lan-hint: string,
     pcap: bool, packet-log: bool, packing: bool, log-usage: string, pcap-usage: string, chat-usage: string,
     armed: string, chat-confirm: bool, can-save: bool, save-error: string, saved: bool, hints: [string],
@@ -171,12 +171,18 @@ export component SettingsTab inherits Rectangle {
                     }
                     Section {
                         title: "介面";
+                        Name { text: "分頁位置"; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented { options: ["上方", "左側"]; index: root.vm.place; picked(i) => { Act.int("settings.place", i); } }
+                        }
+                        Hint { text: "分頁按鈕放在視窗上方或左側。立即生效。"; }
                         Name { text: "分頁顯示"; }
                         HorizontalLayout {
                             alignment: start;
                             Segmented { options: ["文字", "圖示", "文字＋圖示"]; index: root.vm.labels; picked(i) => { Act.int("settings.labels", i); } }
                         }
-                        Hint { text: "上方分頁列顯示文字、圖示，或兩者都顯示。立即生效。"; }
+                        Hint { text: "分頁按鈕顯示文字、圖示，或兩者都顯示。立即生效。"; }
                     }
                     if root.vm.loaded: Section {
                         title: "網頁版";

@@ -19,3 +19,14 @@ export const TAB_LABEL_OPTIONS = [
     { value: 'icon' as const, label: 'ICON' },
     { value: 'both' as const, label: '文字+ICON' },
 ];
+
+export type TabPlace = 'top' | 'left';
+export const TAB_PLACES: TabPlace[] = ['top', 'left'];
+
+// Where the native window has its tabs.
+export const tabPlace = ref<TabPlace>(loadSetting('tabPlace', 'top', (v): v is TabPlace => TAB_PLACES.includes(v as TabPlace)));
+
+export function setTabPlace(p: TabPlace) {
+    tabPlace.value = p;
+    saveSetting('tabPlace', p);
+}

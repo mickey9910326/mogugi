@@ -3,7 +3,7 @@ import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Di
 // serde: each struct is filled from the JSON of the view with the same shape (front/src/native).
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct AppVm {
-    phase: string, error: string, tab: string, labels: string, status: string, tone: string,
+    phase: string, error: string, tab: string, labels: string, side: bool, status: string, tone: string,
     owner: string, replay: string, replaying: bool, message: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -97,24 +97,69 @@ component NoticeBar inherits Rectangle {
     }
 }
 
+global TabList {
+    out property <[TabDef]> tabs: [
+        { id: "battle", label: "戰鬥", glyph: Mdi.sword-cross },
+        { id: "records", label: "紀錄", glyph: Mdi.history },
+        { id: "drops", label: "掉落", glyph: Mdi.treasure-chest },
+        { id: "chat", label: "訊息", glyph: Mdi.message-text-outline },
+        { id: "characters", label: "角色", glyph: Mdi.account-outline },
+        { id: "items", label: "物品", glyph: Mdi.bag-personal-outline },
+        { id: "equipment", label: "裝備", glyph: Mdi.shield-sword-outline },
+        { id: "overlay", label: "Overlay", glyph: Mdi.layers-outline },
+    ];
+    out property <TabDef> importer: { id: "", label: "匯入", glyph: Mdi.file-import-outline };
+    out property <TabDef> settings: { id: "settings", label: "設定", glyph: Mdi.cog-outline };
+    out property <TabDef> about: { id: "about", label: "關於", glyph: Mdi.information-outline };
+}
+
 component TabButton inherits Rectangle {
     in property <TabDef> def;
     in property <bool> icon-only;
-    property <bool> current: Shell.app.tab == root.def.id;
+    in property <bool> side;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <bool> current: root.def.id != "" && Shell.app.tab == root.def.id;
+    property <bool> bare: root.icon-only || Shell.app.labels == "icon";
     horizontal-stretch: 0;
-    background: hit.has-hover ? Theme.surface-2 : transparent;
+    vertical-stretch: 0;
+    background: hit.has-hover && root.enabled ? Theme.surface-2 : transparent;
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        alignment: root.side ? LayoutAlignment.start : LayoutAlignment.stretch;
+        // Every button must fit a window of the smallest width.
+        padding-left: root.icon-only ? 6px : 10px;
+        padding-right: self.padding-left;
         spacing: 6px;
-        if root.icon-only || Shell.app.labels != "text": Icon { glyph: root.def.glyph; color: root.current ? Theme.accent : Theme.dim; }
-        if !root.icon-only && Shell.app.labels != "icon": Label { text: root.def.label; color: root.current ? Theme.accent : Theme.text; overflow: clip; }
+        opacity: root.enabled ? 1 : 0.4;
+        if root.bare || Shell.app.labels != "text": Icon { glyph: root.def.glyph; color: root.current ? Theme.accent : Theme.dim; }
+        if !root.bare: Label { text: root.def.label; color: root.current ? Theme.accent : Theme.text; overflow: clip; }
     }
-    if root.current: Rectangle { y: parent.height - 2px; height: 2px; background: Theme.accent; }
+    if root.current: Rectangle {
+        x: 0;
+        y: root.side ? 0px : parent.height - 2px;
+        width: root.side ? 2px : parent.width;
+        height: root.side ? parent.height : 2px;
+        background: Theme.accent;
+    }
     hit := TipArea {
-        tip: root.icon-only || Shell.app.labels == "icon" ? root.def.label : "";
+        tip: root.bare ? root.def.label : "";
+        enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { Act.text("app.tab", root.def.id); }
+        clicked => {
+            if (root.def.id != "") { Act.text("app.tab", root.def.id); }
+            root.clicked();
+        }
+    }
+}
+
+component ImportBox inherits Panel {
+    callback done;
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Check { text: "同時存成戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
+        Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { root.done(); Act.run("app.replay"); } }
     }
 }
 
@@ -122,23 +167,11 @@ component TabBar inherits Rectangle {
     height: 39px;
     background: Theme.surface;
     HorizontalLayout {
-        for t in [
-            { id: "battle", label: "戰鬥", glyph: Mdi.sword-cross },
-            { id: "records", label: "紀錄", glyph: Mdi.history },
-            { id: "drops", label: "掉落", glyph: Mdi.treasure-chest },
-            { id: "chat", label: "訊息", glyph: Mdi.message-text-outline },
-            { id: "characters", label: "角色", glyph: Mdi.account-outline },
-            { id: "items", label: "物品", glyph: Mdi.bag-personal-outline },
-            { id: "equipment", label: "裝備", glyph: Mdi.shield-sword-outline },
-            { id: "overlay", label: "Overlay", glyph: Mdi.layers-outline },
-        ]: TabButton { def: t; }
+        for t in TabList.tabs: TabButton { def: t; }
         Rectangle { horizontal-stretch: 1; }
-        VerticalLayout {
-            alignment: center;
-            IconBtn { glyph: Mdi.file-import-outline; tip: "匯入"; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
-        }
-        TabButton { icon-only: true; def: { id: "settings", label: "設定", glyph: Mdi.cog-outline }; }
-        TabButton { icon-only: true; def: { id: "about", label: "關於", glyph: Mdi.information-outline }; }
+        TabButton { icon-only: true; def: TabList.importer; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
+        TabButton { icon-only: true; def: TabList.settings; }
+        TabButton { icon-only: true; def: TabList.about; }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     importer := PopupWindow {
@@ -147,15 +180,29 @@ component TabBar inherits Rectangle {
         width: 219px;
         height: 86px;
         close-policy: close-on-click-outside;
-        Panel {
-            background: Theme.surface-2;
-            VerticalLayout {
-                padding: 10px;
-                spacing: 8px;
-                Check { text: "同時存成戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
-                Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { importer.close(); Act.run("app.replay"); } }
-            }
-        }
+        ImportBox { done => { importer.close(); } }
+    }
+}
+
+/// The same buttons down the left side of the window.
+component SideBar inherits Rectangle {
+    width: Shell.app.labels == "icon" ? 42px : Shell.app.labels == "text" ? 78px : 104px;
+    background: Theme.surface;
+    VerticalLayout {
+        for t in TabList.tabs: TabButton { height: 38px; side: true; def: t; }
+        Rectangle { vertical-stretch: 1; }
+        TabButton { height: 38px; side: true; def: TabList.importer; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
+        TabButton { height: 38px; side: true; def: TabList.settings; }
+        TabButton { height: 38px; side: true; def: TabList.about; }
+    }
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+    importer := PopupWindow {
+        x: root.width + 2px;
+        y: root.height - self.height - 78px;
+        width: 219px;
+        height: 86px;
+        close-policy: close-on-click-outside;
+        ImportBox { done => { importer.close(); } }
     }
 }
 
@@ -265,18 +312,22 @@ export component ShellFrame inherits Rectangle {
     background: Theme.bg;
     VerticalLayout {
         if Shell.app.phase == "ready" && (Shell.app.replay != "" || Shell.update.kind != ""): NoticeBar {}
-        if Shell.app.phase == "ready": TabBar {}
-        Rectangle {
-            vertical-stretch: 1;
-            @children
-            if Shell.app.phase == "license": LicenseScreen { width: parent.width; height: parent.height; }
-            if Shell.app.phase == "boot": Spinner {}
-            if Shell.app.phase == "error": VerticalLayout {
-                width: 485px;
-                alignment: center;
-                spacing: 12px;
-                Alert { kind: "error"; text: Shell.app.error; }
-                HorizontalLayout { alignment: center; Btn { primary: true; text: "重試"; clicked => { Act.run("app.retry"); } } }
+        if Shell.app.phase == "ready" && !Shell.app.side: TabBar {}
+        HorizontalLayout {
+            if Shell.app.phase == "ready" && Shell.app.side: SideBar {}
+            Rectangle {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                @children
+                if Shell.app.phase == "license": LicenseScreen { width: parent.width; height: parent.height; }
+                if Shell.app.phase == "boot": Spinner {}
+                if Shell.app.phase == "error": VerticalLayout {
+                    width: 485px;
+                    alignment: center;
+                    spacing: 12px;
+                    Alert { kind: "error"; text: Shell.app.error; }
+                    HorizontalLayout { alignment: center; Btn { primary: true; text: "重試"; clicked => { Act.run("app.retry"); } } }
+                }
             }
         }
     }

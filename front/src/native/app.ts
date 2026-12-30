@@ -2,7 +2,7 @@ import { computed, effectScope, ref, watch } from 'vue';
 import { useDesktopApp } from '@/desktop/useDesktopApp';
 import { captureView } from '@/desktop/shell/captureView';
 import { useToast } from '@/desktop/ui/useToast';
-import { tabLabelMode } from '@/desktop/tabLabelMode';
+import { tabLabelMode, tabPlace } from '@/desktop/tabLabelMode';
 import { emitDesktop } from '@/lib/desktopBridge';
 import { createLicenseFlow } from '@/lib/licenseFlow';
 import { openExternal } from '@/lib/openExternal';
@@ -30,7 +30,7 @@ export function start(): void {
         const view = computed(() => captureView(session.value?.connected.value ?? false, captureStatus.value));
 
         publish('app', () => ({
-            phase: app.phase.value, error: app.errorMsg.value, tab: app.tab.value, labels: tabLabelMode.value,
+            phase: app.phase.value, error: app.errorMsg.value, tab: app.tab.value, labels: tabLabelMode.value, side: tabPlace.value === 'left',
             status: view.value.text, tone: view.value.tone,
             owner: session.value?.ownerName.value ?? '',
             replay: sourceBannerText(source.value), replaying: source.value?.Mode === 'replay',

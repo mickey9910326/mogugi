@@ -35,6 +35,7 @@ const ENTRIES: Entry[] = [
     { key: 'statusTimeline.picks', section: 'ui', name: 'statusPicks', json: true },
     { key: 'chatKindVisibility', section: 'ui', name: 'chatKinds', json: true },
     { key: 'tabLabelMode', section: 'ui', name: 'tabLabels', json: false },
+    { key: 'tabPlace', section: 'ui', name: 'tabPlace', json: false },
 ];
 const byKey = new Map(ENTRIES.map(e => [e.key, e]));
 
