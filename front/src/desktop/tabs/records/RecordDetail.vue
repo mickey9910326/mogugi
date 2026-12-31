@@ -11,7 +11,7 @@ import { partyRewards } from './recordCells';
 
 // Expanded row: party table and the per-file note.
 const props = defineProps<{ row: BattleRow; draft?: string }>();
-const emit = defineEmits<{ 'update:draft': [value: string]; save: [note: string] }>();
+const emit = defineEmits<{ 'update:draft': [value: string]; save: [note: string]; copyGear: []; openGear: [] }>();
 
 const players = computed(() => sortedPlayers(props.row));
 const rewards = computed(() => partyRewards(props.row));
@@ -83,7 +83,14 @@ const dirty = computed(() => text.value !== saved.value);
     <div v-else class="blk dim pad">沒有獎勵紀錄</div>
     <div class="note">
       <DTextarea v-model="text" :rows="2" placeholder="筆記" aria-label="筆記" />
-      <DButton size="sm" data-save-note :disabled="!dirty" @click="emit('save', text)">儲存筆記</DButton>
+      <div class="buttons">
+        <DButton size="sm" data-save-note :disabled="!dirty" @click="emit('save', text)">儲存筆記</DButton>
+        <template v-if="row.gearAt">
+          <DButton size="sm" data-copy-gear title="開打時的裝備" @click="emit('copyGear')">複製裝備代碼</DButton>
+          <DButton size="sm" data-open-gear title="開打時的裝備" @click="emit('openGear')">在網頁開啟裝備</DButton>
+        </template>
+        <span v-else class="dim" data-no-gear>這場沒有存到裝備</span>
+      </div>
     </div>
   </div>
 </template>
@@ -105,5 +112,6 @@ const dirty = computed(() => text.value !== saved.value);
 .line .items { padding: 0; }
 .it { display: inline-flex; align-items: center; gap: 4px; }
 .winner { font-size: 12px; color: var(--c-text-dim); }
+.buttons { display: flex; align-items: center; font-size: var(--fs-sm); flex-wrap: wrap; gap: var(--space-2); }
 .note { display: flex; flex-direction: column; gap: var(--space-2); min-width: 260px; flex: 1; max-width: 420px; }
 </style>

@@ -108,6 +108,10 @@ type runAccum struct {
 	rosters     []*event.EventParty
 	ownerAt     []*event.EventOwnerCharacter
 	rosterNames map[string]string
+	// gearDue: when a boss was first hit and its gear line is still to write;
+	// gearAts: the times of those written.
+	gearDue int64
+	gearAts []int64
 }
 
 func newRunAccum(code, tier string) *runAccum {
@@ -173,6 +177,9 @@ func (a *runAccum) observe(e event.IEvent) {
 		m[who] += float64(v.Damage)
 		if _, ok := a.firstHit[v.TargetId]; !ok {
 			a.firstHit[v.TargetId] = v.At
+			if a.gearDue == 0 && a.wantsGear(v.TargetId) {
+				a.gearDue = v.At
+			}
 		}
 		a.lastHit[v.TargetId] = v.At
 		a.hits[v.TargetId] = append(a.hits[v.TargetId], hitRec{At: v.At, Who: who, Damage: float64(v.Damage)})
@@ -329,6 +336,8 @@ type bossFight struct {
 	PartySize int            `json:"PartySize"`
 	Players   []battlePlayer `json:"Players"`
 	Rewards   *fightRewards  `json:"Rewards,omitempty"`
+	// GearAt is the At of the gear line of this fight, 0 when it has none.
+	GearAt int64 `json:"GearAt,omitempty"`
 }
 
 type chestReward struct {
@@ -353,8 +362,10 @@ type dungeonLogSummary struct {
 	Kind           string      `json:"Kind"` // always "summary"
 	SummaryVersion int         `json:"SummaryVersion"`
 	Fights         []bossFight `json:"Fights,omitempty"`
-	// Rewards: the whole run's chests, for rewards-only dungeons.
+	// Rewards: the whole run's chests, for rewards-only dungeons; GearAt is
+	// then that of the run.
 	Rewards *fightRewards `json:"Rewards,omitempty"`
+	GearAt  int64         `json:"GearAt,omitempty"`
 }
 
 // Rewards (chests) were added without a bump: old logs hold no chest
@@ -375,10 +386,11 @@ const summaryVersion = 8
 func (a *runAccum) buildSummary() *dungeonLogSummary {
 	if a.rewardsOnly {
 		r := a.runRewards()
-		if r == nil {
+		at := a.gearDuring(0, math.MaxInt64)
+		if r == nil && at == 0 {
 			return nil
 		}
-		return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Rewards: r}
+		return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Rewards: r, GearAt: at}
 	}
 	var fights []bossFight
 	for _, def := range stageDefs {
@@ -516,6 +528,7 @@ func (a *runAccum) buildFight(def stageDef) *bossFight {
 		FightEndAt:   end,
 		DurationSec:  dur,
 		Cleared:      clearedPtr,
+		GearAt:       a.gearDuring(start, end),
 	}
 	members := a.partyDuring(start, end)
 	if members != nil {

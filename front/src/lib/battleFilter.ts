@@ -24,6 +24,8 @@ export type BattleFight = {
     players: BattlePlayer[];
     // Absent on records from before chest logging.
     rewards?: FightRewards;
+    // Names the gear stored for the fight; absent when none was.
+    gearAt?: number;
 }
 
 export type BattleRecord = {
@@ -34,8 +36,9 @@ export type BattleRecord = {
     client?: string;
     // One fight per stage; absent while still recording.
     fights?: BattleFight[];
-    // The whole run's chests, for rewards-only dungeons (no fights).
+    // The whole run's chests and gear, for rewards-only dungeons (no fights).
     rewards?: FightRewards;
+    gearAt?: number;
 }
 
 // BattleRow is what the table renders: one row per boss fight, or one bare
@@ -50,6 +53,7 @@ export type BattleRow = {
     fightStartAt?: number;
     players?: BattlePlayer[];
     rewards?: FightRewards;
+    gearAt?: number;
 }
 
 // flattenBattles expands records into fight rows, keeping records order
@@ -72,11 +76,11 @@ export function flattenBattles(records: BattleRecord[]): BattleRow[] {
                     partySize: f.partySize, ownerDps: f.ownerDps, ownerActiveDps: f.ownerActiveDps,
                     ownerArcana: f.ownerArcana, fightStartAt: f.fightStartAt,
                     musicCcId: f.musicCcId, musicPct: f.musicPct,
-                    players: f.players, rewards: f.rewards,
+                    players: f.players, rewards: f.rewards, gearAt: f.gearAt,
                 });
             }
         } else {
-            rows.push({ ...base, key: r.file, sortTime: Date.parse(r.startedAtLocal) / 1000 || 0, rewards: r.rewards });
+            rows.push({ ...base, key: r.file, sortTime: Date.parse(r.startedAtLocal) / 1000 || 0, rewards: r.rewards, gearAt: r.gearAt });
         }
     }
     return rows;

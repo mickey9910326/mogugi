@@ -29,6 +29,7 @@ type BattleFight struct {
 	MusicPct       float64        `json:"musicPct,omitempty"`
 	Players        []battlePlayer `json:"players"`
 	Rewards        *fightRewards  `json:"rewards,omitempty"`
+	GearAt         int64          `json:"gearAt,omitempty"` // for /api/battles/gear; 0 = no gear recorded
 }
 
 // BattleRecord summarizes one recorded dungeon run for the battle index.
@@ -46,6 +47,7 @@ type BattleRecord struct {
 	Fights []BattleFight `json:"fights,omitempty"`
 	// Rewards: the run's chests, for rewards-only dungeons (no fights).
 	Rewards *fightRewards `json:"rewards,omitempty"`
+	GearAt  int64         `json:"gearAt,omitempty"` // likewise of the run
 }
 
 // scanBattleRecords reads only the first line of every file in dir, skipping
@@ -147,7 +149,7 @@ func readBattleRecord(dir string, entry os.DirEntry) (BattleRecord, bool) {
 	}
 
 	if hasSum {
-		rec.Rewards = sum.Rewards
+		rec.Rewards, rec.GearAt = sum.Rewards, sum.GearAt
 		for _, ft := range sum.Fights {
 			bf := BattleFight{
 				Stage:        ft.Stage,
@@ -161,6 +163,7 @@ func readBattleRecord(dir string, entry os.DirEntry) (BattleRecord, bool) {
 				PartySize:    ft.PartySize,
 				Players:      ft.Players,
 				Rewards:      ft.Rewards,
+				GearAt:       ft.GearAt,
 			}
 			for _, p := range ft.Players {
 				if p.Name == meta.Player {

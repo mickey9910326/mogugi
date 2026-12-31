@@ -193,6 +193,60 @@ describe('RecordsTab', () => {
         expect(JSON.parse(call[1].body)).toEqual({ note: '備註' });
     });
 
+    describe('gear code', () => {
+        const LINE = { Kind: 'gear', At: 300, Name: '甲', Events: [{ EventId: 30, At: 300, Id: '1', Profile: { titles: null, talent: null, multiClass: null, ogham: null, skillRanks: null, egoWeapons: null } }] };
+        const withGear = (reply: () => Response) => fetchMock.mockImplementation(async (url: string) => {
+            if (url === '/api/battles') {
+                return new Response(JSON.stringify({ battles: DATA.map(r => (r.file === 'c.ndjson' ? { ...r, fights: [{ ...r.fights![0], gearAt: 300 }] } : r)) }));
+            }
+            return url === '/api/battles/gear?file=c.ndjson&at=300' ? reply() : new Response('{}', { status: 404 });
+        });
+        const expand = async (i: number) => {
+            mountTab();
+            await flushPromises();
+            document.querySelectorAll<HTMLElement>('[data-act="expand"]')[i].click();
+            await nextTick();
+        };
+        const button = (name: string) => document.querySelector<HTMLButtonElement>(`[data-${name}-gear]`)!;
+
+        it('copies the code of the fight', async () => {
+            const writeText = vi.fn(async (_t: string) => {});
+            vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+            withGear(() => new Response(JSON.stringify(LINE)));
+            await expand(0);
+            button('copy').click();
+            await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+            expect(writeText.mock.calls[0][0]).toMatch(/^mogugi-gear:2:[\w-]+$/);
+        });
+
+        it('opens the gear page with the code', async () => {
+            const open = vi.fn();
+            vi.stubGlobal('open', open);
+            withGear(() => new Response(JSON.stringify(LINE)));
+            await expand(0);
+            button('open').click();
+            await vi.waitFor(() => expect(open).toHaveBeenCalled());
+            expect(open.mock.calls[0][0]).toMatch(/^https:\/\/mabinogi\.moguforge\.com\/gear\/#mogugi-gear:2:/);
+        });
+
+        it('is off for a fight without gear', async () => {
+            withGear(() => new Response('{}'));
+            await expand(1);
+            expect(button('copy')).toBeNull();
+            expect(button('open')).toBeNull();
+            expect(document.querySelector('[data-no-gear]')!.textContent).toBe('這場沒有存到裝備');
+        });
+
+        it('says so when the gear cannot be read', async () => {
+            vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+            withGear(() => new Response('', { status: 404 }));
+            await expand(0);
+            button('copy').click();
+            await flushPromises();
+            expect(useToast().items.at(-1)!.text).toContain('讀不到這場的裝備代碼');
+        });
+    });
+
     it('shows the empty text when there are no battles', async () => {
         fetchMock.mockImplementation(async () => new Response(JSON.stringify({ battles: [] })));
         mountTab();

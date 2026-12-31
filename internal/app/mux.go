@@ -16,6 +16,7 @@ func NewMux(pub *eventPublisher) *http.ServeMux {
 	mux.Handle("/api/item-index", requireLicense(http.HandlerFunc(httpHandlerItemIndex)))
 	mux.Handle("/api/battles", requireLicense(http.HandlerFunc(httpHandlerBattleIndex)))
 	mux.Handle("/api/battles/content", requireLicense(http.HandlerFunc(httpHandlerBattleContent)))
+	mux.Handle("/api/battles/gear", requireLicense(http.HandlerFunc(httpHandlerBattleGear)))
 	mux.Handle("/api/battles/reveal", requireLicense(http.HandlerFunc(httpHandlerBattleReveal)))
 	mux.Handle("/api/battles/note", requireLicense(http.HandlerFunc(httpHandlerBattleNote)))
 	mux.Handle("/api/battles/delete", requireLicense(http.HandlerFunc(httpHandlerBattleDelete)))

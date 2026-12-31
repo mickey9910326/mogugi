@@ -93,7 +93,7 @@ export const records: TabSetup = active => {
         const draft = t.noteDraft.value[row.file];
         const saved = row.note ?? '';
         return {
-            file: row.file,
+            key: row.key, file: row.file, gear: !!row.gearAt,
             players: sortedPlayers(row).map(p => ({
                 name: p.Name, arcana: p.Arcana, arcanaTip: p.Arcana ? arcanaTitle(p.Arcana) : '',
                 damage: humanReadableNumber(p.Damage), dps: humanReadableNumber(p.Dps), active: num(p.ActiveDps), share: partyShare(row, p),
@@ -168,6 +168,8 @@ export const records: TabSetup = active => {
         },
         menu: (e: At) => { const r = row(e.key); if (r) t.rowMenu(r, at(e)); },
         expand: (key: string) => t.toggleExpand(key),
+        copyGear: (key: string) => { const r = row(key); if (r) void t.copyGear(r); },
+        openGear: (key: string) => { const r = row(key); if (r) void t.openGear(r); },
         reveal: (file: string) => t.revealRecord(file),
         load: (file: string) => t.loadRecord(file),
         remove: (file: string) => t.onDeleteClick(file),

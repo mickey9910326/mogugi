@@ -18,7 +18,7 @@ const {
     fromInput, toInput, pageSizeText, page, CLEARED_ITEMS, codeItems, playerItems, bossItems,
     clientItems, pageSizeItems, reload, rows, itemChipName, fileCount, sizeText, paged, stats,
     colMenuOpen, colItems, onColReorder, onColToggle, columns, sortBy, onSortBy, expanded, toggleExpand,
-    noteDraft, saveNote, loadingFile, loadRecord, revealRecord, armedKey, onDeleteClick, rowMenu,
+    noteDraft, saveNote, loadingFile, loadRecord, revealRecord, armedKey, onDeleteClick, rowMenu, copyGear, openGear,
 } = useRecordsTab();
 defineExpose({ reload });
 </script>
@@ -106,6 +106,8 @@ defineExpose({ reload });
             :draft="noteDraft[row.file]"
             @update:draft="noteDraft[row.file] = $event"
             @save="saveNote(row.file, $event)"
+            @copy-gear="copyGear(row)"
+            @open-gear="openGear(row)"
           />
         </template>
       </DTable>
