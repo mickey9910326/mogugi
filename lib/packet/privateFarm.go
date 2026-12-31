@@ -1,6 +1,9 @@
 package packet
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // Element counts of 0xAA99: a header, one record per facility, a tail.
 const (
@@ -9,9 +12,14 @@ const (
 	farmTailLen   = 2
 )
 
+// ErrFarmElsewhere is the short 0xAA99 (three Bytes, a String) seen before the
+// game moved to another channel. The list follows there.
+var ErrFarmElsewhere = errors.New("0xAA99: the farm is on another channel")
+
 // PrivateFarm is the facility list sent once on entering a farm.
 type PrivateFarm struct {
-	OwnerId uint64
+	OwnerId   uint64
+	OwnerName string
 	Items   []FarmItem
 }
 
@@ -26,6 +34,10 @@ type FarmItem struct {
 // changed layout is an error instead of a wrong list.
 func ParsePrivateFarm(msg Message) (PrivateFarm, error) {
 	var f PrivateFarm
+	if len(msg) == 4 && msg[0].Type() == MessageElemTypeByte && msg[1].Type() == MessageElemTypeByte &&
+		msg[2].Type() == MessageElemTypeByte && msg[3].Type() == MessageElemTypeString {
+		return f, ErrFarmElsewhere
+	}
 	if len(msg) < farmHeaderLen+farmTailLen {
 		return f, fmt.Errorf("0xAA99: %d elements is too short", len(msg))
 	}
@@ -34,6 +46,7 @@ func ParsePrivateFarm(msg Message) (PrivateFarm, error) {
 		return f, fmt.Errorf("0xAA99: owner is not a Long")
 	}
 	f.OwnerId = owner
+	f.OwnerName, _ = msg[13].Data().(string)
 	count, ok := msg[18].Data().(uint32)
 	if !ok {
 		return f, fmt.Errorf("0xAA99: facility count is not an Int")

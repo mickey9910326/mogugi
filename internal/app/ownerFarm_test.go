@@ -115,3 +115,39 @@ func TestOwnerFarm_RecordedBeforeSnapshotAndPerCharacter(t *testing.T) {
 		t.Errorf("farm = %+v, want this character's own record", e)
 	}
 }
+
+// The notice before a channel move is no farm, readable or not.
+func TestOwnerFarm_NoticeOfAnotherChannelIsNoFailure(t *testing.T) {
+	withTestItemDB(t)
+	withFarmDataDir(t)
+	p := newTestPublisher()
+	p.handleChannelCharacterInfo(giantSnapshotPacket(t))
+	b := packet.NewMessageElemByte
+	p.handlePrivateFarm(&packet.GamePacket{At: time.Unix(900, 0), Op: packet.OpcodePrivateFarm, Id: giantOwnerId,
+		Msg: packet.Message{b(0), b(41), b(0), packet.NewMessageElemString("abcdefgh")}})
+	p.Lock()
+	defer p.Unlock()
+	if p.farmFailed {
+		t.Error("the notice counts as an unreadable farm")
+	}
+}
+
+// mogugi started while the game ran: no snapshot has told the character yet.
+func TestOwnerFarm_OwnFarmTellsTheCharacter(t *testing.T) {
+	withTestItemDB(t)
+	withFarmDataDir(t)
+	named := func(receiver, owner uint64) *packet.GamePacket {
+		f := farmPacket(receiver, owner, 1000, 57, 58)
+		f.Msg[13] = packet.NewMessageElemString("甲")
+		return f
+	}
+	p := newTestPublisher()
+	p.handlePrivateFarm(named(giantOwnerId, giantOwnerId+1))
+	if p.ownerId != 0 {
+		t.Fatal("another player's farm set the character")
+	}
+	p.handlePrivateFarm(named(giantOwnerId, giantOwnerId))
+	if e := lastFarmEvent(p); p.ownerId != giantOwnerId || p.ownerName != "甲" || e == nil || !e.Recorded || e.Count != 2 {
+		t.Errorf("owner %d %q, farm %+v; want the character and its 2 items", p.ownerId, p.ownerName, e)
+	}
+}
