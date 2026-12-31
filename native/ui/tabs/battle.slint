@@ -697,8 +697,8 @@ component SkillRowView inherits Rectangle {
                 spacing: 6px;
                 VerticalLayout { alignment: center; GameIcon { id: root.s.id; } }
                 Label { text: root.s.name; font-weight: 600; horizontal-stretch: 1; min-width: 90px; }
-                Num { width: 60px; text: root.s.count; color: Theme.text; }
-                for c[i] in root.s.cells: Num { width: Battle.players.columns[i].w * 1px; text: c; color: Theme.text; }
+                Num { width: 60px; text: root.s.count; }
+                for c[i] in root.s.cells: Num { width: Battle.players.columns[i].w * 1px; text: c; }
                 Num { width: Battle.w-total; text: root.s.total; color: Theme.number; }
                 Num { width: Battle.w-dps; text: root.s.dps; color: Theme.accent; }
                 Num { width: Battle.w-dps; text: root.s.active; color: Theme.accent; }
