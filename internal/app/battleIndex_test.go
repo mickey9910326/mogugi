@@ -320,3 +320,18 @@ func TestBattleRecordOldSummaryNoRewards(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// A crash mid-write leaves a torn last line; the summary must not join it.
+func TestBackfillAfterTornLastLine(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a.ndjson", metaLine+`{"EventId":1}`+"\n"+`{"EventId":3,"Dam`)
+	backfillSummaries(dir)
+	b, err := os.ReadFile(filepath.Join(dir, "a.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 4 || lines[2] != `{"EventId":3,"Dam` || !strings.HasPrefix(lines[3], `{"Kind":"summary"`) {
+		t.Fatalf("lines = %q", lines)
+	}
+}

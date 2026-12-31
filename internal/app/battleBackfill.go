@@ -123,6 +123,11 @@ func backfillOne(path string) {
 		f.Close()
 		return
 	}
+	// A crash mid-write leaves a torn last line, which the summary must not join.
+	last := []byte{'\n'}
+	if info.Size() > 0 {
+		_, _ = f.ReadAt(last, info.Size()-1)
+	}
 	oldSum, sumOff, hasSum := readSummaryTail(f, info.Size())
 	if hasSum && oldSum.SummaryVersion >= summaryVersion {
 		f.Close()
@@ -153,18 +158,7 @@ func backfillOne(path string) {
 		return
 	}
 
-	sum := accum.buildSummary()
-	if sum == nil {
-		sum = &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion}
-	}
-	// Old files predate the boss-down event: without a single down line,
-	// "not downed" proves nothing, so Cleared stays unknown.
-	if len(accum.downed) == 0 {
-		for i := range sum.Fights {
-			sum.Fights[i].Cleared = nil
-		}
-	}
-	b, err := json.Marshal(sum)
+	b, err := json.Marshal(finishSummary(accum))
 	if err != nil {
 		return
 	}
@@ -173,6 +167,8 @@ func backfillOne(path string) {
 		if err := os.Truncate(path, sumOff); err != nil {
 			return
 		}
+	} else if last[0] != '\n' {
+		b = append([]byte{'\n'}, b...)
 	}
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
