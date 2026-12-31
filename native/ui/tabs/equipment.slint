@@ -36,7 +36,7 @@ export struct EqColumn { label: string, w: float }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct EqRow { key: string, level: int, group: bool, toggle: int, slot: string, name: string, extra: string, under: string, dim: bool, cells: [string] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct EqTable { warning: string, other-button: string, expand-button: string, columns: [EqColumn], rows: [EqRow], foot: [string] }
+export struct EqTable { warning: string, other-button: string, expand-button: string, columns: [EqColumn], rows: [EqRow], foot: [string], buff-note: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct EqPart { id: string, title: string, summary: string, has: bool, open: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -688,6 +688,7 @@ component TableView inherits VerticalLayout {
             moved => { if (self.pressed) { self.seek(); } }
         }
     }
+    if Equipment.table.buff-note != "": Wrap { text: Equipment.table.buff-note; color: Theme.dim; font-size: Theme.sm; }
 }
 
 component PartBody inherits VerticalLayout {

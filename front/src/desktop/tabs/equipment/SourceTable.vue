@@ -8,7 +8,7 @@ import { useSourceTable, type SourceTableProps } from './useSourceTable';
 const props = defineProps<SourceTableProps>();
 defineEmits<{ rowMenu: [e: MouseEvent, row: GearRow] }>();
 const open = defineModel<boolean>('open', { default: true });
-const { arcana, allColumns, columns, cell, totalCell, openRows, allOpen, toggle, toggleAll } = useSourceTable(props);
+const { arcana, buffNote, allColumns, columns, cell, totalCell, openRows, allOpen, toggle, toggleAll } = useSourceTable(props);
 </script>
 
 <template>
@@ -91,6 +91,7 @@ const { arcana, allColumns, columns, cell, totalCell, openRows, allOpen, toggle,
         </tfoot>
       </table>
     </div>
+    <div v-if="buffNote" class="buffs" data-buffs>{{ buffNote }}</div>
   </FoldBlock>
 </template>
 
@@ -115,6 +116,7 @@ thead th:first-child, tfoot th:first-child { z-index: 3; }
 .extra { margin-left: var(--space-2); font-size: var(--fs-xs); color: var(--c-text-dim); }
 .under { margin-left: 0; }
 .warn { margin-bottom: var(--space-3); font-size: var(--fs-sm); color: var(--c-warn); overflow-wrap: anywhere; }
+.buffs { margin-top: var(--space-3); font-size: var(--fs-sm); color: var(--c-text-dim); }
 .toggle {
     display: inline-flex;
     align-items: center;

@@ -314,8 +314,8 @@ describe('buildGear', () => {
         const gear = buildGear(input({ name: '甲', equipment: [worn(10, meta)], totems: [worn(70, meta)], extraSets })) as any;
         for (const e of [gear.items[0], gear.totems[0], gear.extraSets.sets[0].items[0]]) expect(e.item.metadata).toBe(metadata);
         expect(gear.name).toBe('甲');
-        expect(gear.metaRule).toBe(2);
-        expect(normalizeGear(gear)).toMatchObject({ metaRule: 2 });
+        expect(gear.metaRule).toBe(3);
+        expect(normalizeGear(gear)).toMatchObject({ metaRule: 3 });
     });
 
     it('drops a listed key whose value is not a number', () => {
@@ -387,10 +387,11 @@ describe('buildGear', () => {
         expect(buildGear(input({ conditions: null }))).not.toHaveProperty('conditions');
     });
 
-    it('keeps the listed condition params only, and every condition id', () => {
-        const params = '6:f:36;BuffItemOID:8:4503;NAME:s:甲;11:s:甲;broken;15:f:42;';
-        const gear = buildGear(input({ conditions: [{ id: 1175, params }, { id: 7, params }] }));
-        expect(gear.conditions).toEqual([{ id: 1175, params: '6:f:36;15:f:42;' }, { id: 7, params: '' }]);
+    it('keeps the numbers of every condition, but no names, times or entity ids', () => {
+        const params = '6:f:36;BuffItemOID:8:4503599627370500;NAME:s:甲;SBT:8:63900000000000;broken;SSAD:4:12;';
+        const gear = buildGear(input({ conditions: [{ id: 511, params, temp: true }, { id: 7, params: '' }] }));
+        expect(gear.conditions).toEqual([{ id: 511, params: '6:f:36;NAME:s:;SSAD:4:12;', temp: true }, { id: 7, params: '' }]);
+        expect(normalizeGear(gear)).toMatchObject({ conditions: gear.conditions });
     });
 
     it('stamps local time with a numeric offset', () => {
@@ -402,17 +403,17 @@ describe('buildGear', () => {
 });
 
 describe('buildGear farm text', () => {
-    const house = 'PHSLOT1:8:4503000000000001;PHSLOT1_PREV:8:4503000000000002;PHSLOT1_LAST_COLLECT_TIME:8:12345;'
-        + 'PHSLOT2:s:4503000000000003;PHSLOT3:s:;JBD:s:4503000000000004;NEW:s:4503000000000005;';
-    const model = 'EST:1:5;ETL:1:3;';
+    const house = 'PHSLOT1:8:4503000000000001;PHSLOT1_PREV:s:4503000000000002;PHSLOT2:s:4503000000000c,490122,220,0,ffaa10,0,8dc0a1;'
+        + 'PHSLOT3:s:;JBD:8:63925780455070;_LAST_COLLECT_TIME:8:63933808684620;NEW:s:4503000000000005;ECD_AD:1:-18;';
+    const model = 'EST:1:5;ESTL:1:5;ETL:1:3;COMPLT:b:true;';
     const farm = { recorded: true, count: 2, at: 0, items: [
         { facilityId: 602, metadata: house }, { facilityId: 57, metadata: model },
     ] };
     const cleaned = () => buildGear(input({ farm })).farm as { facility: number; text: string }[];
 
-    it('tells only whether a pet slot is taken, without any id', () => {
+    it('keeps the numbers and the races of the pets, without any id or time', () => {
         expect(cleaned()).toEqual([
-            { facility: 602, text: 'PHSLOT1:8:1;PHSLOT2:s:1;PHSLOT3:s:;' }, { facility: 57, text: model },
+            { facility: 602, text: 'PHSLOT1:8:1;PHSLOT2:s:,490122,220;PHSLOT3:s:;NEW:s:;ECD_AD:1:-18;' }, { facility: 57, text: model },
         ]);
         expect(JSON.stringify(cleaned())).not.toContain('4503');
     });

@@ -60,6 +60,9 @@ func (t *eventPublisher) expireBardsongBuffs(now time.Time) {
 		b := t.bardsongBuffs[id]
 		delete(t.bardsongBuffs, id)
 		events = append(events, t.bardsongCondEvent(id, b, int64(b.expiry), false))
+		if id == t.ownerId {
+			t.queueConditionsSoonLocked(now)
+		}
 	}
 	t.Unlock()
 	for _, e := range events {
@@ -85,8 +88,14 @@ func (t *eventPublisher) applyBardsongPulse(p *packet.GamePacket, targets []stri
 			if b, ok := t.bardsongBuffs[id]; ok && b.attackerId == p.Id {
 				delete(t.bardsongBuffs, id)
 				events = append(events, t.bardsongCondEvent(id, b, at, false))
+				if id == t.ownerId {
+					t.queueConditionsSoonLocked(p.At)
+				}
 			}
 			continue
+		}
+		if _, had := t.bardsongBuffs[id]; !had && id == t.ownerId {
+			t.queueConditionsSoonLocked(p.At)
 		}
 		b := bardsongBuff{expiry: localSec(p.At) + bardsongPulseWindow.Seconds(), attackerId: p.Id}
 		t.bardsongBuffs[id] = b

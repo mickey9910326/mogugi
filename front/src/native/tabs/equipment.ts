@@ -323,6 +323,7 @@ export const equipment: TabSetup = (active) => {
         get sharpness() { return m.model.value.sharpnessColumn; },
         get totals() { return m.model.value.totals; },
         get unclassified() { return m.model.value.unclassified; },
+        get buffs() { return m.model.value.buffs; },
         get classId() { return m.classId.value; },
         get warning() { return m.warning.value; },
     });
@@ -365,7 +366,7 @@ export const equipment: TabSetup = (active) => {
             expandButton: table.allOpen.value ? '全部收合' : '全部展開',
             // A column is as wide as its name: the numbers are all shorter than that.
             columns: cols.map(c => ({ label: c.label, w: Math.max(65, c.label.length * 14 + 21) })),
-            rows, foot: cols.map(c => table.totalCell(c.key)),
+            rows, foot: cols.map(c => table.totalCell(c.key)), buffNote: table.buffNote.value,
         };
     }, o);
 

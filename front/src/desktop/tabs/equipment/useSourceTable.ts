@@ -16,6 +16,7 @@ export interface SourceTableProps {
     sharpness: SharpnessColumn;
     totals: GearModel['totals'];
     unclassified: GearModel['unclassified'];
+    buffs: GearModel['buffs'];
     classId: number;
     /** Game data that is missing; '' when complete. */
     warning: string;
@@ -47,5 +48,9 @@ export function useSourceTable(props: SourceTableProps) {
         openRows.value = new Set(allOpen.value ? [] : [...openRows.value, ...props.groups.map(g => g.id)]);
     }
 
-    return { arcana, allColumns, columns, cell, totalCell, openRows, allOpen, toggle, toggleAll };
+    /** Says why the unclassified attack is not simply the rest; '' without buffs. */
+    const buffNote = computed(() => props.buffs.length
+        ? `身上有${props.buffs.join('、')}，最大傷害與最小傷害的未知差值已經扣掉這些增益，其他欄位沒有扣。` : '');
+
+    return { arcana, buffNote, allColumns, columns, cell, totalCell, openRows, allOpen, toggle, toggleAll };
 }

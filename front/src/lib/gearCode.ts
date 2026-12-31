@@ -1,7 +1,7 @@
 // gearCode.ts — the character's raw gear as a copyable `mogugi-gear:2:` code (pure; no Vue).
 import type { extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerDolls, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
 import type { FarmRecord } from './characterInfo';
-import { CONDITION_KEYS, EXTRA_ITEM_UNUSED, FARM_KEYS, META_RULE, PETS_MAX, trimItemMeta, trimMeta } from '@/vendor/gear/keys.js';
+import { EXTRA_ITEM_UNUSED, META_RULE, PETS_MAX, trimFarmText, trimItemMeta, trimStateParams } from '@/vendor/gear/keys.js';
 import { packRanks } from '@/vendor/gear/ranks.js';
 import { SWITCHED } from '@/vendor/gear/stardust.js';
 import { deflateToBase64Url } from './deflateText';
@@ -84,10 +84,9 @@ export function gearStardust(stardust: ownerProfile['stardust'], equipment: owne
     };
 }
 
-/** Most conditions are only looked up by id. */
-function gearCondition({ id, params }: ownerCondition) {
-    const keys = CONDITION_KEYS[id];
-    return { id, params: keys ? trimMeta(params, keys) : '' };
+/** All of them: the buffs of the moment are in the numbers of the panel, and a reader can only take out what it is told. */
+function gearCondition({ id, params, temp }: ownerCondition) {
+    return { id, params: trimStateParams(params), ...(temp && { temp }) };
 }
 
 /** The game does not send later changes of the sets, so they carry the time of the login. */
@@ -161,7 +160,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     gear.panel = i.panel;
     gear.profile = i.profile && profile;
     gear.items = i.equipment.map(gearItem);
-    if (i.farm?.recorded) gear.farm = i.farm.items.map(f => ({ facility: f.facilityId, text: trimMeta(f.metadata, FARM_KEYS) }));
+    if (i.farm?.recorded) gear.farm = i.farm.items.map(f => ({ facility: f.facilityId, text: trimFarmText(f.metadata) }));
     if (ogham) gear.ogham = ogham;
     // Totems arrive with the snapshot, so without a profile they are unread.
     if (i.profile && i.totems) gear.totems = i.totems.map(gearItem);

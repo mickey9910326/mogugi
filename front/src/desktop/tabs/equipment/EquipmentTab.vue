@@ -101,6 +101,7 @@ const fold = (title: string) => ({
       :sharpness="model.sharpnessColumn"
       :totals="model.totals"
       :unclassified="model.unclassified"
+      :buffs="model.buffs"
       :class-id="classId"
       :warning="warning"
       @row-menu="rowMenu"

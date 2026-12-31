@@ -458,8 +458,9 @@ export type ownerProfile = {
     maxLevel?: number;
 }
 
-/** One active condition of the local character; params are KEY:TYPE:VALUE; entries. */
-export type ownerCondition = { id: number; params: string };
+/** One active condition of the local character; params are KEY:TYPE:VALUE; entries.
+ * temp: it has an end. 900206 is 戰吼, which is no condition of the game. */
+export type ownerCondition = { id: number; params: string; temp?: boolean };
 
 /** The local character's unexpired conditions, by id; replaces. Null when unread. */
 export type eventOwnerConditions = eventBase & {

@@ -67,7 +67,15 @@ func (t *eventPublisher) updateOwnerCondition(p *packet.GamePacket, cond *packet
 	if next.Id == dollCondition {
 		t.dollsChangedAt = p.At
 	}
-	t.condAt = p.At.Unix()
+	t.queueConditionsSoonLocked(p.At)
+}
+
+// queueConditionsSoonLocked has the list queued once the interval is over.
+func (t *eventPublisher) queueConditionsSoonLocked(at time.Time) {
+	if t.ownerConds == nil {
+		return
+	}
+	t.condAt = at.Unix()
 	if t.condStop != nil {
 		return
 	}
@@ -103,8 +111,8 @@ func (t *eventPublisher) queueConditionsLocked() bool {
 	return true
 }
 
-// ownerConditionsEventLocked lists the unexpired conditions by id, without
-// their expiry, which clients do not get.
+// ownerConditionsEventLocked lists the unexpired conditions by id, 戰吼 too.
+// Clients are told whether one has an end, not when.
 func (t *eventPublisher) ownerConditionsEventLocked(at int64) *event.EventOwnerConditions {
 	e := &event.EventOwnerConditions{EventBase: event.EventBase{
 		EventId: event.EventIdOwnerConditions, At: at, Id: strconv.FormatUint(t.ownerId, 10),
@@ -125,7 +133,12 @@ func (t *eventPublisher) ownerConditionsEventLocked(at int64) *event.EventOwnerC
 		if end != 0 && end <= now {
 			continue
 		}
-		e.Conditions = append(e.Conditions, packet.OwnerCondition{Id: c.Id, Params: c.Params})
+		temp := end != 0 && util.MabiTimeUnixMilli(c.Expiry) != util.NoExpiryMs
+		e.Conditions = append(e.Conditions, packet.OwnerCondition{Id: c.Id, Params: c.Params, Temp: temp})
+	}
+	// Above every id of the game, so the order holds.
+	if b, ok := t.bardsongBuffs[t.ownerId]; ok && b.expiry >= t.bardsongNow {
+		e.Conditions = append(e.Conditions, packet.OwnerCondition{Id: bardsongCCId, Temp: true})
 	}
 	return e
 }
