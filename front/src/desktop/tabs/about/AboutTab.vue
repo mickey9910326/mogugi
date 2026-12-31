@@ -4,7 +4,7 @@ import DButton from '../../ui/DButton.vue';
 import { DISCORD_URL, useAbout } from './useAbout';
 
 const version = __APP_VERSION__;
-const { status, checking, checkNow, discordCopied, shareDiscord, openLicenses, versionMenu, discordMenu } = useAbout();
+const { status, checking, checkNow, discordCopied, shareDiscord, openLicenses, openSource, versionMenu, discordMenu } = useAbout();
 </script>
 
 <template>
@@ -33,11 +33,19 @@ const { status, checking, checkNow, discordCopied, shareDiscord, openLicenses, v
         <p class="dim">Thanks to the original author, prilus.</p>
       </div>
 
+      <div class="star">
+        <div>
+          <div class="ask">路過的好心人，賞顆 ⭐ 吧！</div>
+          <div class="dim">給星星的都會開到月餅捲！</div>
+        </div>
+        <DButton data-star @click="openSource">到 GitHub 給 Star</DButton>
+      </div>
       <div class="row" @contextmenu="discordMenu">
         <DButton data-discord :title="DISCORD_URL" @click="shareDiscord">
           <DiscordIcon />
           {{ discordCopied ? '已複製連結' : '分享 Discord 連結' }}
         </DButton>
+        <DButton data-source @click="openSource">原始碼</DButton>
         <DButton data-licenses @click="openLicenses">第三方授權</DButton>
       </div>
     </section>
@@ -45,6 +53,12 @@ const { status, checking, checkNow, discordCopied, shareDiscord, openLicenses, v
 </template>
 
 <style scoped>
+.star {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
+    max-width: 480px; margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4);
+    border: 1px solid rgb(232 163 61 / 40%); border-radius: var(--radius); background: rgb(232 163 61 / 8%);
+}
+.ask { color: var(--c-number); font-weight: 700; }
 .about-tab { height: 100%; overflow-y: auto; padding: var(--space-4) var(--space-5); scrollbar-gutter: stable; }
 .about { max-width: 640px; }
 .about h2 { margin: 0 0 var(--space-3); font-size: var(--fs-lg); }

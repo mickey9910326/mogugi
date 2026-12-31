@@ -81,6 +81,26 @@ component Link inherits Rectangle {
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+component StarBanner inherits Rectangle {
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: Theme.accent.with-alpha(40%);
+    background: Theme.accent.with-alpha(8%);
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Label { text: "路過的好心人，賞顆 ⭐ 吧！"; color: Theme.number; font-weight: 700; }
+            Dim { text: "給星星的都會開到月餅捲！"; }
+        }
+        VerticalLayout { alignment: center; Btn { text: "到 GitHub 給 Star"; clicked => { Act.run("about.source"); } } }
+    }
+}
+
 /// The program: picture, version and updates.
 component Card inherits Panel {
     VerticalLayout {
@@ -127,13 +147,7 @@ export component AboutTab inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 spacing: 28px;
-                VerticalLayout {
-                    alignment: start;
-                    spacing: Theme.gap;
-                    Card { width: 230px; }
-                    // Required by the Slint royalty-free licence.
-                    HorizontalLayout { alignment: center; AboutSlint { width: 120px; } }
-                }
+                VerticalLayout { alignment: start; Card { width: 230px; } }
                 VerticalLayout {
                     width: max(240px, min(560px, root.width - 230px - 28px - 2 * Theme.page - 12px));
                     alignment: start;
@@ -142,13 +156,18 @@ export component AboutTab inherits Rectangle {
                     Line {}
                     Credit { lang: "English"; lead: "This project is forked from "; from: "prilus/dilmatulgi"; tail: " and further developed on top of it."; thanks: "Thanks to the original author, prilus."; }
                     Line {}
+                    StarBanner {}
                     HorizontalLayout {
                         alignment: start;
+                        spacing: 16px;
                         DiscordButton { text: About.page.copied ? "已複製連結" : "分享 Discord 連結"; }
+                        VerticalLayout { alignment: center; Link { text: "原始碼"; clicked => { Act.run("about.source"); } } }
+                        VerticalLayout { alignment: center; Link { text: "第三方授權"; clicked => { Act.run("about.licenses"); } } }
                     }
-                    HorizontalLayout {
-                        alignment: start;
-                        Link { text: "第三方授權"; clicked => { Act.run("about.licenses"); } }
+                    // Required by the Slint royalty-free licence. Its own 12px padding is taken back.
+                    Rectangle {
+                        height: badge.min-height - 12px;
+                        badge := AboutSlint { x: -12px; y: -12px; width: 120px; height: self.min-height; }
                     }
                 }
             }
