@@ -1,6 +1,7 @@
 //! Window behaviour Slint does not offer.
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::winit_030::WinitWindowAccessor;
 use std::{cell::Cell, ptr::null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -129,6 +130,55 @@ pub fn return_to_game(w: &slint::Window) {
     }
 }
 
+/// Plain text in the .slint files, in px.
+const DRAWN_SIZE: f32 = 15.0;
+/// Plain text unless the settings say otherwise.
+pub const TEXT_SIZE: f32 = 13.0;
+
+thread_local! {
+    static ZOOM: Cell<f32> = const { Cell::new(TEXT_SIZE / DRAWN_SIZE) };
+}
+
+pub fn set_text_size(px: f32) {
+    ZOOM.set(px.clamp(10.0, 20.0) / DRAWN_SIZE);
+}
+
+/// How much the monitor of a window enlarges logical px, without the zoom.
+pub fn monitor_factor(w: &slint::Window) -> f32 {
+    w.with_winit_window(|w| w.scale_factor() as f32).unwrap_or_else(|| w.scale_factor())
+}
+
+/// Draws a window at the chosen text size; its own size stays unless what it shows, at least
+/// `min` px as drawn, no longer fits. Does nothing before the window exists.
+pub fn zoom(w: &slint::Window, min: (f32, f32)) {
+    let factor = monitor_factor(w) * ZOOM.get();
+    if !w.has_winit_window() || w.scale_factor() == factor {
+        return;
+    }
+    set_factor(w, factor);
+    // Slint tells Windows the least size only once. Setting it ends a maximized window.
+    if !w.is_maximized() {
+        let min = slint::winit_030::winit::dpi::PhysicalSize::new((min.0 * factor).ceil() as u32, (min.1 * factor).ceil() as u32);
+        w.with_winit_window(|w| w.set_min_inner_size(Some(min)));
+    }
+}
+
+fn set_factor(w: &slint::Window, factor: f32) {
+    use slint::platform::WindowEvent;
+    w.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: factor });
+    w.dispatch_event(WindowEvent::Resized { size: w.size().to_logical(factor) });
+}
+
+/// Keeps the zoom when the window moves to a monitor of another scale, which Slint would take alone.
+pub fn keep_zoom(w: &slint::Window) {
+    use slint::winit_030::{EventResult, winit::event::WindowEvent};
+    w.on_winit_window_event(|w, e| {
+        let WindowEvent::ScaleFactorChanged { scale_factor, .. } = e else { return EventResult::Propagate };
+        set_factor(w, *scale_factor as f32 * ZOOM.get());
+        EventResult::PreventDefault
+    });
+}
+
 /// How much the monitor at a point enlarges logical px.
 pub fn monitor_scale(x: i32, y: i32) -> f32 {
     let (mut dpi, mut dpi_y) = (96, 96);
@@ -192,7 +242,7 @@ unsafe extern "system" fn title_bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 let mut r = RECT::default();
                 GetWindowRect(h, &mut r);
                 let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
-                return hit(x - r.left, y - r.top, r.right - r.left, r.bottom - r.top, GetDpiForWindow(h) as f32 / 96.0, IsZoomed(h) != 0, GRIP.get()) as LRESULT;
+                return hit(x - r.left, y - r.top, r.right - r.left, r.bottom - r.top, GetDpiForWindow(h) as f32 / 96.0, IsZoomed(h) != 0, (GRIP.get().0 * ZOOM.get(), GRIP.get().1 * ZOOM.get())) as LRESULT;
             }
             WM_SIZE if wp as u32 != SIZE_MINIMIZED => changed(Frame::Maximized(wp as u32 == SIZE_MAXIMIZED)),
             WM_NCACTIVATE => changed(Frame::Focused(wp != 0)),

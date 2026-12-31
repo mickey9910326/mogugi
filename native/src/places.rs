@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use slint::{LogicalSize, PhysicalPosition, Timer, TimerMode, Weak};
 use std::{cell::RefCell, collections::HashMap, time::Duration};
 
-/// The position is in physical px, the size in logical px, so it fits monitors of any scale.
+/// The position is in physical px, the size in logical px of the monitor, so it fits
+/// monitors of any scale and does not follow the size of the text.
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Place {
@@ -45,7 +46,7 @@ fn save(w: &slint::Window, kind: &str) {
     let old = PLACES.with_borrow(|p| p.get(kind).copied()).unwrap_or_default();
     let mut now = Place { maximized: w.is_maximized(), ..old };
     if !now.maximized {
-        let (at, size) = (w.position(), w.size().to_logical(w.scale_factor()));
+        let (at, size) = (w.position(), w.size().to_logical(win::monitor_factor(w)));
         (now.x, now.y) = (at.x, at.y);
         (now.width, now.height) = (size.width.round() as i32, size.height.round() as i32);
     }

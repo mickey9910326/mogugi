@@ -37,6 +37,7 @@ const ENTRIES: Entry[] = [
     { key: 'tabLabelMode', section: 'ui', name: 'tabLabels', json: false },
     { key: 'tabPlace', section: 'ui', name: 'tabPlace', json: false },
     { key: 'font', section: 'ui', name: 'font', json: false },
+    { key: 'fontSize', section: 'ui', name: 'fontSize', json: true },
 ];
 const byKey = new Map(ENTRIES.map(e => [e.key, e]));
 

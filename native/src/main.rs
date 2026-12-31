@@ -27,6 +27,8 @@ use std::{
 
 slint::include_modules!();
 
+/// `min-width` and `min-height` of MainWindow.
+const MAIN_MIN: (f32, f32) = (720.0, 480.0);
 const MAIN_SCRIPT: &str = include_str!("../gen/main.js");
 
 struct Args {
@@ -122,6 +124,11 @@ impl App {
                     }
                 }
             }
+            "win:font-size" => {
+                win::set_text_size(serde_json::from_str(json).unwrap_or(win::TEXT_SIZE));
+                win::zoom(self.ui.window(), MAIN_MIN);
+                self.charts.zoom();
+            }
             "replay:open" => {
                 let import = serde_json::from_str::<serde_json::Value>(json).is_ok_and(|v| v["importBattles"] == true);
                 dialog::pick_recording(move |path| {
@@ -188,6 +195,7 @@ impl App {
         self.ui.window().set_minimized(false);
         win::bring_to_front(self.ui.window());
         win::own_title_bar(self.ui.window(), frame_changed);
+        win::zoom(self.ui.window(), MAIN_MIN);
         self.engine.message("shown", "1");
     }
 }
@@ -255,6 +263,7 @@ fn main() -> Result<(), slint::PlatformError> {
     places::load(&args.windows);
     icons::open(&args.gamedata);
     let ui = MainWindow::new()?;
+    win::keep_zoom(ui.window());
     ui.global::<Shell>().set_version(args.version.as_str().into());
     let engine = start_engine("main", MAIN_SCRIPT, &args, |a, m| match m {
         Out::View(channel, json) => a.view(&channel, &json),
@@ -311,7 +320,10 @@ fn main() -> Result<(), slint::PlatformError> {
     if child {
         listen_to_backend();
     }
-    with_app(|a| win::own_title_bar(a.ui.window(), frame_changed));
+    with_app(|a| {
+        win::own_title_bar(a.ui.window(), frame_changed);
+        win::zoom(a.ui.window(), MAIN_MIN);
+    });
     let _snapshots = snapshot::serve(|name| {
         APP.with(|a| {
             let a = a.get()?;

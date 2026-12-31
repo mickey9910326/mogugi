@@ -225,7 +225,8 @@ const (
 
 func (a *app) scale() float64 {
 	dpi, _, _ := getDpiForWindow.Call(uintptr(a.window))
-	return float64(dpi) / 96
+	// The windows are drawn for text of 15 px and shown at 13 unless set otherwise.
+	return float64(dpi) / 96 * 13 / 15
 }
 
 func (a *app) openTab(i int) {
