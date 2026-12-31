@@ -14,3 +14,6 @@ export function trimFarmText(text: string): string;
 export const ASTROLOGY_SLOTS: [skill: number, slots: number][];
 /** The most pets a code can have. */
 export const PETS_MAX: number;
+/** The numbers of steps a combo card can have. */
+export const COMBO_STEPS: number[];
+export const EGO_LEVEL_MAX: number;
