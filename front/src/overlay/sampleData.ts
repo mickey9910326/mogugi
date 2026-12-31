@@ -1,3 +1,5 @@
+import type { FieldView } from '@/lib/fieldMarks';
+import type { TimerRow } from '@/lib/safeRoom';
 import type { DpsOverlayVM } from '@/lib/overlayModel';
 import { itemKey, type CcSection, type CooldownSection } from '@/lib/overlaySections';
 import type { TileVM } from '@/lib/overlayTiles';
@@ -53,6 +55,14 @@ export function sampleDps(): DpsOverlayVM {
             id: `s${i}`, name: SAMPLE_NAMES[i], dps: t / 83, total: t, share: t / sum, isSelf: i === 1,
         })),
     };
+}
+
+export function sampleTimers(): TimerRow[] {
+    return [{ name: '安全屋', sec: 8, part: 8 / 15 }];
+}
+
+export function sampleField(): FieldView {
+    return { rocks: [{ clock: 3, state: 'lit' }, { clock: 6, state: 'on' }, { clock: 9, state: 'lit' }, { clock: 12, state: 'on' }], orbs: [] };
 }
 
 export function sampleAlerts(): AlertItem[] {

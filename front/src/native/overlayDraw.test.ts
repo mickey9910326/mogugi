@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import type { TileVM } from '@/lib/overlayTiles';
-import { add, alertsBox, clusters, dpsBox, emptyLayer, fontChanged, gridBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
+import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, panelColor, sweepPath, textWidth, tilesBox, timersBox, wrap, type TileStyle } from './overlayDraw';
 
 // Every letter is half as wide as the text is high.
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
@@ -43,6 +43,39 @@ describe('tiles', () => {
         const rows = [{ id: '1', name: '甲', cells: [tile('a'), null] }, { id: '2', name: '乙', cells: [null, tile('b')] }];
         const b = gridBox(rows as never, () => '', style, opts, [], null);
         expect(b.keys.map(k => [k.key, k.r.l, k.r.t])).toEqual([['a', 13, 0], ['b', 55, 40]]);
+    });
+});
+
+describe('mechanics', () => {
+    const bg = 'rgba(1,2,3,0.5)';
+    it('rings a casting tile with dashes, not a border', () => {
+        const b = tilesBox([{ tile: tile('a', { state: 'casting' }), label: '' }], 99, style, { ...opts, bg: 'rgba(0,0,0,0)' }, [], null);
+        expect(b.layer.tiles[0]).toMatchObject({ border: -1, glow: false });
+        expect(b.layer.rects.length).toBeGreaterThan(8);
+        expect(b.layer.rects.every(r => r.color === 0xe0b040 && Math.min(r.w, r.h) === 2)).toBe(true);
+    });
+    it('shrinks a countdown bar and turns it warn within 10 s', () => {
+        const at = (sec: number, part: number) => timersBox([{ name: '安全屋', sec, part }], 4, 14, 200, bg);
+        expect(at(15, 1).layer.rects[1]).toMatchObject({ w: 184, color: 0x6b7280 });
+        expect(at(8, 0.5).layer.rects[1]).toMatchObject({ w: 92, color: 0xe8a33d });
+        expect(timersBox([], 4, 14, 200, bg).h).toBe(0);
+    });
+    it('fills a lit rock, and all done turns the ring', () => {
+        const box = (states: ('on' | 'lit' | 'done')[]) => fieldBox(
+            { rocks: states.map((state, i) => ({ clock: (i + 1) * 3, state })), orbs: [] }, 13, 440, bg, '#00ff00').layer.rects;
+        const some = box(['on', 'lit']);
+        expect([some[1].alpha, some[2].alpha]).toEqual([0, 1]);
+        expect(box(['done', 'done', 'done', 'done']).map(r => r.line)).toEqual(Array(5).fill(0x00ff00));
+    });
+    it('puts each orb\'s figures outside the ring on its side', () => {
+        const orb = (clock: number) => ({ clock, life: 175.8e6, max: 214.4e6 });
+        const b = fieldBox({ rocks: [], orbs: [orb(3), orb(7), orb(11)] }, 13, 440, bg, '#00ff00');
+        const [three, seven, eleven] = b.layer.texts.filter(t => t.text.includes('點'));
+        expect(three.text).toBe('3點 82% (175.8M/214.4M)');
+        expect(three.x).toBeGreaterThan(280);
+        for (const t of [seven, eleven]) expect(t.x + t.w).toBeLessThan(160);
+        expect(seven.y - eleven.y).toBeGreaterThan(seven.h);
+        expect(b.h).toBe(140);
     });
 });
 

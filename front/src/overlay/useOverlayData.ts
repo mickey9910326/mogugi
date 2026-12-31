@@ -8,13 +8,16 @@ import { isShown, type MemberKey } from '@/lib/memberFilter';
 import { currentParty, partyDuring } from '@/lib/partyRoster';
 import { emitDesktop, onDesktopEvent } from '@/lib/desktopBridge';
 import { createArcanaTracker } from '@/lib/arcana';
+import { castingNow } from '@/lib/castLive';
+import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
+import { createSafeRoom, SAFE_ROOM_BOSS, SAFE_ROOM_RACE, type SafeRoomActor, type TimerRow } from '@/lib/safeRoom';
 import { ARCANA_BY_SKILL } from '@/lib/arcanaTable';
 import { activeCondition, buildDpsOverlay, resolveOverlayTarget, type DpsOverlayVM } from '@/lib/overlayModel';
 import { layoutOf } from '@/lib/overlayComponents';
 import { isOverlayState, OV, type OverlayState } from '@/lib/overlayProtocol';
 import { loadOverlaySettings, normalizeOverlaySettings, type AlertRule, type OverlaySettings } from '@/lib/overlaySettings';
 import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId } from '@/lib/overlaySections';
-import { buildCcTiles, buildCooldownTiles, type Holder, type TileVM } from '@/lib/overlayTiles';
+import { addCastingTiles, buildCcTiles, buildCooldownTiles, type Holder, type TileVM } from '@/lib/overlayTiles';
 import { wsUrl } from '@/lib/runtimeEnv';
 import { createCooldownTracker } from '@/lib/skillCooldown';
 import { isKilled, titleBoss } from '@/lib/targets';
@@ -40,6 +43,10 @@ export interface OverlayData {
     bossPresent: Ref<boolean>;
     inDungeon: Ref<boolean>;
     alerts: Ref<AlertItem[]>;
+    /** Mechanic countdowns, soonest first. */
+    timers: Ref<TimerRow[]>;
+    /** Mechanic objects on the clock face. */
+    field: Ref<FieldView>;
     /** The backend replays a file: the overlay shows and tracks nothing. */
     replaying: Readonly<Ref<boolean>>;
 }
@@ -126,6 +133,13 @@ export function useOverlayData(): OverlayData {
     const cooldowns = createCooldownTracker();
     const arcana = createArcanaTracker(ARCANA_BY_SKILL);
     const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now);
+    const timers = ref<TimerRow[]>([]);
+    const field = ref<FieldView>(EMPTY_FIELD);
+    const safeRoom = createSafeRoom();
+    const fieldMarks = createFieldMarks();
+    let timerSig = '[]';
+    let fieldSig = JSON.stringify(EMPTY_FIELD);
+    let wasInDungeon = false;
     let alertKey = 0;
     // null until the main window announces; '' means all targets.
     let announced: string | null = null;
@@ -138,6 +152,7 @@ export function useOverlayData(): OverlayData {
         onSourceReset: () => {
             skipAll(); // actor cast lists outlive clear(): the old source's must never be counted
             tracker.reset(); cooldowns.reset(); arcana.reset(); alerts.value = []; speech.cancel();
+            safeRoom.reset(); fieldMarks.reset();
         },
     });
     function skipAll() {
@@ -258,9 +273,51 @@ export function useOverlayData(): OverlayData {
         const sig = sigOf(next);
         if (sig !== tileSig) { tileSig = sig; tiles.value = next; }
         if (am.currentOnly) dropRead(real);
+        computeMechanics(now);
 
         // Filtered after the tracker has stepped, so nothing held back here is caught up later.
         announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all') && inPlay(f, !!b && !alive)), step);
+    }
+
+    function setTimers(rows: TimerRow[]) {
+        const sig = JSON.stringify(rows);
+        if (sig !== timerSig) { timerSig = sig; timers.value = rows; }
+    }
+    function setField(view: FieldView) {
+        const sig = JSON.stringify(view);
+        if (sig !== fieldSig) { fieldSig = sig; field.value = view; }
+    }
+
+    // Undefined = no entity; null = dead or out of view.
+    function orbLife(id: string): OrbLife {
+        const a = actorManager.value.entityMap[id];
+        if (!a) return undefined;
+        return a.goneAt !== null || !isAlive(a) ? null : { life: a.lifeAt(null), max: a.maxLife };
+    }
+
+    function computeMechanics(now: number) {
+        const am = actorManager.value;
+        if (am.fieldMarks.length) am.fieldMarks.splice(0).forEach(fieldMarks.apply);
+        const dungeon = session.inDungeon.value;
+        // Leaving drops the marks, so a quick return does not bring them back.
+        if (!dungeon && wasInDungeon) fieldMarks.reset();
+        wasInDungeon = dungeon;
+        setField(dungeon ? fieldMarks.view(now, orbLife) : EMPTY_FIELD);
+
+        const cfg = settings.value.mechanics.safeRoom;
+        if (!dungeon || !cfg.enabled) { safeRoom.reset(); setTimers([]); return; }
+        const actors: SafeRoomActor[] = [];
+        for (const a of Object.values(am.entityMap)) {
+            if (a.raceId !== SAFE_ROOM_BOSS && a.raceId !== SAFE_ROOM_RACE) continue;
+            actors.push({ id: a.id, raceId: a.raceId, appearAt: a.appearAt, life: a.lifeAt(null), maxLife: a.maxLife, alive: isAlive(a) });
+        }
+        const next = safeRoom.step(actors, now, cfg.lead);
+        if (!next) { setTimers([]); return; }
+        const left = Math.max(0, next.remaining);
+        setTimers(left > cfg.from ? [] : [{ name: '安全屋', sec: Math.ceil(left), part: Math.round(left / cfg.from * 100) / 100 }]);
+        if (next.speak && cfg.voice && !settings.value.voice.muted) {
+            speech.say(`安全屋 ${Math.ceil(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
+        }
     }
 
     // In a dungeon a dead boss ends all reminders until the next one appears.
@@ -305,6 +362,11 @@ export function useOverlayData(): OverlayData {
             const holdersOf = id === 'burst' ? (item: CcItem) => item.id === 803 ? holders.ccBoss : undefined : undefined;
             out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf, actors: o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
         }
+        const am = actorManager.value;
+        if (am.castStarts.length) {
+            const casting = castingNow(am.castStarts, am.bardsongPulses, { ownerId: o.ownerId, party: o.party, now: Date.now() });
+            addCastingTiles(out.burst, s.burst.items, casting, { id: o.ownerId, name: nameOf(o.ownerId), isSelf: true });
+        }
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);
         const rows = cooldowns.rows(o.now, skills, o.ownerId).filter(r => !hiddenIn(r.id, 'cooldown'));
@@ -336,6 +398,11 @@ export function useOverlayData(): OverlayData {
         if (bossAlive.value) bossAlive.value = false;
         if (bossPresent.value) bossPresent.value = false;
         if (alerts.value.length) alerts.value = [];
+        actorManager.value.fieldMarks.length = 0;
+        safeRoom.reset();
+        fieldMarks.reset();
+        setTimers([]);
+        setField(EMPTY_FIELD);
     }
 
     let ticks = 0;
@@ -381,5 +448,5 @@ export function useOverlayData(): OverlayData {
         for (const c of Object.values(collectors)) dcManager.value.removeDamageCollector(c);
     });
 
-    return { settings, state, dps, tiles, bossAlive, bossPresent, inDungeon: session.inDungeon, alerts, replaying };
+    return { settings, state, dps, tiles, bossAlive, bossPresent, inDungeon: session.inDungeon, alerts, timers, field, replaying };
 }

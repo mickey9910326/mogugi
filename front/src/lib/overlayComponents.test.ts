@@ -37,6 +37,7 @@ describe('componentsOf', () => {
             ['dps', '簡易戰鬥資訊', 'dps'], ['ccBoss', 'BOSS CC', 'section'], ['ccSelf', '自身 CC', 'section'],
             ['ccParty', '隊伍 CC', 'section'], ['cooldown', '技能冷卻', 'section'], ['burst', '爆發提示', 'section'],
             ['misc', '雜項', 'section'], ['alerts', '提醒', 'alerts'],
+            ['timers', '機制倒數', 'timers'], ['field', '機制方位', 'field'],
         ]);
         expect(COMPONENTS[1]).toMatchObject({ section: 'ccBoss' });
         expect(COMPONENTS[0].defaultLayout).toEqual({ enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 });
@@ -55,7 +56,7 @@ describe('componentsOf', () => {
         ]);
         expect(units[0].name).toBe('BOSS CC・減物保');
         expect(units[0].defaultLayout).toEqual(UNIT);
-        expect(l.slice(0, 8).map(c => c.id)).toEqual(COMPONENTS.map(c => c.id));
+        expect(l.slice(0, 10).map(c => c.id)).toEqual(COMPONENTS.map(c => c.id));
     });
 
     it('a unit title takes the item name from the namer', () => {
@@ -65,7 +66,7 @@ describe('componentsOf', () => {
 
     // One-row panels are about 50px tall, an alert row 30px, the rest 200px.
     it('enabled default layouts do not overlap in 1280x720', () => {
-        const H: Record<string, number> = { ccBoss: 50, ccSelf: 50, ccParty: 50, burst: 50, cooldown: 50, misc: 50, alerts: 30 };
+        const H: Record<string, number> = { ccBoss: 50, ccSelf: 50, ccParty: 50, burst: 50, cooldown: 50, misc: 50, alerts: 30, timers: 40, field: 140 };
         const h = (id: string) => H[id] ?? 200;
         const vp = { w: 1280, h: 720 };
         const byId: Record<string, Rect> = {};

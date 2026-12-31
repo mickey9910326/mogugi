@@ -2,9 +2,11 @@
 // Positions are in stage units, before the scale setting.
 import { ref } from 'vue';
 import type { DpsOverlayVM } from '@/lib/overlayModel';
+import type { FieldView } from '@/lib/fieldMarks';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';
 import type { DpsLook } from '@/lib/overlaySections';
+import type { TimerRow } from '@/lib/safeRoom';
 import type { TileVM } from '@/lib/overlayTiles';
 import { formatDuration, humanReadableNumber } from '@/lib/util';
 import type { AlertItem } from '@/overlay/useOverlayData';
@@ -12,7 +14,7 @@ import { rgb } from './colors';
 
 export const C = {
     text: rgb('#d6d9df'), white: 0xffffff, accent: rgb('#e8a33d'), number: rgb('#f0c060'), deep: rgb('#0e1013'),
-    edit: rgb('#4f9fd6'), warn: rgb('#e0b040'), loud: rgb('#ffd75e'),
+    dim: rgb('#6b7280'), edit: rgb('#4f9fd6'), warn: rgb('#e0b040'), loud: rgb('#ffd75e'),
 };
 
 export interface DrawRect { x: number; y: number; w: number; h: number; color: number; alpha: number; radius: number; border: number; line: number }
@@ -157,6 +159,71 @@ export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, 
     return { h: y, ink: r, layer, keys: [] };
 }
 
+const TIMER_WARN_SEC = 10;
+
+export function timersBox(rows: TimerRow[], maxRows: number, size: number, width: number, bg: string): Box {
+    const layer = emptyLayer();
+    const h = size * LINE;
+    let y = 0;
+    for (const r of rows.slice(0, maxRows)) {
+        y += 3;
+        const warn = r.sec <= TIMER_WARN_SEC;
+        const sec = String(r.sec);
+        const w = Math.ceil(textWidth(sec, size, true, true) + 0.5);
+        text(layer, width - 8 - w, y, h, sec, size, { bold: true, mono: true, color: warn ? C.accent : C.text });
+        text(layer, 8, y, h, r.name, size, { w: Math.max(0, width - 22 - w), elide: true });
+        y += h;
+        rect(layer, { l: 8, t: y, w: (width - 16) * r.part, h: 3 }, warn ? C.accent : C.dim, 1, { radius: 1.5 });
+        y += 6;
+    }
+    const r = { l: 0, t: 0, w: width, h: y };
+    if (y) panelFirst(layer, r, bg);
+    return { h: y, ink: r, layer, keys: [] };
+}
+
+const RING = 60;
+
+/** 175.8M: one decimal keeps two orb figures short enough to sit beside the ring. */
+function shortLife(n: number): string {
+    const [unit, div] = n >= 1e9 ? ['B', 1e9] : n >= 1e6 ? ['M', 1e6] : ['K', 1e3];
+    return `${(n / (div as number)).toFixed(1)}${unit}`;
+}
+
+/** The clock face, 12 up: rocks on the ring, orbs on it with their figures outside. */
+export function fieldBox(vm: FieldView, size: number, width: number, bg: string, ok: string): Box {
+    const layer = emptyLayer();
+    if (!vm.rocks.length && !vm.orbs.length) return { h: 0, ink: { l: 0, t: 0, w: 0, h: 0 }, layer, keys: [] };
+    const cx = width / 2, cy = RING + 10;
+    const at = (clock: number, r: number) => ({ x: cx + r * Math.sin(clock * Math.PI / 6), y: cy - r * Math.cos(clock * Math.PI / 6) });
+    const circle = (p: { x: number; y: number }, r: number, color: number, alpha: number, line: number) =>
+        rect(layer, { l: p.x - r, t: p.y - r, w: 2 * r, h: 2 * r }, color, alpha, { radius: r, border: 2, line });
+    const done = vm.rocks.length === 4 && vm.rocks.every(r => r.state === 'done');
+    const okColor = rgb(ok);
+    const back = panelColor(bg);
+    circle({ x: cx, y: cy }, RING, back.color, back.alpha, done ? okColor : C.dim);
+    let ink: Rect = { l: cx - RING - 8, t: 0, w: 2 * RING + 16, h: 2 * cy };
+    for (const clock of new Set([...vm.rocks, ...vm.orbs].map(m => m.clock))) {
+        const p = at(clock, RING - 18);
+        text(layer, p.x - 10, p.y - 7, 14, String(clock), 10, { w: 20, center: true, alpha: 0.55 });
+    }
+    for (const r of vm.rocks) {
+        const color = done ? okColor : r.state === 'on' ? C.text : C.accent;
+        circle(at(r.clock, RING), 8, color, r.state === 'on' && !done ? 0 : 1, color);
+    }
+    for (const o of vm.orbs) {
+        const p = at(o.clock, RING);
+        circle(p, 6, C.warn, 1, C.warn);
+        if (o.life === null || !o.max) continue;
+        const s = `${o.clock}點 ${Math.ceil(o.life / o.max * 100)}% (${shortLife(o.life)}/${shortLife(o.max)})`;
+        const w = Math.ceil(textWidth(s, size, true) + 0.5);
+        const x = o.clock < 6 ? cx + RING + 10 : cx - RING - 10 - w;
+        const h = size * LINE;
+        text(layer, x, p.y - h / 2, h, s, size, { bold: true, w, color: C.white });
+        ink = union(ink, { l: x, t: p.y - h / 2, w, h });
+    }
+    return { h: 2 * cy, ink, layer, keys: [] };
+}
+
 export interface TileStyle { px: number; dim: number; textPx: number; highlight: { warn: string; gone: string; ok: string } }
 
 /** The part of the icon still covered by a cooldown, clockwise from the top, as a polygon in a 100 px square. */
@@ -177,6 +244,20 @@ const labelSize = (s: TileStyle) => s.textPx - 1;
 const tileWidth = (label: string, s: TileStyle) => Math.max(s.px, Math.min(label ? Math.ceil(textWidth(label, labelSize(s))) : 0, s.px + 4));
 const tileHeight = (label: string, s: TileStyle) => s.px + (label ? 1 + labelSize(s) * 1.2 : 0);
 
+/** A dashed border of small rects: add() keeps rects and scales them, not paths. */
+function dashedRing(l: Layer, r: Rect): void {
+    const gap = 3, line = 2;
+    const n = Math.max(3, Math.round((r.w + gap) / 9));
+    const on = (r.w - (n - 1) * gap) / n;
+    for (let i = 0; i < n; i++) {
+        const at = i * (on + gap);
+        for (const d of [
+            { l: r.l + at, t: r.t, w: on, h: line }, { l: r.l + at, t: r.t + r.h - line, w: on, h: line },
+            { l: r.l, t: r.t + at, w: line, h: on }, { l: r.l + r.w - line, t: r.t + at, w: line, h: on },
+        ]) rect(l, d, C.warn, 1);
+    }
+}
+
 /** Draws a tile with its top left corner at x, y. */
 export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: number, s: TileStyle): Rect {
     const w = tileWidth(label, s);
@@ -192,6 +273,7 @@ export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: numbe
         sweep: t.state === 'cooling' ? sweepPath(t.mask) : '', border: color, glow: color >= 0, sec: t.sec, unit: 1,
         secw: t.sec ? Math.ceil(textWidth(t.sec, 12, true, true)) + 4 : 0, badge: marked ? color : -1, ink: marked ? C.deep : C.white,
     });
+    if (t.state === 'casting') dashedRing(l, { l: x + (w - s.px) / 2 - 2, t: y - 2, w: s.px + 4, h: s.px + 4 });
     if (label) {
         const size = labelSize(s);
         const full = textWidth(label, size);

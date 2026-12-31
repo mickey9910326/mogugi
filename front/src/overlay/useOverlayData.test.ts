@@ -821,3 +821,56 @@ describe('applyAlerts', () => {
         expect(keys(run([item(1)], { rules: [] }))).toEqual([1]);
     });
 });
+
+describe('useOverlayData, casts and mechanics', () => {
+    const ev = (e: object) => actorManager.value.onEvent(e as unknown as eventBase);
+    const me = (At: number) => ev({ EventId: 14, At, Id: 'me', Name: 'Me' });
+    const burstOn = () => {
+        const s = defaultOverlaySettings();
+        for (const i of s.burst.items) i.enabled = true;
+        fire(OV.settings, s);
+    };
+    const cast = (Id: string, SkillId: number) => ev({ EventId: 47, At: Math.floor(Date.now() / 1000), Id, SkillId, Ms: Date.now() });
+    beforeEach(() => vi.setSystemTime(1_000_000_000));
+
+    it('shows a preparing tile while the owner starts 戰吼, the active one once on', async () => {
+        await mountHook();
+        burstOn();
+        appear('me', 8001, 100);
+        me(100);
+        cast('me', 10003);
+        await tick(250);
+        expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'casting', sec: '10', label: '起唱中', faint: false }]);
+        ev({ EventId: 25, At: Math.floor(Date.now() / 1000), Id: 'me', Targets: ['me'], Stop: false });
+        await tick(250);
+        expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'warn' }]);
+    });
+
+    it('counts 安全屋 down in a dungeon and speaks once', async () => {
+        await mountHook();
+        sessionMock.inDungeon.value = true;
+        const now = Math.floor(Date.now() / 1000);
+        appear('boss', 7615, now);
+        await tick(250);
+        expect(data.timers.value).toMatchObject([{ name: '安全屋', sec: 9 }]);
+        await tick(3000);
+        expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(['安全屋 9 秒']);
+        sessionMock.inDungeon.value = false;
+        await tick(250);
+        expect(data.timers.value).toEqual([]);
+    });
+
+    it('marks rocks and drops an orb that left view', async () => {
+        await mountHook();
+        sessionMock.inDungeon.value = true;
+        const At = Math.floor(Date.now() / 1000);
+        ev({ EventId: 48, At, Id: 'r', Kind: 'rock', Clock: 3, State: 'on' });
+        appear('o', 7616, At);
+        ev({ EventId: 48, At, Id: 'o', Kind: 'orb', Clock: 7, State: 'on' });
+        await tick(250);
+        expect(data.field.value).toEqual({ rocks: [{ clock: 3, state: 'on' }], orbs: [{ clock: 7, life: null, max: null }] });
+        ev({ EventId: 2, At, Id: 'o' });
+        await tick(250);
+        expect(data.field.value.orbs).toEqual([]);
+    });
+});

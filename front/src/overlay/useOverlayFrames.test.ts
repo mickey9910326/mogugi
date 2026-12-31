@@ -741,7 +741,7 @@ describe('useOverlayFrames', () => {
         expect(bridge.emit).toHaveBeenCalledWith('overlay:set-locked', { locked: true });
         await w!.find('[data-reset]').trigger('click');
         const s = sets();
-        expect(s.map(x => x.id)).toEqual(['dps', 'ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc', 'alerts']);
+        expect(s.map(x => x.id)).toEqual(['dps', 'ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc', 'alerts', 'timers', 'field']);
         expect(removes()).toEqual(['cooldown-59005']);
         expect(s[1].layout).toEqual({ enabled: false, anchor: 'tl', x: 249, y: 107, width: 300, maxRows: 1 });
         expect(s[2].layout.dock ?? '').toBe('');

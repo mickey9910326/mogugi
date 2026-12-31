@@ -1,10 +1,12 @@
 import type { EntityActor } from '@/eventActor';
+import { BARDSONG_CC_ID } from './bardsongTrack';
+import type { Casting } from './castLive';
 import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
 import { itemKey, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
 
-export type TileState = 'ok' | 'warn' | 'safe' | 'gone' | 'cooling' | 'ready';
+export type TileState = 'ok' | 'warn' | 'safe' | 'gone' | 'cooling' | 'ready' | 'casting';
 export interface TileVM {
     key: string; holderId: string; label: string; icon: IconRef;
     /** Parts of `label` kept apart; `fixedLabel` marks a label (the 信念值 clock) that never changes. */
@@ -20,6 +22,8 @@ export interface Holder { id: string; name: string; isSelf: boolean }
 
 // Same sentinel as eventActor: a DisableAt this far out means "never expires".
 const NO_EXPIRY_SEC = 1e12;
+// 崩壞的波動 as a CC on the boss.
+const WAVE_CC = 803;
 
 const arcanaHidden = (arcana: number[], own: number | null): boolean =>
     arcana.length > 0 && (own === null || !arcana.includes(own));
@@ -79,6 +83,23 @@ export function buildCcTiles(sec: CcSection, i: {
         out.set(key, tiles);
     }
     return out;
+}
+
+/** A preparing tile for each burst item being cast and not active yet. */
+export function addCastingTiles(map: Map<string, TileVM[]>, items: CcItem[], casting: Casting, holder: Holder): void {
+    for (const item of items) {
+        const key = itemKey(item);
+        // Absent = the item is off or hidden.
+        if (map.get(key)?.length !== 0) continue;
+        const warcry = item.ids.includes(BARDSONG_CC_ID) ? casting.warcry : null;
+        const wave = casting.wave && item.ids.includes(WAVE_CC);
+        if (warcry === null && !wave) continue;
+        const label = wave ? '施放中' : '起唱中';
+        map.set(key, [{
+            key, holderId: holder.id, holderName: holder.name, isSelf: holder.isSelf, label, itemLabel: label, fixedLabel: true,
+            icon: item.icon, sec: wave ? '' : String(warcry), state: 'casting', hl: false, faint: false, mask: 0,
+        }]);
+    }
 }
 
 /** Rounded up, so a cooldown never reads 0 while it is still running. */

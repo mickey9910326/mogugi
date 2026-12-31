@@ -3,7 +3,7 @@ import type { ComponentId, OverlayLayout, OverlayState } from './overlayProtocol
 import type { OverlaySettings } from './overlaySettings';
 import { itemKey, unitId, type CcItem, type CooldownItem, type SectionId } from './overlaySections';
 
-export type ComponentKind = 'dps' | 'section' | 'unit' | 'group' | 'alerts';
+export type ComponentKind = 'dps' | 'section' | 'unit' | 'group' | 'alerts' | 'timers' | 'field';
 
 export interface ComponentDef {
     id: ComponentId;
@@ -23,15 +23,20 @@ export type ItemNamer = (section: SectionId, key: string, item: CcItem | Cooldow
 
 /** Draw order of the sections. */
 export const SECTION_ORDER: readonly SectionId[] = ['ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc'];
-export const COMPONENT_NAMES: Record<SectionId | 'dps' | 'alerts', string> = {
+export const COMPONENT_NAMES: Record<SectionId | FixedId, string> = {
     dps: '簡易戰鬥資訊', ccBoss: 'BOSS CC', ccSelf: '自身 CC', ccParty: '隊伍 CC',
     cooldown: '技能冷卻', burst: '爆發提示', misc: '雜項', alerts: '提醒',
+    timers: '機制倒數', field: '機制方位',
 };
 
-const FIXED: Record<'dps' | 'alerts', OverlayLayout> = {
+type FixedId = 'dps' | 'alerts' | 'timers' | 'field';
+const FIXED: Record<FixedId, OverlayLayout> = {
     dps: { enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 },
     alerts: { enabled: false, anchor: 'tr', x: -765, y: 33, width: 320, maxRows: 4 },
+    timers: { enabled: true, anchor: 'center', x: 0, y: -200, width: 200, maxRows: 4 },
+    field: { enabled: true, anchor: 'center', x: 330, y: -60, width: 440, maxRows: 1 },
 };
+const isFixedId = (id: ComponentId): id is FixedId => Object.hasOwn(FIXED, id);
 
 const PRESET: Record<string, OverlayLayout> = {
     ccBoss: { enabled: false, anchor: 'tl', x: 249, y: 107, width: 300, maxRows: 1 },
@@ -51,7 +56,7 @@ const NEW_WIDGET: OverlayLayout = { enabled: true, anchor: 'center', x: 0, y: 0,
 const isUnitId = (id: ComponentId) => SECTION_ORDER.some(s => id.startsWith(s + '-'));
 
 export function defaultLayoutOf(id: ComponentId): OverlayLayout {
-    if (id === 'dps' || id === 'alerts') return FIXED[id];
+    if (isFixedId(id)) return FIXED[id];
     return PRESET[id] ?? (isUnitId(id) ? UNIT : NEW_WIDGET);
 }
 
@@ -64,7 +69,7 @@ const labelOf: ItemNamer = (_s, key, item) => ('label' in item && item.label) ||
 export function componentsOf(
     s: OverlaySettings, layouts: OverlayState['layout'] | undefined, nameOf: ItemNamer = labelOf,
 ): ComponentDef[] {
-    const fixed = (id: 'dps' | 'alerts'): ComponentDef =>
+    const fixed = (id: FixedId): ComponentDef =>
         ({ id, name: COMPONENT_NAMES[id], kind: id, defaultLayout: FIXED[id] });
     const sections = SECTION_ORDER.map((sec): ComponentDef =>
         ({ id: sec, name: COMPONENT_NAMES[sec], kind: 'section', defaultLayout: PRESET[sec], section: sec }));
@@ -86,7 +91,7 @@ export function componentsOf(
             });
         }
     }
-    return [fixed('dps'), ...sections, fixed('alerts'), ...units];
+    return [fixed('dps'), ...sections, fixed('alerts'), fixed('timers'), fixed('field'), ...units];
 }
 
 export function layoutOf(id: ComponentId, stored: OverlayState['layout'] | undefined): OverlayLayout {

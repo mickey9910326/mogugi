@@ -14,7 +14,7 @@ import { onHost } from './prelude';
 import { onActions, publish } from './view';
 import { mount } from './vue';
 import {
-    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fontChanged, gridBox, rect, text, tilesBox, textWidth, union,
+    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fieldBox, fontChanged, gridBox, rect, text, tilesBox, textWidth, timersBox, union,
     type Box, type Layer, type TileStyle,
 } from './overlayDraw';
 
@@ -75,6 +75,8 @@ export function start(): void {
             if (c.kind === 'alerts') {
                 return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg);
             }
+            if (c.kind === 'timers') return timersBox(f.timerRows(c), lay.maxRows, fontPxOf(s, c), width, bg);
+            if (c.kind === 'field') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
             const style = styleOf(c);
             const o = { title: f.titleOf(c), textPx: style.textPx, bg, pad: padOf(s, c, layouts.value), editing: editing.value };
             const rows = f.grids.value[c.id];

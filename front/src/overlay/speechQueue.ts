@@ -3,6 +3,8 @@ import type { VoiceSettings } from '@/lib/overlaySettings';
 const MAX_WAIT_MS = 5000;
 const MIN_STUCK_MS = 10_000;
 const STUCK_MS_PER_CHAR = 600;
+// A sound's length is unknown here; `text` says nothing about it.
+const SOUND_STUCK_MS = 60_000;
 const FALLBACK_LANG = 'zh-TW';
 
 /** `sound`: a .wav played instead, `text` the fallback. `first`: ahead of the others waiting. */
@@ -69,7 +71,7 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
             if (finished || mine !== epoch) return;
             synth.cancel();
             done();
-        }, Math.max(MIN_STUCK_MS, text.length * STUCK_MS_PER_CHAR));
+        }, item.sound ? SOUND_STUCK_MS : Math.max(MIN_STUCK_MS, text.length * STUCK_MS_PER_CHAR));
         synth.speak(u);
     }
 

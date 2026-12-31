@@ -24,9 +24,11 @@ export interface RegionPick { import: boolean; position: boolean }
 export interface LayoutOps { saves: Record<string, OverlayLayout>; removes: string[] }
 export interface MergeResult extends LayoutOps { settings: OverlaySettings }
 
+/** Frames the 提醒 region carries. */
+const ALERT_IDS: readonly string[] = ['alerts', 'timers', 'field'];
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 const ANCHORS: readonly string[] = ['tl', 'tr', 'bl', 'br', 'center'];
-const FIXED_IDS = ['dps', 'alerts', ...SECTION_ORDER];
+const FIXED_IDS = ['dps', ...ALERT_IDS, ...SECTION_ORDER];
 const MAX_ORDER = 64;
 /** Go's maxOverlayFrame; the limit is in UTF-8 bytes. */
 export const MAX_FRAME_LEN = 2048;
@@ -39,7 +41,8 @@ const inRange = (v: unknown, lo: number, hi: number): v is number =>
     typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
 export function regionOfLayoutId(id: string): RegionId | null {
-    if (id === 'dps' || id === 'alerts') return id;
+    if (id === 'dps') return id;
+    if (ALERT_IDS.includes(id)) return 'alerts';
     for (const sec of SECTION_ORDER) {
         if (id === sec) return sec;
         if (id.startsWith(sec + '-') && ID_RE.test(id.slice(sec.length + 1))) return sec;
@@ -159,6 +162,11 @@ export function mergeImport(
             delete main.order;
             if (theirs.order) main.order = theirs.order;
             target[r.id] = main;
+            for (const id of r.id === 'alerts' ? ALERT_IDS.slice(1) : []) {
+                const mine = layoutOf(id, ownLayouts);
+                const { enabled } = layoutOf(id, sent);
+                if (enabled !== mine.enabled) target[id] = { ...mine, enabled };
+            }
         }
     }
     repairDocks(target);

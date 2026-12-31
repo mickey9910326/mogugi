@@ -48,6 +48,7 @@ export function frameName(s: OverlaySettings, c: ComponentDef, layouts: Layouts)
 export function bgOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): string {
     if (c.kind === 'alerts') return rgba(s.alerts.bg, s.alerts.opacity);
     if (c.kind === 'dps') return panel(s.dpsLook.bg ?? s.general.bg);
+    if (c.kind === 'timers' || c.kind === 'field') return panel(s.general.bg);
     return panel(frameLook(s, c, layouts).bg ?? s.general.bg);
 }
 
@@ -68,12 +69,13 @@ export function labelOf(t: TileVM, look: SectionLook, byMember: boolean): string
 export function fontPxOf(s: OverlaySettings, c: ComponentDef): number {
     if (c.kind === 'dps') return dpsFontPx(s.dpsLook);
     if (c.kind === 'alerts') return FONT_PX[s.alerts.fontSize];
+    if (c.kind === 'field') return 13;
     return 14;
 }
 
-/** Text size of a section or pulled frame; dps and alerts keep their own fonts. */
+/** Text size of a section or pulled frame; the other frames keep their own fonts. */
 export function textPxOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): number | undefined {
-    if (c.kind === 'dps' || c.kind === 'alerts') return undefined;
+    if (!c.section) return undefined;
     return textPx(frameLook(s, c, layouts));
 }
 
