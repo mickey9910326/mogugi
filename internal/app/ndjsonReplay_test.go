@@ -47,6 +47,15 @@ func sampleEvents() []event.IEvent {
 		&event.EventOwnerEquipment{EventBase: evBase(event.EventIdOwnerEquipment, "1"), Items: []event.EquipmentItem{{Pocket: 1, EID: "9", Item: map[string]any{"k": "v"}}}},
 		&event.EventOwnerStats{EventBase: evBase(event.EventIdOwnerStats, "1"), Panel: packet.Panel{}},
 		&event.EventBardsongPulse{EventBase: evBase(event.EventIdBardsongPulse, "1"), Targets: []string{"2", "3"}, Stop: true},
+		&event.EventEntityLife{EventBase: evBase(event.EventIdEntityLife, "1"), Life: 5e5},
+		&event.EventEntityDeath{EventBase: evBase(event.EventIdEntityDeath, "1"), Dead: true},
+		&event.EventEntityInvincible{EventBase: evBase(event.EventIdEntityInvincible, "1"), On: true},
+		&event.EventClockShift{EventBase: evBase(event.EventIdClockShift, "1"), ShiftSec: 1.5, Gen: 2},
+		&event.EventTuairim{EventBase: evBase(event.EventIdTuairim, "1")},
+		&event.EventChestOpened{EventBase: evBase(event.EventIdChestOpened, "1"), Items: []event.ChestItem{{ItemClass: 9, Count: 2, Enchant: 3}}},
+		&event.EventPartyChest{EventBase: evBase(event.EventIdPartyChest, "1"), Members: []string{"1"}, Items: []event.PartyChestItem{{ItemClass: 9, Count: 2, Winner: "1"}}, Done: true},
+		&event.EventGameMessage{EventBase: evBase(event.EventIdGameMessage, "1"), AtMs: 5, Opcode: "526C", Type: "-", From: "f", SenderKind: "npc", Message: "m"},
+		&event.EventParty{EventBase: evBase(event.EventIdParty, "1"), Members: []event.PartyMember{{Id: "1", Name: "n"}}},
 		&event.EventOwnerProfile{EventBase: evBase(event.EventIdOwnerProfile, "1"), Profile: packet.OwnerProfile{
 			Titles:     &packet.OwnerTitles{TitleId: 10700, OptionTitleId: 9180},
 			Talent:     &packet.OwnerTalent{GrandmasterTalentId: 10, OwnedTitleIds: []uint16{20016}},
@@ -72,15 +81,13 @@ func TestNdjsonRoundTrip(t *testing.T) {
 		}
 	}
 	// A new event type appended to lib/event must get a sample and a decoder.
-	for id := event.EventId(1); id <= event.EventIdBardsongPulse; id++ {
-		if !seen[id] {
+	for id := event.EventId(1); id <= event.EventIdParty; id++ {
+		unused := id > event.EventIdTuairim && id < event.EventIdChestOpened
+		if !unused && !seen[id] {
 			t.Errorf("no sample for event id %d", id)
 		}
 	}
-	if !seen[event.EventIdOwnerProfile] {
-		t.Error("no sample for EventOwnerProfile")
-	}
-	if got, err := decodeNdjsonEvent([]byte(`{"EventId":26}`)); got != nil || err != nil {
+	if got, err := decodeNdjsonEvent([]byte(`{"EventId":47}`)); got != nil || err != nil {
 		t.Errorf("event id past the last known must be skipped, got %v %v", got, err)
 	}
 }

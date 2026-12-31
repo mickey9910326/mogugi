@@ -53,6 +53,8 @@ var ndjsonDecoders = map[event.EventId]func() event.IEvent{
 	event.EventIdOwnerEquipment:            func() event.IEvent { return &event.EventOwnerEquipment{} },
 	event.EventIdOwnerStats:                func() event.IEvent { return &event.EventOwnerStats{} },
 	event.EventIdBardsongPulse:             func() event.IEvent { return &event.EventBardsongPulse{} },
+	event.EventIdEntityLife:                func() event.IEvent { return &event.EventEntityLife{} },
+	event.EventIdEntityDeath:               func() event.IEvent { return &event.EventEntityDeath{} },
 	event.EventIdEntityInvincible:          func() event.IEvent { return &event.EventEntityInvincible{} },
 	event.EventIdClockShift:                func() event.IEvent { return &event.EventClockShift{} },
 	event.EventIdOwnerProfile:              func() event.IEvent { return &event.EventOwnerProfile{} },
