@@ -186,9 +186,20 @@ func (t *eventPublisher) handleParty(p *packet.GamePacket) {
 	if own {
 		e = t.partyEventLocked(p.Id)
 	}
+	// Started inside a dungeon, nothing else names the character until it leaves.
+	self := ""
+	if t.ownerId == 0 && isOwnCharacterId(p.Id) {
+		id := strconv.FormatUint(p.Id, 10)
+		if i := slices.IndexFunc(r.members, func(m event.PartyMember) bool { return m.Id == id }); i >= 0 {
+			self = r.members[i].Name
+		}
+	}
 	t.Unlock()
 	if e != nil {
 		t.publish(e)
+	}
+	if self != "" {
+		t.setOwnerCharacter(p.Id, self) // publishes the roster too
 	}
 }
 

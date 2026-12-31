@@ -349,6 +349,36 @@ func TestDungeonAppearSeedsUnknownRoster(t *testing.T) {
 	}
 }
 
+// Started inside a dungeon: no login or warp names the character until it
+// leaves, so its own member record must, or the fight's roster comes too late.
+func TestOwnMemberRecordNamesTheOwner(t *testing.T) {
+	const me = 4503599630022047
+	p := newEventPublisherForTest(t)
+	p.ownerId = 0
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberUpdate, me, 100,
+		"4:18014458639025227 3:2 4:4503599632926878 6:second 1:1 3:35012"))
+	if got := takeParties(p); len(got) != 0 || p.ownerId != 0 {
+		t.Fatalf("named by another member: owner %d, rosters %+v", p.ownerId, got)
+	}
+	p.packetAt.Store(110)
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberUpdate, me, 110,
+		"4:18014458639025227 3:1 4:4503599630022047 6:myself 1:1 3:35012"))
+	got := takeParties(p)
+	if p.ownerId != me || p.ownerName != "myself" {
+		t.Fatalf("owner = %d %q", p.ownerId, p.ownerName)
+	}
+	if len(got) != 1 || got[0].At != 110 || len(got[0].Members) != 2 {
+		t.Fatalf("rosters = %+v", got)
+	}
+
+	// A second client's records do not take over.
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberUpdate, 4503599632926878, 120,
+		"4:18014458639025227 3:1 4:4503599632926878 6:second 1:1 3:35012"))
+	if p.ownerId != me {
+		t.Fatal("another client's record took over")
+	}
+}
+
 // Started mid-party: another member leaving and coming back tells nothing
 // about the rest, whom the next updates or a dungeon must still seed.
 func TestMemberLeavingKeepsAnUnknownRosterOpen(t *testing.T) {
