@@ -13,12 +13,12 @@ import (
 	"github.com/mickey9910326/mogugi/lib/event"
 )
 
-func TestDungeonLogFilenameOmitsTier(t *testing.T) {
+func TestDungeonLogFilenameHoldsThePlayer(t *testing.T) {
 	dir := t.TempDir()
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Close()
@@ -28,9 +28,6 @@ func TestDungeonLogFilenameOmitsTier(t *testing.T) {
 		t.Fatalf("got %d files", len(names))
 	}
 	base := filepath.Base(names[0])
-	if strings.Contains(base, "NRD_3S") {
-		t.Fatalf("filename %q must not carry the tier", base)
-	}
 	if !strings.Contains(base, "地域磨菇") {
 		t.Fatalf("filename %q lost the player segment", base)
 	}
@@ -42,7 +39,7 @@ func TestDungeonLogMetaCarriesLocalTime(t *testing.T) {
 
 	at := time.Date(2026, 8, 17, 9, 5, 3, 0, time.FixedZone("TW", 8*3600))
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "磨菇", at, 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "磨菇", at, 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Close()
@@ -71,7 +68,7 @@ func TestDungeonLogWritesMetaFirstLine(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "packet_capture_20260820_160455.pcapng", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "packet_capture_20260820_160455.pcapng", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Close()
@@ -87,7 +84,7 @@ func TestDungeonLogWritesMetaFirstLine(t *testing.T) {
 	if err := json.Unmarshal(sc.Bytes(), &meta); err != nil {
 		t.Fatalf("first line is not meta json: %v", err)
 	}
-	if meta.Kind != "meta" || meta.Tier != "NRD_1S" || meta.Player != "地域磨菇" {
+	if meta.Kind != "meta" || meta.PlayerId != "1" || meta.Player != "地域磨菇" {
 		t.Fatalf("meta = %+v", meta)
 	}
 	if meta.Version == "" || meta.MissionId != 717000 {
@@ -98,8 +95,6 @@ func TestDungeonLogWritesMetaFirstLine(t *testing.T) {
 	}
 }
 
-// A blank tier (most historical map-changes carry no dynamic-region base)
-// must still produce a valid, non-collapsing filename and a readable meta.
 // bytesIndexByte: first-line boundary for the meta parse below.
 func bytesIndexByte(b []byte) int {
 	for i, c := range b {
@@ -110,32 +105,19 @@ func bytesIndexByte(b []byte) int {
 	return len(b)
 }
 
-func TestDungeonLogEmptyTierFallsBackToUnknown(t *testing.T) {
-	dir := t.TempDir()
-	dungeonLogDirPath = dir
-
+// Messages have their own log; a shared record must not carry chats.
+func TestDungeonLogLeavesMessagesOut(t *testing.T) {
+	dungeonLogDirPath = t.TempDir()
+	msg := &event.EventGameMessage{EventBase: event.EventBase{EventId: event.EventIdGameMessage, Id: "2"}, Message: "secret"}
 	var d dungeonLog
-	if err := d.Open("brileith", "", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
-		t.Fatalf("open: %v", err)
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, []event.IEvent{msg}); err != nil {
+		t.Fatal(err)
 	}
+	d.Write([]event.IEvent{msg, hitOn("b1", 1786800001)})
+	name := d.fd.Name()
 	d.Close()
-
-	// The fallback now lives in the meta line only, not the filename.
-	names, _ := filepath.Glob(filepath.Join(dir, "*.ndjson"))
-	if len(names) != 1 {
-		t.Fatalf("got %d files", len(names))
-	}
-
-	f, _ := os.Open(names[0])
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Scan()
-	var meta dungeonLogMeta
-	if err := json.Unmarshal(sc.Bytes(), &meta); err != nil {
-		t.Fatalf("meta: %v", err)
-	}
-	if meta.Tier != "unknown" {
-		t.Fatalf("meta.Tier = %q, want %q", meta.Tier, "unknown")
+	if got := readAllBattle(t, name); strings.Contains(got, "secret") || !strings.Contains(got, `"EventId":3`) {
+		t.Errorf("record = %s", got)
 	}
 }
 
@@ -151,7 +133,7 @@ func TestDungeonLogMetaPrecedesInitialEvents(t *testing.T) {
 		Name:      "地域磨菇",
 	}}
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", initial); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, initial); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Close()
@@ -231,7 +213,7 @@ func TestDungeonLogSummaryPerStageFights(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	p1, p2, b2, pcA, pcB, pet := "900", "901", "902", "100", "101", "102"
@@ -308,7 +290,7 @@ func TestDungeonLogSummaryPhase1Wipe(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -339,7 +321,7 @@ func TestDungeonLogNoBossWritesEmptyMarker(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{mkAppear("100", 10001, "毛毛", "", 1000)})
@@ -362,7 +344,7 @@ func TestDungeonLogSummaryCleared(t *testing.T) {
 
 	run := func(down bool) bossFight {
 		var d dungeonLog
-		if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+		if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 			t.Fatalf("open: %v", err)
 		}
 		evs := []event.IEvent{
@@ -407,7 +389,7 @@ func TestDungeonLogFilenameStampFormat(t *testing.T) {
 
 	var d dungeonLog
 	at := time.Date(2026, 8, 19, 21, 5, 7, 0, time.Local)
-	if err := d.Open("brileith", "MRD_1S", "地域磨菇", at, 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", at, 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Close()
@@ -424,7 +406,7 @@ func TestDungeonLogSummaryTrainingDummy(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("training", "x", "地域磨菇", time.Unix(1786800000, 0), 730017, "", "", nil); err != nil {
+	if err := d.Open("training", "1", "地域磨菇", time.Unix(1786800000, 0), 730017, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -458,7 +440,7 @@ func TestDungeonLogSummaryRegretPractice(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("training", "x", "地域磨菇", time.Unix(1786800000, 0), 730017, "", "", nil); err != nil {
+	if err := d.Open("training", "1", "地域磨菇", time.Unix(1786800000, 0), 730017, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -494,7 +476,7 @@ func TestDungeonLogSummaryMusicBuffMaxPctWins(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -535,7 +517,7 @@ func TestDungeonLogSummaryMusicBuffPreWindowOverlapCounted(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -565,7 +547,7 @@ func TestDungeonLogSummaryMusicBuffDisableEndsBeforeFightNotCounted(t *testing.T
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -595,7 +577,7 @@ func TestDungeonLogSummaryMusicBuffDisableAtZeroFallsBackToWindow(t *testing.T) 
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -627,7 +609,7 @@ func TestDungeonLogSummaryMusicBuffOmittedWhenAbsent(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -651,7 +633,7 @@ func TestDungeonLogSkipsCaptureStatus(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -697,7 +679,7 @@ func TestDungeonLogSummaryCromBasAbyss(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("crombas_abyss", "NTD_dungeon", "地域磨菇", time.Unix(1786800000, 0), 718000, "", "", nil); err != nil {
+	if err := d.Open("crombas_abyss", "1", "地域磨菇", time.Unix(1786800000, 0), 718000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	d.Write([]event.IEvent{
@@ -737,7 +719,7 @@ func TestDungeonLogSummaryActiveDps(t *testing.T) {
 	dungeonLogDirPath = dir
 
 	var d dungeonLog
-	if err := d.Open("brileith", "MRD_1S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	boss, pc := "900", "100"
@@ -787,7 +769,7 @@ func TestBackfillDecodesInvincibleDisable(t *testing.T) {
 		`{"EventId":5,"At":1090,"Id":"900","CCId":277}`,
 		`{"EventId":3,"At":1100,"Id":"100","TargetId":"900","SkillId":59166,"Damage":5000}`,
 	}
-	acc := newRunAccum("brileith", "MRD_1S")
+	acc := newRunAccum("brileith")
 	for _, l := range lines {
 		if e := decodeDungeonEvent([]byte(l)); e != nil {
 			acc.observe(e)
@@ -818,7 +800,7 @@ func TestBackfillDecodesInvincibleFlag(t *testing.T) {
 		`{"EventId":28,"At":1090,"Id":"900","On":false}`,
 		`{"EventId":3,"At":1100,"Id":"100","TargetId":"900","SkillId":59166,"Damage":5000}`,
 	}
-	acc := newRunAccum("brileith", "MRD_3S")
+	acc := newRunAccum("brileith")
 	for _, l := range lines {
 		if e := decodeDungeonEvent([]byte(l)); e != nil {
 			acc.observe(e)
@@ -844,7 +826,7 @@ func TestSummaryCountsBossInvincibleCondition(t *testing.T) {
 		`{"EventId":5,"At":1090,"Id":"900","CCId":91000}`,
 		`{"EventId":3,"At":1100,"Id":"100","TargetId":"900","SkillId":59166,"Damage":7500}`,
 	}
-	acc := newRunAccum("brileith", "MRD_3S")
+	acc := newRunAccum("brileith")
 	for _, l := range lines {
 		if e := decodeDungeonEvent([]byte(l)); e != nil {
 			acc.observe(e)
@@ -871,7 +853,7 @@ func TestSummaryActiveDpsExcludesOwnDeath(t *testing.T) {
 		`{"EventId":3,"At":1050,"Id":"101","TargetId":"900","SkillId":59166,"Damage":1900}`,
 		`{"EventId":3,"At":1100,"Id":"100","TargetId":"900","SkillId":59166,"Damage":0}`,
 	}
-	acc := newRunAccum("brileith", "MRD_1S")
+	acc := newRunAccum("brileith")
 	for _, l := range lines {
 		if e := decodeDungeonEvent([]byte(l)); e != nil {
 			acc.observe(e)
@@ -902,7 +884,7 @@ func TestDungeonLogSummaryMusicBuffFractionalDisableAt(t *testing.T) {
 		dungeonLogDirPath = dir
 
 		var d dungeonLog
-		if err := d.Open("brileith", "MRD_3S", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+		if err := d.Open("brileith", "1", "地域磨菇", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 			t.Fatalf("open: %v", err)
 		}
 		d.Write([]event.IEvent{
@@ -972,7 +954,7 @@ func TestDungeonLogThrottlesOwnerStats(t *testing.T) {
 	dir := t.TempDir()
 	dungeonLogDirPath = dir
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	for i := int64(0); i < 30; i++ {
@@ -995,7 +977,7 @@ func TestDungeonLogThrottlesEquipmentIndependently(t *testing.T) {
 	dir := t.TempDir()
 	dungeonLogDirPath = dir
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	for i := int64(0); i < 30; i++ {
@@ -1017,7 +999,7 @@ func TestDungeonLogThrottleLeavesOtherEvents(t *testing.T) {
 	dir := t.TempDir()
 	dungeonLogDirPath = dir
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	for i := int64(0); i < 20; i++ {
@@ -1037,7 +1019,7 @@ func TestDungeonLogThrottleLeavesOtherEvents(t *testing.T) {
 
 // rewardsAccum builds two fights ending at 100 (MRD_1S) and 200 (MRD_2S).
 func rewardsAccum() *runAccum {
-	acc := newRunAccum("brileith", "MRD_1S")
+	acc := newRunAccum("brileith")
 	acc.observe(mkAppear("100", 10001, "p", "", 1))
 	acc.observe(mkAppear("900", 7601, "b1", "", 1))
 	acc.observe(mkAppear("901", 7602, "b2", "", 1))

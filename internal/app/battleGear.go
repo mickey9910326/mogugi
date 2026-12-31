@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
-
-	"github.com/mickey9910326/mogugi/lib/event"
 )
 
 // battleGear is a line of a run file: what a gear code is made of, as the local
@@ -36,57 +34,19 @@ func (a *runAccum) observeLine(line []byte) {
 	}
 }
 
-// gearDue is when the run was entered, 0 once its gear line is written.
-func (d *dungeonLog) gearDue() int64 {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.fd == nil || d.accum == nil {
-		return 0
-	}
-	return d.accum.gearDue
-}
-
-// writeGear answers gearDue.
-func (d *dungeonLog) writeGear(at int64, name string, events []event.IEvent) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.fd == nil || d.accum == nil || d.accum.gearDue != at {
-		return // another run was opened in between
-	}
-	d.accum.gearDue = 0
-	b, err := json.Marshal(battleGear{Kind: "gear", At: at, Name: name, Events: events})
-	if err != nil {
-		logger.Println("dungeon-log: gear not written:", err)
-		return
-	}
-	if _, err := d.fd.Write(append(b, '\n')); err != nil {
-		logger.Println("dungeon-log write failed:", err)
-		d.closeLocked()
-		return
-	}
-	d.accum.gearAt = at
-}
-
-// recordBattleGear adds the gear to a run file that has none yet. Called on entry,
-// and with each batch in case the character was not read by then. The file never
-// takes the publisher's lock, so it is asked and answered from here.
-func (t *eventPublisher) recordBattleGear() {
-	at := t.dgnLog.gearDue()
-	if at == 0 {
-		return
-	}
+// battleGear is the local character as it is now, nil when it was not read yet:
+// without a profile a code would claim "none" for what was never read.
+func (t *eventPublisher) battleGear(at int64) *battleGear {
 	t.Lock()
-	// Without a profile a code would claim "none" for what was never read.
+	defer t.Unlock()
 	if t.ownerProfile == nil {
-		t.Unlock()
-		return
+		return nil
 	}
-	name, events := t.ownerName, t.ownerGearLocked(at)
+	events := t.ownerGearLocked(at)
 	if t.ownerConds != nil {
 		events = append(events, t.ownerConditionsEventLocked(at))
 	}
-	t.Unlock()
-	t.dgnLog.writeGear(at, name, events)
+	return &battleGear{Kind: "gear", At: at, Name: t.ownerName, Events: events}
 }
 
 // httpHandlerBattleGear returns the gear line of a record taken at `at`.

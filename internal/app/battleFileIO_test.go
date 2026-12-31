@@ -130,7 +130,7 @@ func gzWrite(t *testing.T, path, content string) {
 func TestDungeonLogGzipsOnClose(t *testing.T) {
 	dir := gzTestDir(t)
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "tw169", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "tw169", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Write([]event.IEvent{mkDamage("1", "2", 1, 5, 1000)})
@@ -258,12 +258,12 @@ func TestReopenAfterCompressKeepsBothRecords(t *testing.T) {
 	dir := gzTestDir(t)
 	at := time.Unix(1786800000, 0)
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", at, 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", at, 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()
 	d.waitCompress()
-	if err := d.Open("brileith", "NRD_1S", "p", at, 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", at, 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()

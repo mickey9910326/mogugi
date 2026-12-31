@@ -7,12 +7,12 @@ import {
     type BattleRecord, type BattleRow, type BattlePlayer, type BattleColState, type BattleSortKey,
 } from './battleFilter';
 
-const b = (code: string, tier: string, player: string, startedAtLocal: string) =>
-    ({ file: `${code}-${startedAtLocal}`, code, tier, player, startedAtLocal, sizeBytes: 1 });
+const b = (code: string, player: string, startedAtLocal: string) =>
+    ({ file: `${code}-${startedAtLocal}`, code, player, startedAtLocal, sizeBytes: 1 });
 const list = [
-    b('brileith', 'NRD_1S', '磨菇', '2026-08-19T09:00:03+08:00'),
-    b('brileith', 'NRD_3S', '磨菇', '2026-08-19T09:00:02+08:00'),
-    b('brileith', 'NRD_3S', '哞菇', '2026-08-19T09:00:01+08:00'),
+    b('brileith', '磨菇', '2026-08-19T09:00:03+08:00'),
+    b('brileith', '磨菇', '2026-08-19T09:00:02+08:00'),
+    b('brileith', '哞菇', '2026-08-19T09:00:01+08:00'),
 ];
 
 describe('filterBattles', () => {
@@ -60,7 +60,7 @@ describe('humanReadableBytes', () => {
 
 describe('distinctOptions', () => {
     it('collects sorted, deduplicated values via the given picker', () => {
-        expect(distinctOptions(list, v => v.tier)).toEqual(['NRD_1S', 'NRD_3S']);
+        expect(distinctOptions(list, v => v.player)).toEqual(['哞菇', '磨菇']);
     });
 
     it('returns an empty array for an empty list', () => {
@@ -119,7 +119,7 @@ describe('flattenBattles', () => {
     it('keeps a rewards-only record as one row with its rewards', () => {
         const rewards = { Chests: [{ Owner: '1', OwnerName: '毛', Items: [{ ItemClass: 9, Count: 1 }] }] };
         const rows = flattenBattles([
-            { file: 'c.ndjson', code: 'crombas', tier: 'NTD_dungeon', player: '毛', startedAtLocal: '2026-12-11T10:23:20+08:00', sizeBytes: 1, rewards },
+            { file: 'c.ndjson', code: 'crombas', player: '毛', startedAtLocal: '2026-12-11T10:23:20+08:00', sizeBytes: 1, rewards },
         ] as BattleRecord[]);
         expect(rows).toHaveLength(1);
         expect(rows[0].rewards).toEqual(rewards);
@@ -129,14 +129,14 @@ describe('flattenBattles', () => {
     it('expands fights to rows and keeps bare files as one row', () => {
         const rows = flattenBattles([
             {
-                file: 'a.ndjson', code: 'brileith', tier: 'MRD_1S', player: '毛',
+                file: 'a.ndjson', code: 'brileith', player: '毛',
                 startedAtLocal: '2026-08-19T20:58:27+08:00', sizeBytes: 1,
                 fights: [
                     { stage: 'MRD_1S', bossRace: 7601, bossName: '佩塔克', fightStartAt: 100, fightEndAt: 200, durationSec: 90, partySize: 2, ownerDps: 5, musicCcId: 680, musicPct: 8, players: [] },
                     { stage: 'MRD_3S', bossRace: 7603, bossName: '雷楠的米勒', fightStartAt: 300, fightEndAt: 400, durationSec: 100, cleared: true, partySize: 2, players: [] },
                 ],
             },
-            { file: 'b.ndjson', code: 'brileith', tier: 'MRD_1S', player: '毛', startedAtLocal: '2026-08-19T09:00:00+08:00', sizeBytes: 1 },
+            { file: 'b.ndjson', code: 'brileith', player: '毛', startedAtLocal: '2026-08-19T09:00:00+08:00', sizeBytes: 1 },
         ] as BattleRecord[]);
         expect(rows.map(r => r.key)).toEqual(['a.ndjson#MRD_1S', 'a.ndjson#MRD_3S', 'b.ndjson']);
         expect(rows[0].bossName).toBe('佩塔克');
@@ -149,7 +149,7 @@ describe('flattenBattles', () => {
     it('copies musicCcId/musicPct from the fight, leaving them undefined when absent', () => {
         const rows = flattenBattles([
             {
-                file: 'a.ndjson', code: 'brileith', tier: 'MRD_1S', player: '毛',
+                file: 'a.ndjson', code: 'brileith', player: '毛',
                 startedAtLocal: '2026-08-19T20:58:27+08:00', sizeBytes: 1,
                 fights: [
                     { stage: 'MRD_1S', bossRace: 7601, bossName: '佩塔克', fightStartAt: 100, fightEndAt: 200, durationSec: 90, partySize: 2, musicCcId: 192, musicPct: 12.5, players: [] },
@@ -452,7 +452,7 @@ describe('active DPS column', () => {
 
     it('carries ownerActiveDps from the fight to the row', () => {
         const rows = flattenBattles([{
-            file: 'a', code: 'x', tier: '', player: 'p', startedAtLocal: '2026-08-19T20:58:27+08:00', sizeBytes: 1,
+            file: 'a', code: 'x', player: 'p', startedAtLocal: '2026-08-19T20:58:27+08:00', sizeBytes: 1,
             fights: [{ stage: 's', bossRace: 1, bossName: 'b', fightStartAt: 1, fightEndAt: 2, durationSec: 1, partySize: 1, ownerDps: 5, ownerActiveDps: 9, players: [] }],
         }] as BattleRecord[]);
         expect(rows[0].ownerActiveDps).toBe(9);
@@ -461,7 +461,7 @@ describe('active DPS column', () => {
 
 describe('client version helpers', () => {
     const mk = (file: string, client?: string, sizeBytes = 10): BattleRecord => ({
-        file, code: 'c', tier: '', player: 'p', startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes, client,
+        file, code: 'c', player: 'p', startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes, client,
     });
     const recs = [mk('a', 'tw99'), mk('b', 'tw100'), mk('c', 'tw101'), mk('d')];
 
@@ -511,7 +511,7 @@ describe('shortStartedAt', () => {
 
 describe('rowHasItem / rewards flatten', () => {
     const rec = (rewards?: unknown) => ({
-        file: 'f', code: 'c', tier: '', player: 'p', startedAtLocal: '', sizeBytes: 1,
+        file: 'f', code: 'c', player: 'p', startedAtLocal: '', sizeBytes: 1,
         fights: [{ stage: 's', bossRace: 1, bossName: 'b', fightStartAt: 1, fightEndAt: 2, durationSec: 1, partySize: 1, players: [], rewards }],
     }) as unknown as import('./battleFilter').BattleRecord;
     it('carries rewards onto the row and matches party and personal items', async () => {

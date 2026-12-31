@@ -17,7 +17,7 @@ func TestBattleIndexCarriesClient(t *testing.T) {
 	t.Cleanup(func() { dungeonLogDirPath = oldDir })
 	dungeonLogDirPath = dir
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "a", time.Unix(1786800000, 0), 717000, "", "tw169", nil); err != nil {
+	if err := d.Open("brileith", "1", "a", time.Unix(1786800000, 0), 717000, "", "tw169", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()
@@ -33,7 +33,7 @@ func TestBattleIndexClientEmptyWhenUnset(t *testing.T) {
 	t.Cleanup(func() { dungeonLogDirPath = oldDir })
 	dungeonLogDirPath = dir
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "a", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "a", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()

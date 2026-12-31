@@ -3,7 +3,7 @@ import type { BattleRow } from './battleFilter';
 import { aggregateDrops } from './dropStats';
 
 const row = (key: string, over: Partial<BattleRow>): BattleRow => ({
-    key, file: key, code: 'NTD', tier: '', player: '我', startedAtLocal: '2026-12-01T10:00:00+08:00',
+    key, file: key, code: 'NTD', player: '我', startedAtLocal: '2026-12-01T10:00:00+08:00',
     sizeBytes: 1, sortTime: 0, bossName: 'B', ...over,
 });
 

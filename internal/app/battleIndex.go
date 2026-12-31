@@ -36,7 +36,6 @@ type BattleFight struct {
 type BattleRecord struct {
 	File           string `json:"file"`
 	Code           string `json:"code"`
-	Tier           string `json:"tier"`
 	Player         string `json:"player"`
 	StartedAtLocal string `json:"startedAtLocal"`
 	SizeBytes      int64  `json:"sizeBytes"`
@@ -140,7 +139,6 @@ func readBattleRecord(dir string, entry os.DirEntry) (BattleRecord, bool) {
 	rec := BattleRecord{
 		File:           entry.Name(),
 		Code:           meta.Code,
-		Tier:           meta.Tier,
 		Player:         meta.Player,
 		StartedAtLocal: meta.StartedAtLocal,
 		SizeBytes:      info.Size(),
@@ -164,7 +162,10 @@ func readBattleRecord(dir string, entry os.DirEntry) (BattleRecord, bool) {
 				Rewards:      ft.Rewards,
 			}
 			for _, p := range ft.Players {
-				if p.Name == meta.Player {
+				if p.EntityId == meta.PlayerId || meta.PlayerId == "" && p.Name == meta.Player {
+					if rec.Player == "unknown" && p.Name != "" {
+						rec.Player = p.Name // entered before the name was read
+					}
 					bf.OwnerDps = p.Dps
 					bf.OwnerActiveDps = p.ActiveDps
 					bf.OwnerArcana = p.Arcana

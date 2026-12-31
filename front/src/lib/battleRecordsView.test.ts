@@ -44,7 +44,7 @@ describe('createArmedConfirm', () => {
 
 describe('pipeline', () => {
     const rec = (file: string, player: string, boss: string, cleared: boolean, t: number): BattleRecord => ({
-        file, code: 'brileith', tier: '', player, startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes: 1,
+        file, code: 'brileith', player, startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes: 1,
         fights: [{ stage: 's', bossRace: 1, bossName: boss, fightStartAt: t, fightEndAt: t + 10, durationSec: 10, cleared, partySize: 1, players: [] }],
     });
     const list = [rec('a', 'X', 'B1', true, 100), rec('b', 'Y', 'B2', false, 200)];
@@ -83,7 +83,7 @@ describe('createArmedConfirm onChange', () => {
 
 describe('pipeline date range', () => {
     const at = (file: string, local: string): BattleRecord => ({
-        file, code: 'brileith', tier: '', player: 'X', startedAtLocal: local, sizeBytes: 1,
+        file, code: 'brileith', player: 'X', startedAtLocal: local, sizeBytes: 1,
     });
     // Same local wall-clock offset as toLocalRFC3339 produces for the test zone.
     const tz = (d: string) => {
@@ -107,7 +107,7 @@ describe('pipeline date range', () => {
 
 describe('pipeline client range', () => {
     const rec = (file: string, client?: string): BattleRecord => ({
-        file, code: 'c', tier: '', player: 'p', startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes: 1, client,
+        file, code: 'c', player: 'p', startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes: 1, client,
     });
     it('applies clientFrom/clientTo', () => {
         const s = { key: 'startedAt' as const, dir: 'desc' as const };

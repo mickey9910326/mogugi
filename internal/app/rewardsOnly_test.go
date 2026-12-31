@@ -139,7 +139,7 @@ func TestRewardsOnlyMissionsAreRecorded(t *testing.T) {
 }
 
 func TestRewardsOnlySummaryKeepsRunRewards(t *testing.T) {
-	acc := newRunAccum("crombas", "NTD_dungeon")
+	acc := newRunAccum("crombas")
 	acc.observe(mkAppear("100", 10001, "p", "", 1))
 	acc.observe(mkAppear("900", 193810, "佩洛姆", "", 1))
 	acc.observe(mkDamage("100", "900", 1, 10, 50))
@@ -161,7 +161,7 @@ func TestRewardsOnlySummaryKeepsRunRewards(t *testing.T) {
 }
 
 func TestRewardsOnlySummaryWithoutRewardsIsEmpty(t *testing.T) {
-	acc := newRunAccum("glenn_bearna", "x")
+	acc := newRunAccum("glenn_bearna")
 	if sum := acc.buildSummary(); sum != nil {
 		t.Fatalf("summary = %+v, want nil", sum)
 	}
@@ -169,7 +169,7 @@ func TestRewardsOnlySummaryWithoutRewardsIsEmpty(t *testing.T) {
 
 func TestBattleIndexCarriesRunRewards(t *testing.T) {
 	dir := t.TempDir()
-	meta, _ := json.Marshal(dungeonLogMeta{Kind: "meta", Code: "crombas", Tier: "NTD_dungeon", Player: "p",
+	meta, _ := json.Marshal(dungeonLogMeta{Kind: "meta", Code: "crombas", Player: "p",
 		MissionId: 715500, StartedAtLocal: "2026-12-11T10:23:20+08:00"})
 	sum, _ := json.Marshal(dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion,
 		Rewards: &fightRewards{Chests: []chestReward{{Owner: "100", Items: []event.ChestItem{{ItemClass: 11, Count: 1}}}}}})

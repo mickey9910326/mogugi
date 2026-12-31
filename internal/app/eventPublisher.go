@@ -737,7 +737,6 @@ func (t *eventPublisher) flushNow() {
 	// Dungeon log (writes only when open; has its own lock, so never call
 	// while holding the publisher lock).
 	t.dgnLog.Write(batch)
-	t.recordBattleGear()
 }
 
 // SetMemoryLimitMB sets the history byte budget; 0 means the default.
@@ -2387,18 +2386,6 @@ func (t *eventPublisher) regionBaseSuffix(region uint32) string {
 	return fmt.Sprintf(", base=%s(%d)", b.baseName, b.baseId)
 }
 
-// regionBaseName returns the dynamic region's base name (the dungeon's
-// difficulty tier, e.g. "NRD_3S"), or "" when 0xA9A0 didn't list it.
-func (t *eventPublisher) regionBaseName(region uint32) string {
-	t.Lock()
-	b, ok := t.dynRegions[region]
-	t.Unlock()
-	if !ok {
-		return ""
-	}
-	return b.baseName
-}
-
 // handleSetLocation handles 26009: (byte, region, x, y), sent on a warp
 // (moongate etc.). A login sends none; its region is in the 0x5209 snapshot.
 // Verified: capture 1783536131, moongate ceoisland→tirchonaill = region 35011.
@@ -2461,13 +2448,12 @@ func (t *eventPublisher) enterRegion(p *packet.GamePacket, id uint64, region uin
 	classic := t.classicRun
 	t.Unlock()
 
-	code, tier := "", ""
+	code := ""
 	switch {
 	case inDungeon:
 		code = dungeonCodes[missionID]
-		tier = t.regionBaseName(region)
 	case classic != nil:
-		code, tier, missionID = classic.code, classic.name, 0
+		code, missionID = classic.code, 0
 	}
 
 	// Battle boundary: a whitelisted run is one segment, anything else cuts.
@@ -2524,10 +2510,13 @@ func (t *eventPublisher) enterRegion(p *packet.GamePacket, id uint64, region uin
 		if r != nil {
 			pcapng = r.SourceName()
 		}
-		if err := t.dgnLog.Open(code, tier, owner, p.At, missionID, pcapng, t.dungeonClient(), t.snapshotEvents(true)); err != nil {
+		playerId := ""
+		if isOwnCharacterId(id) {
+			playerId = strconv.FormatUint(id, 10)
+		}
+		if err := t.dgnLog.Open(code, playerId, owner, p.At, missionID, pcapng, t.dungeonClient(), t.battleGear(p.At.Unix()), t.snapshotEvents(true)); err != nil {
 			logger.Println("dungeon-log open failed:", err)
 		}
-		t.recordBattleGear()
 	} else {
 		t.dgnLog.Close()
 	}

@@ -149,7 +149,7 @@ func backfillOne(path string) {
 		f.Close()
 		return
 	}
-	accum := newRunAccum(meta.Code, meta.Tier)
+	accum := newRunAccum(meta.Code)
 	for sc.Scan() {
 		accum.observeLine(sc.Bytes())
 	}
@@ -248,7 +248,7 @@ func upgradeGzRecord(path string) {
 					return
 				}
 				metaRaw = append([]byte(nil), t...)
-				accum = newRunAccum(meta.Code, meta.Tier)
+				accum = newRunAccum(meta.Code)
 			} else {
 				accum.observeLine(t)
 			}

@@ -29,7 +29,7 @@ func TestScanBattleRecordsReadsOnlyTheFirstLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if len(got) != 1 || got[0].Tier != "NRD_1S" || got[0].StartedAtLocal != "2026-08-17T09:00:00+08:00" {
+	if len(got) != 1 || got[0].Code != "brileith" || got[0].StartedAtLocal != "2026-08-17T09:00:00+08:00" {
 		t.Fatalf("got %+v", got)
 	}
 	// File is the v-for key and Code/Player/SizeBytes feed the visible
@@ -333,5 +333,16 @@ func TestBackfillAfterTornLastLine(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	if len(lines) != 4 || lines[2] != `{"EventId":3,"Dam` || !strings.HasPrefix(lines[3], `{"Kind":"summary"`) {
 		t.Fatalf("lines = %q", lines)
+	}
+}
+
+// The id finds the owner even when the name was not known on entry.
+func TestScanBattleRecordsFindsTheOwnerById(t *testing.T) {
+	dir := t.TempDir()
+	sum := `{"Kind":"summary","SummaryVersion":8,"Fights":[{"Stage":"MRD_1S","Players":[{"EntityId":"7","Name":"x","Dps":5},{"EntityId":"8","Name":"y","Dps":9}]}]}`
+	writeFile(t, dir, "a.ndjson", `{"Kind":"meta","Code":"brileith","Player":"unknown","PlayerId":"8","StartedAtLocal":"2026-08-19T09:00:00+08:00"}`+"\n"+sum+"\n")
+	recs, err := scanBattleRecords(dir)
+	if err != nil || len(recs) != 1 || recs[0].Player != "y" || recs[0].Fights[0].OwnerDps != 9 {
+		t.Errorf("records = %+v, %v", recs, err)
 	}
 }

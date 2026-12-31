@@ -7,10 +7,9 @@ import (
 )
 
 // classicDungeon is the own character's classic-dungeon instance from 0x9470:
-// its internal name and the recycled region ids (10000+) it occupies.
+// the recycled region ids (10000+) it occupies.
 type classicDungeon struct {
 	code    string // record code, "" when the dungeon is not recorded
-	name    string
 	regions []uint32
 }
 
@@ -53,7 +52,7 @@ func (t *eventPublisher) handleDungeonInfo(p *packet.GamePacket) {
 	if !ok || n > uint64(len(p.Msg)) {
 		return
 	}
-	cd := &classicDungeon{code: classicDungeonCode(name), name: name}
+	cd := &classicDungeon{code: classicDungeonCode(name)}
 	for i := 0; i < int(n); i++ {
 		r, ok := msgNum(p, countIdx+1+i)
 		if !ok {

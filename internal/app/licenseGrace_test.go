@@ -28,7 +28,7 @@ func TestInLiveDungeon(t *testing.T) {
 	p.handleSetLocation(setLocationPacket(1, 3100))
 	check("left", false)
 
-	p.classicRun = &classicDungeon{name: "tircho_alby_dungeon", regions: []uint32{10001, 10002}}
+	p.classicRun = &classicDungeon{regions: []uint32{10001, 10002}}
 	check("classic dungeon announced, not entered", false)
 	p.handleSetLocation(setLocationPacket(1, 10001))
 	check("classic dungeon", true)

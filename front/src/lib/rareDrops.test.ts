@@ -3,7 +3,7 @@ import { RARE_DROPS, isRareDrop, rareDropsOf } from './rareDrops';
 import type { BattleRow } from './battleFilter';
 
 const row = (code: string, rewards: BattleRow['rewards']): BattleRow => ({
-    key: 'k', file: 'f', code, tier: '', player: '甲', startedAtLocal: '', sizeBytes: 0, sortTime: 0, rewards,
+    key: 'k', file: 'f', code, player: '甲', startedAtLocal: '', sizeBytes: 0, sortTime: 0, rewards,
 });
 
 describe('rareDrops', () => {

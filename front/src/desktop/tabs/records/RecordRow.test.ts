@@ -7,7 +7,7 @@ import { humanReadableNumber } from '@/lib/util';
 import type { BattleRow } from '@/lib/battleFilter';
 
 const row = (extra: Partial<BattleRow> = {}): BattleRow => ({
-    key: 'k', file: 'f', code: 'c', tier: '', player: 'p', startedAtLocal: '', sizeBytes: 1, sortTime: 1, ...extra,
+    key: 'k', file: 'f', code: 'c', player: 'p', startedAtLocal: '', sizeBytes: 1, sortTime: 1, ...extra,
 });
 
 describe('RecordRow activeDps cell', () => {

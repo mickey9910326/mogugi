@@ -27,7 +27,7 @@ describe('typed dates', () => {
 
 describe('detailLines', () => {
     const pl = (EntityId: string, Name: string, Dps: number) => ({ EntityId, Name, Arcana: 0, Damage: Dps, Dps });
-    const row = (extra: Partial<BattleRow>) => ({ key: 'k', file: 'f', code: 'c', tier: '', player: 'a', startedAtLocal: '', sizeBytes: 1, sortTime: 1, ...extra }) as BattleRow;
+    const row = (extra: Partial<BattleRow>) => ({ key: 'k', file: 'f', code: 'c', player: 'a', startedAtLocal: '', sizeBytes: 1, sortTime: 1, ...extra }) as BattleRow;
     const brief = (r: BattleRow) => detailLines(r).lines.map(l => [
         l.name, l.party.map(i => `${i.ItemClass}x${i.Count}`).join(' '), l.unseen ? 'unseen' : l.own.map(i => `${i.ItemClass}x${i.Count}`).join(' '),
     ]);

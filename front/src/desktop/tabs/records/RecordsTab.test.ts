@@ -13,7 +13,7 @@ import { recordsItemFilter } from '@/lib/recordsItemFilter';
 import { itemNameMap } from '@/store';
 
 const rec = (file: string, player: string, boss: string, t: number): BattleRecord => ({
-    file, code: 'brileith', tier: '', player, startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes: 1,
+    file, code: 'brileith', player, startedAtLocal: '2026-10-21T10:00:00+08:00', sizeBytes: 1,
     fights: [{ stage: 's', bossRace: 1, bossName: boss, fightStartAt: t, fightEndAt: t + 60, durationSec: 60, cleared: true, partySize: 1, ownerDps: 1000, players: [] }],
 });
 const DATA = [rec('a.ndjson', '甲', 'Alpha', 100), rec('b.ndjson', '乙', 'Beta', 200), rec('c.ndjson', '甲', 'Beta', 300)];

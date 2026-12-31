@@ -80,7 +80,6 @@ type musicObs struct {
 // runAccum aggregates the run's events so Close can append a whole-run
 // summary line without re-reading the file.
 type runAccum struct {
-	tier    string
 	races   map[string]uint32
 	names   map[string]string
 	owners  map[string]string
@@ -108,15 +107,13 @@ type runAccum struct {
 	rosters     []*event.EventParty
 	ownerAt     []*event.EventOwnerCharacter
 	rosterNames map[string]string
-	// gearDue: the entry time while the gear line is still to write; gearAt:
-	// that time once it is written.
-	gearDue, gearAt int64
+	// gearAt: the At of the gear line, 0 without one.
+	gearAt int64
 }
 
-func newRunAccum(code, tier string) *runAccum {
+func newRunAccum(code string) *runAccum {
 	return &runAccum{
 		rewardsOnly: rewardsOnlyCodes[code],
-		tier:        tier,
 		races:       map[string]uint32{},
 		names:       map[string]string{},
 		owners:      map[string]string{},
@@ -629,10 +626,10 @@ type dungeonLogMeta struct {
 	Kind    string `json:"Kind"` // always "meta"
 	Version string `json:"Version"`
 	Code    string `json:"Code"`
-	// Tier is the entry stage's base region name (e.g. MRD_1S), not a
-	// difficulty tier — a run always records whichever stage it entered at.
-	Tier      string `json:"Tier"`
-	Player    string `json:"Player"`
+	Player  string `json:"Player"`
+	// PlayerId is the local character's EID, as in Players of the summary;
+	// absent in old files and when it was unknown on entry.
+	PlayerId  string `json:"PlayerId,omitempty"`
 	MissionId uint32 `json:"MissionId"`
 	// RFC3339 with the local offset: readable as local time, and still
 	// unambiguous when the file is read on another machine.
@@ -644,26 +641,20 @@ type dungeonLogMeta struct {
 	Client string `json:"Client,omitempty"`
 }
 
-// Open creates a new file, writes the meta header, then initial (EntityAppear/
+// Open creates a new file, writes the meta header, the gear if it was read,
+// then initial (EntityAppear/
 // condition/equip events from the entityCache snapshot) — teammates usually
 // appeared before dungeon entry, so without seeding the file has only damage
 // events that can't be matched back to player names. Closes any open file
-// first. tier is the dynamic region's base name; empty becomes "unknown" so
-// the filename never collapses to fewer segments.
-func (d *dungeonLog) Open(code, tier, owner string, at time.Time, missionId uint32, pcapng, client string, initial []event.IEvent) error {
+// first.
+func (d *dungeonLog) Open(code, ownerId, owner string, at time.Time, missionId uint32, pcapng, client string, gear *battleGear, initial []event.IEvent) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.closeLocked()
 
-	if tier == "" {
-		tier = "unknown"
-	}
-
 	if err := os.MkdirAll(dungeonLogDirPath, 0o755); err != nil {
 		return err
 	}
-	// Tier is meta-only: it names the entry stage, not the run, and made
-	// filenames read like difficulty labels.
 	base := fmt.Sprintf("dungeon_%s_%s_%s", code,
 		sanitizeEntityName(owner), util.FileStamp(at))
 	var fd *os.File
@@ -688,16 +679,15 @@ func (d *dungeonLog) Open(code, tier, owner string, at time.Time, missionId uint
 		}
 	}
 	d.fd = fd
-	d.accum = newRunAccum(code, tier)
-	d.accum.gearDue = at.Unix()
+	d.accum = newRunAccum(code)
 	d.thr = map[event.EventId]*throttleSlot{}
 	setOpenDungeonFile(filepath.Base(fd.Name()))
 	meta := dungeonLogMeta{
 		Kind:           "meta",
 		Version:        Version,
 		Code:           code,
-		Tier:           tier,
 		Player:         owner,
+		PlayerId:       ownerId,
 		MissionId:      missionId,
 		StartedAtLocal: at.Format(time.RFC3339),
 		Pcapng:         pcapng,
@@ -714,6 +704,16 @@ func (d *dungeonLog) Open(code, tier, owner string, at time.Time, missionId uint
 	if _, err := d.fd.Write(append(b, '\n')); err != nil {
 		d.closeLocked()
 		return err
+	}
+	if gear != nil {
+		if b, err = json.Marshal(gear); err != nil {
+			logger.Println("dungeon-log: gear not written:", err)
+		} else if _, err := d.fd.Write(append(b, '\n')); err != nil {
+			d.closeLocked()
+			return err
+		} else {
+			d.accum.gearAt = gear.At
+		}
 	}
 	d.writeLocked(initial)
 	return nil
@@ -732,9 +732,9 @@ func (d *dungeonLog) writeLocked(events []event.IEvent) {
 		return
 	}
 	for _, e := range events {
-		// CaptureStatus is transient UI state, not battle data; skip it
-		// like negative (system-layer) events.
-		if e.GetEventId() < 0 || e.GetEventId() == event.EventIdCaptureStatus {
+		// Not battle data: system-layer events, capture health, and messages,
+		// which have their own log and would expose chats in a shared record.
+		if id := e.GetEventId(); id < 0 || id == event.EventIdCaptureStatus || id == event.EventIdGameMessage {
 			continue
 		}
 		if d.accum != nil {

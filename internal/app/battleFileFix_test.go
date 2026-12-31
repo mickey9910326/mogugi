@@ -71,7 +71,7 @@ func TestThrottleFlushesPendingWhenWindowOpens(t *testing.T) {
 	dir := t.TempDir()
 	dungeonLogDirPath = dir
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Write([]event.IEvent{mkOwnerStats(1000), mkOwnerStats(1003)})
@@ -179,7 +179,7 @@ func TestSweepWaitsForOpenDungeonRecord(t *testing.T) {
 	os.WriteFile(done, []byte(metaLine+sumLine), 0o644)
 
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	live := getOpenDungeonFile()
@@ -304,7 +304,7 @@ func TestSweepRemovesRandomTempNames(t *testing.T) {
 func TestCloseSkipsGzipWhenSummaryWriteFails(t *testing.T) {
 	dir := gzTestDir(t)
 	var d dungeonLog
-	if err := d.Open("brileith", "NRD_1S", "p", time.Unix(1786800000, 0), 717000, "", "", nil); err != nil {
+	if err := d.Open("brileith", "1", "p", time.Unix(1786800000, 0), 717000, "", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.fd.Close() // every later write fails

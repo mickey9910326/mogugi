@@ -29,7 +29,7 @@ export type BattleFight = {
 }
 
 export type BattleRecord = {
-    file: string; code: string; tier: string;
+    file: string; code: string;
     player: string; startedAtLocal: string; sizeBytes: number;
     note?: string;
     // Game client version, e.g. tw100; absent when unknown.
@@ -45,7 +45,7 @@ export type BattleRecord = {
 // BattleRow is what the table renders: one row per boss fight, or one bare
 // row for a file with no fights yet.
 export type BattleRow = {
-    key: string; file: string; code: string; tier: string; player: string;
+    key: string; file: string; code: string; player: string;
     startedAtLocal: string; sizeBytes: number; note?: string; client?: string;
     sortTime: number; // fight start (unix s), or the file's start time
     bossName?: string; bossRace?: number; durationSec?: number;
@@ -63,7 +63,7 @@ export function flattenBattles(records: BattleRecord[]): BattleRow[] {
     const rows: BattleRow[] = [];
     for (const r of records) {
         const base = {
-            file: r.file, code: r.code, tier: r.tier, player: r.player,
+            file: r.file, code: r.code, player: r.player,
             startedAtLocal: r.startedAtLocal, sizeBytes: r.sizeBytes, note: r.note, client: r.client, gearAt: r.gearAt,
         };
         if (r.fights?.length) {

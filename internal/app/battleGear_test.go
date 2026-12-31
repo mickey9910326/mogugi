@@ -41,10 +41,9 @@ func gearRun(t *testing.T, code string, setup func(p *eventPublisher), batches .
 		setup(p)
 	}
 	seed := []event.IEvent{bossAppear("b1", 7600), bossAppear("b1x", 7600), bossAppear("b2", 7601), bossAppear("c", 7602), bossAppear("add", 99)}
-	if err := p.dgnLog.Open(code, "MRD_1S", "測試角色", time.Unix(100, 0), 717000, "", "", seed); err != nil {
+	if err := p.dgnLog.Open(code, "1", "測試角色", time.Unix(100, 0), 717000, "", "", p.battleGear(100), seed); err != nil {
 		t.Fatal(err)
 	}
-	p.recordBattleGear()
 	for _, b := range batches {
 		p.pendingEvents = b
 		p.flushNow()
@@ -95,6 +94,16 @@ func TestBattleGear_OnePerRunFromTheEntry(t *testing.T) {
 	}
 }
 
+func TestBattleGear_FollowsTheMetaLine(t *testing.T) {
+	plainLogs(t)
+	path, p := gearRun(t, "brileith", nil)
+	p.dgnLog.Close()
+	b, _ := os.ReadFile(path)
+	if lines := strings.Split(string(b), "\n"); !strings.HasPrefix(lines[0], `{"Kind":"meta"`) || !strings.HasPrefix(lines[1], gearLinePrefix) {
+		t.Errorf("first lines = %.80s / %.80s", lines[0], lines[1])
+	}
+}
+
 func TestBattleGear_KeepsWhatWasWornOnEntry(t *testing.T) {
 	plainLogs(t)
 	path, p := gearRun(t, "brileith", nil, []event.IEvent{hitOn("b1", 120)})
@@ -108,18 +117,15 @@ func TestBattleGear_KeepsWhatWasWornOnEntry(t *testing.T) {
 	}
 }
 
-func TestBattleGear_WaitsForTheCharacter(t *testing.T) {
+func TestBattleGear_NotAddedAfterTheEntry(t *testing.T) {
 	plainLogs(t)
 	path, p := gearRun(t, "brileith", func(p *eventPublisher) { p.ownerProfile = nil }, []event.IEvent{hitOn("b1", 120)})
-	if g := gearLines(t, path); len(g) != 0 {
-		t.Fatalf("gear = %+v, want none before the character is read", g)
-	}
 	p.ownerProfile = &packet.OwnerProfile{}
 	p.pendingEvents = []event.IEvent{hitOn("b1", 121)}
 	p.flushNow()
 	p.dgnLog.Close()
-	if g := gearLines(t, path); len(g) != 1 {
-		t.Errorf("gear = %+v, want one", g)
+	if g := gearLines(t, path); len(g) != 0 {
+		t.Errorf("gear = %+v, want none: it is not what was worn on entry", g)
 	}
 }
 
@@ -182,5 +188,24 @@ func TestHandlerBattleGear(t *testing.T) {
 		if w := get("x.ndjson", 400); w.Code != 404 {
 			t.Errorf("gz=%v: no such file gave %d", gz, w.Code)
 		}
+	}
+}
+
+func TestDungeonOpenStoresTheCharacter(t *testing.T) {
+	plainLogs(t)
+	dungeonLogDirPath = t.TempDir()
+	p := newTestPublisher()
+	const id = ownCharacterIdBase + 7
+	p.ownerProfile = &packet.OwnerProfile{}
+	p.handleQuestInfo(questInfoPacket(7, 717000, "布里萊赫"))
+	p.handleSetLocation(setLocationPacket(id, 35001))
+	name := p.dgnLog.fd.Name()
+	p.dgnLog.Close()
+	var meta dungeonLogMeta
+	if err := json.Unmarshal(firstLine(t, dungeonLogDirPath), &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.PlayerId != strconv.FormatUint(id, 10) || len(gearLines(t, name)) != 1 {
+		t.Errorf("meta = %+v, gear lines = %d", meta, len(gearLines(t, name)))
 	}
 }

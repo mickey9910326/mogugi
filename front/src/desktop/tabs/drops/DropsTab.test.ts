@@ -7,7 +7,7 @@ import type { BattleRecord } from '@/lib/battleFilter';
 import { recordsItemFilter } from '@/lib/recordsItemFilter';
 
 const rec = (file: string, rewards?: object): BattleRecord => ({
-    file, code: 'NTD', tier: '', player: '我', startedAtLocal: '2026-12-01T10:00:00+08:00', sizeBytes: 1,
+    file, code: 'NTD', player: '我', startedAtLocal: '2026-12-01T10:00:00+08:00', sizeBytes: 1,
     fights: [{
         stage: 's', bossRace: 1, bossName: 'B', fightStartAt: 100, fightEndAt: 160, durationSec: 60,
         partySize: 1, players: [], rewards,

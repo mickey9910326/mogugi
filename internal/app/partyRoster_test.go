@@ -218,7 +218,7 @@ func TestSummaryPlayersFollowTheRoster(t *testing.T) {
 		`{"EventId":3,"At":1010,"Id":"300","TargetId":"900","SkillId":59166,"Damage":500}`,
 		`{"EventId":3,"At":1100,"Id":"100","TargetId":"900","SkillId":59166,"Damage":100}`,
 	}
-	acc := newRunAccum("brileith", "MRD_1S")
+	acc := newRunAccum("brileith")
 	for _, l := range lines {
 		if e := decodeDungeonEvent([]byte(l)); e != nil {
 			acc.observe(e)
@@ -249,7 +249,7 @@ func TestSummaryEmptyRosterIsSolo(t *testing.T) {
 		`{"EventId":3,"At":1000,"Id":"300","TargetId":"900","SkillId":59166,"Damage":500}`,
 		`{"EventId":3,"At":1100,"Id":"100","TargetId":"900","SkillId":59166,"Damage":100}`,
 	}
-	acc := newRunAccum("brileith", "MRD_1S")
+	acc := newRunAccum("brileith")
 	for _, l := range lines {
 		if e := decodeDungeonEvent([]byte(l)); e != nil {
 			acc.observe(e)
