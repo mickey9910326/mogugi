@@ -39,7 +39,11 @@ import { overlayWants } from '@/lib/overlayEvents';
 import type { SectionId } from '@/lib/overlaySections';
 import { eventIdEntityDown, type eventBase } from '@/protocols';
 
-const speechMock = vi.hoisted(() => ({ say: vi.fn(), cancel: vi.fn() }));
+// sayAll is one call per tick; `say` records each line of it.
+const speechMock = vi.hoisted(() => {
+    const say = vi.fn();
+    return { say, cancel: vi.fn(), sayAll: (l: { text: string; sound?: string }[], v: unknown) => l.forEach(x => say(x.text, v, x.sound)) };
+});
 vi.mock('./speechQueue', () => ({ createSpeechQueue: () => speechMock }));
 
 const fire = (name: string, data: unknown) => (bridge.handlers.get(name) ?? []).forEach(h => h(data));
@@ -374,7 +378,7 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
         const settingsWith = (voice: object = {}) => ({
             rules: [{
                 id: 'r1', enabled: true, kind: 'countdown', target: 'self', ccId: 680, times: [25], every: 30,
-                conds: [], join: 'and', text: true, textMessage: '{CC} {秒}', voice: true, voiceMessage: '', textKeep: 5, loud: false,
+                conds: [], join: 'and', text: true, textMessage: '{CC} {秒}', voice: true, voiceMessage: '', textKeep: 5, loud: false, dungeonOnly: false,
                 dismiss: { condFails: false, ccEnds: false, replaced: false },
             }],
             voice,
@@ -434,7 +438,7 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             expect(speechMock.say).not.toHaveBeenCalled();
         });
 
-        it('the alerts component switched off stops both text and voice', async () => {
+        it('the alerts component switched off shows no text but still speaks', async () => {
             await prelude();
             fire('overlay:state', {
                 locked: true, hotkey: 'Ctrl+Alt+L', hotkeyError: '', licensed: true, elevated: true, elevateError: '',
@@ -443,7 +447,40 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             });
             await tick(1000);
             expect(data.alerts.value).toEqual([]);
+            expect(speechMock.say).toHaveBeenCalledTimes(1);
+        });
+
+        it('a dungeon-only rule speaks in a dungeon only, and does not catch up', async () => {
+            await prelude();
+            fire('overlay:settings', { rules: [{ ...settingsWith().rules[0], dungeonOnly: true }] });
+            await tick(1000);
             expect(speechMock.say).not.toHaveBeenCalled();
+            sessionMock.inDungeon.value = true;
+            await tick(1000);
+            expect(speechMock.say).not.toHaveBeenCalled();
+        });
+
+        it('a dungeon-only rule fires inside, with its sound', async () => {
+            await prelude();
+            // No boss: the dead-boss gate must not apply.
+            for (const id of Object.keys(actorManager.value.entityMap)) if (id !== 'me') delete actorManager.value.entityMap[id];
+            sessionMock.inDungeon.value = true;
+            fire('overlay:settings', { rules: [{ ...settingsWith().rules[0], dungeonOnly: true, sound: 'C:/a.wav' }] });
+            await tick(1000);
+            expect(speechMock.say.mock.calls.map(c => c[2])).toEqual(['C:/a.wav']);
+        });
+
+        it.each([true, false])('after the boss dies (in a dungeon: %s) its rules stay quiet, the rest only outside', async inDungeon => {
+            await prelude();
+            sessionMock.inDungeon.value = inDungeon;
+            const now = Date.now() / 1000;
+            appear('bDead', BOSS_RACE, now);
+            const r = settingsWith().rules[0];
+            fire('overlay:settings', { rules: [r, { ...r, id: 'r2', target: 'boss' }] });
+            cc('bDead', 680, now, now + 26);
+            actorManager.value.onEvent({ EventId: eventIdEntityDown, At: now, Id: 'bDead' } as unknown as eventBase);
+            await tick(1500);
+            expect(data.alerts.value.map(a => a.ruleId)).toEqual(inDungeon ? [] : ['r1']);
         });
 
         it('a rule with text off adds no alert but still speaks', async () => {
@@ -466,7 +503,8 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             vi.setSystemTime(Date.now() + 26_000);
             await tick(250);
             expect(data.alerts.value).toHaveLength(1);
-            expect(data.alerts.value[0].text).toContain('5');
+            // The 5 s point is reached late, so it says what is really left.
+            expect(data.alerts.value[0].text).toContain('4');
             expect(speechMock.say).toHaveBeenCalledTimes(1);
         });
 
@@ -671,7 +709,7 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
                 members: [member('n:p1', { all: false })],
                 rules: [{
                     id: 'r1', enabled: true, kind: 'countdown', target: 'party', ccId: 680, times: [25], every: 30,
-                    conds: [], join: 'and', text: true, textMessage: '{CC} {秒}', voice: true, voiceMessage: '', textKeep: 5, loud: false,
+                    conds: [], join: 'and', text: true, textMessage: '{CC} {秒}', voice: true, voiceMessage: '', textKeep: 5, loud: false, dungeonOnly: false,
                     dismiss: { condFails: false, ccEnds: false, replaced: false },
                 }],
             });
@@ -700,14 +738,14 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
 describe('applyAlerts', () => {
     const base: AlertRule = {
         id: 'r1', enabled: true, kind: 'countdown', target: 'self', ccId: 680, times: [25], every: 30,
-        conds: [{ mode: 'absent', ccId: 1 }], join: 'and', text: true, textMessage: '', voice: false, voiceMessage: '', textKeep: 5, loud: false,
+        conds: [{ mode: 'absent', ccId: 1 }], join: 'and', text: true, textMessage: '', voice: false, voiceMessage: '', textKeep: 5, loud: false, dungeonOnly: true, sound: '',
         dismiss: { condFails: false, ccEnds: false, replaced: false },
     };
     const item = (key: number, p: Partial<AlertItem> = {}): AlertItem => ({
         key, text: `t${key}`, at: 1000, ruleId: 'r1', actorId: 'me', castKey: 'r1:me:130', expireAt: 6000, ...p,
     });
     const fireOf = (p: Partial<AlertFire> = {}): AlertFire => ({
-        ruleId: 'r1', actorId: 'me', sec: 25, text: 'new', voiceText: 'new', voice: false, showText: true, loud: false, castKey: 'r1:me:130', ...p,
+        ruleId: 'r1', actorId: 'me', sec: 25, text: 'new', voiceText: 'new', voice: false, showText: true, loud: false, sound: '', castKey: 'r1:me:130', ...p,
     });
     const live = { holding: new Set(['r1:me']), ccLive: new Set(['r1:me:130']) };
     const run = (items: AlertItem[], o: { rules?: AlertRule[]; step?: typeof live; now?: number; fires?: AlertFire[] } = {}) => {

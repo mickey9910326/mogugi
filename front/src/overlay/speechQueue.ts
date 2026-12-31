@@ -1,11 +1,15 @@
 import type { VoiceSettings } from '@/lib/overlaySettings';
 
-const MAX_WAIT_MS = 3000;
+const MAX_WAIT_MS = 5000;
 const MIN_STUCK_MS = 10_000;
 const STUCK_MS_PER_CHAR = 600;
 const FALLBACK_LANG = 'zh-TW';
 
-interface Pending { text: string; v: VoiceSettings; queuedAt: number }
+/** `sound`: a .wav played instead, `text` the fallback. `first`: ahead of the others waiting. */
+export interface SpeechOptions { sound?: string; first?: boolean }
+export interface SpeechLine extends SpeechOptions { text: string }
+
+interface Pending extends SpeechLine { v: VoiceSettings; queuedAt: number }
 
 function pickVoice(synth: SpeechSynthesis, name: string): SpeechSynthesisVoice | undefined {
     const voices = synth.getVoices();
@@ -18,7 +22,10 @@ function makeUtterance(text: string): SpeechSynthesisUtterance {
         : ({ text } as SpeechSynthesisUtterance);
 }
 
-/** Speaks one at a time; an item that waited over 3 s for its turn is dropped as stale. */
+/**
+ * Speaks one at a time; an item that waited over 5 s for its turn is dropped as stale.
+ * The plain texts waiting at a turn are said as one utterance.
+ */
 export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => number) {
     const queue: Pending[] = [];
     let speaking = false;
@@ -32,15 +39,17 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
 
     function next() {
         if (!synth) return;
-        let item: Pending | undefined;
-        while ((item = queue.shift())) {
-            if (now() - item.queuedAt <= MAX_WAIT_MS) break;
-            item = undefined;
-        }
+        const fresh = queue.splice(0).filter(x => now() - x.queuedAt <= MAX_WAIT_MS);
+        const item = fresh[0];
         if (!item) { speaking = false; clearWatchdog(); return; }
+        // A sound plays alone; else every waiting text goes now and the sounds keep their place.
+        queue.push(...(item.sound ? fresh.slice(1) : fresh.filter(x => x.sound)));
+        const text = item.sound ? item.text : [...new Set(fresh.filter(x => !x.sound).map(x => x.text))].join('，');
         speaking = true;
         const mine = epoch;
-        const u = makeUtterance(item.text);
+        const u = makeUtterance(text);
+        // Not a Web Speech property: the native side plays this file.
+        if (item.sound) (u as SpeechSynthesisUtterance & { sound?: string }).sound = item.sound;
         const voice = pickVoice(synth, item.v.voiceName);
         if (voice) u.voice = voice;
         u.rate = item.v.rate;
@@ -60,16 +69,25 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
             if (finished || mine !== epoch) return;
             synth.cancel();
             done();
-        }, Math.max(MIN_STUCK_MS, item.text.length * STUCK_MS_PER_CHAR));
+        }, Math.max(MIN_STUCK_MS, text.length * STUCK_MS_PER_CHAR));
         synth.speak(u);
     }
 
+    function add(line: SpeechLine, v: VoiceSettings) {
+        const at = line.first ? queue.findIndex(x => !x.first) : -1;
+        queue.splice(at < 0 ? queue.length : at, 0, { ...line, v, queuedAt: now() });
+    }
+
+    /** Queues all before the first starts, so lines due together merge. */
+    function sayAll(lines: SpeechLine[], v: VoiceSettings) {
+        if (!synth) return;
+        for (const l of lines) add(l, v);
+        if (!speaking) next();
+    }
+
     return {
-        say(text: string, v: VoiceSettings) {
-            if (!synth) return;
-            queue.push({ text, v, queuedAt: now() });
-            if (!speaking) next();
-        },
+        say(text: string, v: VoiceSettings, o: SpeechOptions = {}) { sayAll([{ ...o, text }], v); },
+        sayAll,
         cancel() {
             epoch++;
             clearWatchdog();

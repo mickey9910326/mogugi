@@ -93,7 +93,9 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
         case 'dps': next.dpsLook = c(from.dpsLook); break;
         case 'alerts':
             next.alerts = c(from.alerts);
-            next.rules = c(from.rules);
+            // Sound files stay each player's own.
+            next.rules = from.rules.map(x => ({ ...c(x), sound: own.rules.find(o => o.id === x.id)?.sound ?? '' }));
+            next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
             next.voice = { ...c(from.voice), voiceName: own.voice.voiceName };
             break;
         case 'cooldown': next.cooldown = c(from.cooldown); break;

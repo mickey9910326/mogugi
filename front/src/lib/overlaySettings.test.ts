@@ -16,7 +16,7 @@ describe('defaults', () => {
         expect(d.dpsLook.font).toBe('m');
         expect(d.ccBoss.items.map(i => i.id)).toContain(323);
         expect(d.ccBoss.items.map(i => i.id)).not.toContain(516);
-        expect(d.burst.items.map(i => i.id)).toEqual([516, 900206]);
+        expect(d.burst.items.map(i => i.id)).toEqual([516, 900206, 803]);
         expect(d.cooldown.items.map(i => i.skillId)).toEqual([59005, 59143, 59123, 59163]);
         expect(FONT_PX).toEqual({ s: 12, m: 14, l: 16 });
     });
@@ -101,6 +101,7 @@ describe('new settings', () => {
         id: 'a', enabled: false, kind: 'countdown', target: 'boss', ccId: 803, times: [3, 10, 3, 5.4, -1, 'x'], every: 45,
         conds: [{ mode: 'absent', ccId: 516 }], join: 'or', text: false, textMessage: 'hi', voice: true, voiceMessage: 'yo',
         textKeep: 9, loud: false, dismiss: { condFails: true, ccEnds: true, replaced: false },
+        dungeonOnly: false, sound: 'C:/a.wav',
     };
     const rulesOf = (...rs: unknown[]) => normalizeOverlaySettings({ rules: rs }).rules;
     it('drops invalid rules, keeps valid ones', () => {
@@ -124,7 +125,7 @@ describe('new settings', () => {
         expect(r).toEqual({
             id: 'a', enabled: true, kind: 'countdown', target: 'self', ccId: 1, times: [3], every: 30,
             conds: [], join: 'and', text: true, textMessage: '', voice: true, voiceMessage: '', textKeep: 5,
-            loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false },
+            loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false }, dungeonOnly: true, sound: '',
         });
     });
     it('an appear rule keeps its cc and drops the times', () => {
@@ -181,7 +182,7 @@ describe('new settings', () => {
         s.rules = [{
             id: 'a', enabled: true, kind: 'countdown', target: 'party', ccId: 2, times: [9, 1], every: 30,
             conds: [{ mode: 'present', ccId: 5 }], join: 'or', text: true, textMessage: '', voice: false, voiceMessage: '',
-            textKeep: 5, loud: true, dismiss: { condFails: false, ccEnds: false, replaced: false },
+            textKeep: 5, loud: true, dungeonOnly: false, sound: 'C:/a.wav', dismiss: { condFails: false, ccEnds: false, replaced: false },
         }];
         saveOverlaySettings(s);
         expect(loadOverlaySettings()).toEqual(s);
@@ -228,5 +229,36 @@ describe('v1 migration to sections', () => {
         const n = normalizeOverlaySettings(JSON.parse(JSON.stringify(d)));
         expect(n.ccSelf.items).toHaveLength(d.ccSelf.items.length);
         expect(n.general.warn).toBe('#010203');
+    });
+});
+
+describe('alert rule extras', () => {
+    it('short built-in voices replace the old built-in ones only', () => {
+        const d = defaultOverlaySettings().rules;
+        expect(d.map(r => r.voiceMessage)).toEqual(['戰場 {秒} 秒', '活潑 {秒} 秒', '進行 {秒} 秒', '減物保 {秒} 秒', '減魔保 {秒} 秒', '增傷 {秒} 秒']);
+        const old = d.map(r => ({ ...r, voiceMessage: r.target === 'self' ? '{CC}剩{秒}秒，沒有圖安' : '' }));
+        expect(normalizeOverlaySettings({ rules: old }).rules).toEqual(d);
+        const mine = [{ ...d[0], voiceMessage: '我的' }, { ...d[1], id: 'x', voiceMessage: '{CC}剩{秒}秒，沒有圖安' }];
+        expect(normalizeOverlaySettings({ rules: mine }).rules.map(r => r.voiceMessage)).toEqual(['我的', '{CC}剩{秒}秒，沒有圖安']);
+    });
+});
+
+describe('mechanics', () => {
+    const d = { enabled: true, from: 15, voice: true, lead: 10, sound: '' };
+    it('defaults and bounds', () => {
+        expect(defaultOverlaySettings().mechanics.safeRoom).toEqual(d);
+        const n = (safeRoom: object) => normalizeOverlaySettings({ mechanics: { safeRoom } }).mechanics.safeRoom;
+        expect(n({ enabled: false, from: 1, voice: false, lead: 99, sound: 'C:/a.wav' }))
+            .toEqual({ enabled: false, from: 5, voice: false, lead: 60, sound: 'C:/a.wav' });
+        expect(n({ from: 'x', lead: 0, sound: 3 })).toEqual({ ...d, lead: 1 });
+    });
+});
+
+describe('burst items', () => {
+    it('drops unknown ids, adds missing ones, keeps saved settings', () => {
+        const items = [{ id: 900206, enabled: false, label: '吼' }, { id: 680 }];
+        const n = normalizeOverlaySettings({ burst: { items } }).burst.items;
+        expect(n.map(i => [i.id, i.enabled, i.label])).toEqual([[900206, false, '吼'], [516, true, '覺醒'], [803, true, '崩壞']]);
+        expect(n[2]).toMatchObject({ icon: { kind: 'skill', id: 59005 }, warnHl: false, goneHl: false });
     });
 });

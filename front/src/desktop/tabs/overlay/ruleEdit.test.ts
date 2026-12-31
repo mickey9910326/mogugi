@@ -9,7 +9,7 @@ import { pickSize, sizeOptions, sizePx, typedSize } from './sizeChoices';
 const prelude: AlertRule = {
     id: 'a', enabled: true, kind: 'countdown', target: 'self', ccId: 680, times: [25, 15, 5], every: 30,
     conds: [{ mode: 'absent', ccId: 1234 }], join: 'and', text: true, textMessage: '', voice: true, voiceMessage: '', textKeep: 5, loud: false,
-    dismiss: { condFails: false, ccEnds: false, replaced: false },
+    dismiss: { condFails: false, ccEnds: false, replaced: false }, dungeonOnly: true, sound: '',
 };
 const periodic: AlertRule = { ...prelude, kind: 'periodic', ccId: 0, times: [] };
 
@@ -25,7 +25,7 @@ describe('ruleSummary', () => {
             .toBe('其他隊友 戰場的序曲 剩 25／15／5 秒，有 覺醒 時：語音');
         expect(ruleSummary({ ...prelude, target: 'all', conds: [{ mode: 'present', ccId: 516 }], text: false }, nameOf))
             .toBe('全隊 戰場的序曲 剩 25／15／5 秒，有 覺醒 時：語音');
-        expect(ruleSummary({ ...prelude, conds: [], text: false, voice: false }, nameOf)).toBe('自身 戰場的序曲 剩 25／15／5 秒：只轉紅');
+        expect(ruleSummary({ ...prelude, conds: [], text: false, voice: false }, nameOf)).toBe('自身 戰場的序曲 剩 25／15／5 秒：不提醒');
     });
     it('joins several conditions with 且 or 或', () => {
         const conds = [{ mode: 'absent' as const, ccId: 1234 }, { mode: 'present' as const, ccId: 516 }];
@@ -61,7 +61,9 @@ describe('editing a rule', () => {
     });
 
     it('a new condition starts from the rule cc, or a default one', () => {
-        expect(addedCond({ ...prelude, ccId: 516, conds: [] })).toEqual([{ mode: 'absent', ccId: 516 }]);
+        // The added condition holds as it is: the watched CC is on, a periodic check asks for absence.
+        expect(addedCond({ ...prelude, ccId: 516, conds: [] })).toEqual([{ mode: 'present', ccId: 516 }]);
+        expect(addedCond({ ...prelude, kind: 'appear', ccId: 516, conds: [] })).toEqual([{ mode: 'present', ccId: 516 }]);
         expect(addedCond({ ...periodic, conds: [] })).toEqual([{ mode: 'absent', ccId: 680 }]);
     });
 

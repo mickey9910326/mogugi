@@ -1,6 +1,7 @@
 import type { EntityActor } from '@/eventActor';
 import type { AlertKind, AlertRule } from './overlaySettings';
-import { activeCondition } from './overlayModel';
+import { activeCondition, outlasts } from './overlayModel';
+import { MUSIC_CC, TUAN_CC } from './overlaySections';
 
 export interface AlertFire {
     ruleId: string;
@@ -11,6 +12,8 @@ export interface AlertFire {
     voice: boolean;
     showText: boolean;
     loud: boolean;
+    /** The rule's own .wav; '' speaks `voiceText`. */
+    sound: string;
     /** `${ruleId}:${actorId}:${DisableAt}` of the cast that fired; '' for periodic rules. */
     castKey: string;
 }
@@ -63,10 +66,16 @@ function targetIds(rule: AlertRule, i: AlertStepInput): string[] {
     }
 }
 
-function condsHold(rule: AlertRule, actor: EntityActor, now: number): boolean {
+/** `until`: the watched cast's end. `uncovered`: judge as if 圖安 did not reach it. */
+function condsHold(rule: AlertRule, actor: EntityActor, now: number, until?: number, uncovered = false): boolean {
     if (rule.conds.length === 0) return true;
-    const test = (c: AlertRule['conds'][number]) =>
-        (activeCondition(actor.conditionMap, c.ccId, now) !== undefined) === (c.mode === 'present');
+    const test = (c: AlertRule['conds'][number]) => {
+        // For music, "no 圖安" means it will not last as long as the music does.
+        if (until !== undefined && c.mode === 'absent' && c.ccId === TUAN_CC && MUSIC_CC.includes(rule.ccId)) {
+            return uncovered || !outlasts(actor.conditionMap, c.ccId, until, now);
+        }
+        return (activeCondition(actor.conditionMap, c.ccId, now) !== undefined) === (c.mode === 'present');
+    };
     return rule.join === 'or' ? rule.conds.some(test) : rule.conds.every(test);
 }
 
@@ -76,9 +85,11 @@ export function createAlertTracker() {
     // Appear cast key → whether it was fresh when the tracker first saw it.
     const appearFresh = new Map<string, boolean>();
     const lastPeriodic = new Map<string, number>();
+    // Cast key → thresholds passed while only 圖安 held them back.
+    const covered = new Map<string, Set<number>>();
 
     function step(i: AlertStepInput): AlertStep {
-        if (i.now < lastNow) { previous.clear(); lastPeriodic.clear(); appearFresh.clear(); }
+        if (i.now < lastNow) { previous.clear(); lastPeriodic.clear(); appearFresh.clear(); covered.clear(); }
         lastNow = i.now;
 
         const fires: AlertFire[] = [];
@@ -96,7 +107,9 @@ export function createAlertTracker() {
                 const actor = i.actors[actorId];
                 if (!actor) continue;
                 const pairKey = `${rule.id}:${actorId}`;
-                const condOk = condsHold(rule, actor, i.now);
+                const cast = periodic ? undefined : activeCondition(actor.conditionMap, rule.ccId, i.now);
+                const until = rule.kind === 'countdown' && cast && cast.DisableAt !== 0 ? cast.DisableAt : undefined;
+                const condOk = condsHold(rule, actor, i.now, until);
                 if (condOk) holding.add(pairKey);
                 const name = i.nameOf(actorId);
 
@@ -110,12 +123,11 @@ export function createAlertTracker() {
                     fires.push({
                         ruleId: rule.id, actorId, sec: 0, text,
                         voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec: 0, name, cc: '' }, 'periodic') : text,
-                        voice: rule.voice, showText: rule.text, loud: rule.loud, castKey: '',
+                        voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: '',
                     });
                     continue;
                 }
 
-                const cast = activeCondition(actor.conditionMap, rule.ccId, i.now);
                 if (!cast || (cast.DisableAt === 0 && !appear)) continue;
 
                 const key = `${pairKey}:${Math.round((cast.DisableAt - (cast.Shifted ?? 0)) * 1000) / 1000}`;
@@ -123,7 +135,8 @@ export function createAlertTracker() {
                 ccLive.add(key);
                 const remaining = cast.DisableAt - i.now;
                 const prev = previous.get(key);
-                previous.set(key, remaining);
+                // A renewing cast only counts up: what it has left is not yet what it will end on.
+                previous.set(key, cast.Renewing && prev !== undefined ? Math.max(prev, remaining) : remaining);
 
                 // Appear: once per cast fresh at first sight, the first tick its conditions hold.
                 if (appear) {
@@ -135,35 +148,44 @@ export function createAlertTracker() {
                     fires.push({
                         ruleId: rule.id, actorId, sec: 0, text,
                         voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec: 0, name, cc }, 'appear') : text,
-                        voice: rule.voice, showText: rule.text, loud: rule.loud, castKey: key,
+                        voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: key,
                     });
                     continue;
                 }
 
-                if (prev === undefined || !condOk) continue;
+                if (prev === undefined || cast.Renewing) continue;
 
                 const cc = i.ccNameOf(rule.ccId);
                 for (const t of rule.times) {
-                    if (prev > t && t >= remaining) {
-                        const text = fillMessage(rule.textMessage, { sec: t, name, cc });
-                        fires.push({
-                            ruleId: rule.id, actorId, sec: t, text,
-                            voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec: t, name, cc }) : text,
-                            voice: rule.voice, showText: rule.text, loud: rule.loud, castKey: key,
-                        });
+                    const crossed = prev > t && t >= remaining;
+                    if (!condOk) {
+                        if (crossed && condsHold(rule, actor, i.now, until, true)) {
+                            covered.set(key, (covered.get(key) ?? new Set()).add(t));
+                        }
+                        continue;
                     }
+                    if (!covered.get(key)?.delete(t) && !crossed) continue;
+                    // Fired late, say what is really left.
+                    const sec = t - remaining > 1 ? Math.ceil(remaining) : t;
+                    const text = fillMessage(rule.textMessage, { sec, name, cc });
+                    fires.push({
+                        ruleId: rule.id, actorId, sec: t, text,
+                        voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec, name, cc }) : text,
+                        voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: key,
+                    });
                 }
             }
         }
 
         for (const key of previous.keys()) if (!seen.has(key)) previous.delete(key);
         for (const key of appearFresh.keys()) if (!seen.has(key)) appearFresh.delete(key);
+        for (const key of covered.keys()) if (!seen.has(key)) covered.delete(key);
         for (const key of lastPeriodic.keys()) if (!seenPeriodic.has(key)) lastPeriodic.delete(key);
         return { fires, holding, ccLive };
     }
 
     /** Forgets every seen cast, for a new event source. */
-    function reset() { lastNow = -Infinity; previous.clear(); lastPeriodic.clear(); appearFresh.clear(); }
+    function reset() { lastNow = -Infinity; previous.clear(); lastPeriodic.clear(); appearFresh.clear(); covered.clear(); }
 
     return { step, reset };
 }

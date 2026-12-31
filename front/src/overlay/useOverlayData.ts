@@ -13,7 +13,7 @@ import { activeCondition, buildDpsOverlay, resolveOverlayTarget, type DpsOverlay
 import { layoutOf } from '@/lib/overlayComponents';
 import { isOverlayState, OV, type OverlayState } from '@/lib/overlayProtocol';
 import { loadOverlaySettings, normalizeOverlaySettings, type AlertRule, type OverlaySettings } from '@/lib/overlaySettings';
-import { CC_SECTION_IDS, type CcSectionId, type SectionId } from '@/lib/overlaySections';
+import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId } from '@/lib/overlaySections';
 import { buildCcTiles, buildCooldownTiles, type Holder, type TileVM } from '@/lib/overlayTiles';
 import { wsUrl } from '@/lib/runtimeEnv';
 import { createCooldownTracker } from '@/lib/skillCooldown';
@@ -259,7 +259,16 @@ export function useOverlayData(): OverlayData {
         if (sig !== tileSig) { tileSig = sig; tiles.value = next; }
         if (am.currentOnly) dropRead(real);
 
-        announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all')), step);
+        // Filtered after the tracker has stepped, so nothing held back here is caught up later.
+        announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all') && inPlay(f, !!b && !alive)), step);
+    }
+
+    // In a dungeon a dead boss ends all reminders until the next one appears.
+    function inPlay(f: AlertFire, bossDead: boolean): boolean {
+        const rule = settings.value.rules.find(r => r.id === f.ruleId);
+        if (!rule) return true;
+        if (!session.inDungeon.value) return !rule.dungeonOnly && !(rule.target === 'boss' && bossDead);
+        return !bossDead;
     }
 
     // Both trackers note what they read; a summon's uses wait for its owner to be known.
@@ -292,7 +301,9 @@ export function useOverlayData(): OverlayData {
         const judge = { ccBoss: !!o.boss, ccSelf: dungeon, ccParty: dungeon, burst: false, misc: false };
         const out = emptyTiles();
         for (const id of CC_SECTION_IDS) {
-            out[id] = buildCcTiles(s[id], { holders: holders[id], actors: o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
+            // 崩壞的波動 sits on the boss, unlike the other burst items.
+            const holdersOf = id === 'burst' ? (item: CcItem) => item.id === 803 ? holders.ccBoss : undefined : undefined;
+            out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf, actors: o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
         }
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);
@@ -302,13 +313,16 @@ export function useOverlayData(): OverlayData {
     }
 
     function announce(fires: AlertFire[], step: AlertStep) {
-        if (!layoutOf('alerts', state.value?.layout).enabled) return;
-        const next = applyAlerts({
-            items: alerts.value, fires, rules: settings.value.rules, step, nowMs: Date.now(), nextKey: () => ++alertKey,
-        });
+        // The frame only rules the text; the voice follows the rule and the mute.
+        const next = layoutOf('alerts', state.value?.layout).enabled
+            ? applyAlerts({
+                items: alerts.value, fires, rules: settings.value.rules, step, nowMs: Date.now(), nextKey: () => ++alertKey,
+            })
+            : alerts.value.length ? [] : alerts.value;
         if (next !== alerts.value) alerts.value = next;
         if (settings.value.voice.muted) return;
-        for (const f of fires) if (f.voice) speech.say(f.voiceText, settings.value.voice);
+        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound }));
+        if (lines.length) speech.sayAll(lines, settings.value.voice);
     }
 
     // Replay data never reaches the overlay or its trackers.

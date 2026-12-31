@@ -4,7 +4,7 @@ import { createSpeechQueue } from './speechQueue';
 const voice = { voiceName: '', rate: 1.5, volume: 50, muted: false };
 
 function fakeSynth(voices: { name: string; lang: string }[] = []) {
-    const spoken: { text: string; voice?: { name: string }; rate: number; volume: number; onend?: () => void }[] = [];
+    const spoken: { text: string; sound?: string; voice?: { name: string }; rate: number; volume: number; onend?: () => void }[] = [];
     const synth = {
         speak: (u: (typeof spoken)[number]) => { spoken.push(u); },
         cancel: () => { spoken.length = 0; },
@@ -52,25 +52,25 @@ describe('speechQueue', () => {
         expect(spoken[0].volume).toBe(0.5);
     });
 
-    it('drops queued items that waited more than 3 seconds', () => {
+    it('drops queued items that waited more than 5 seconds', () => {
         const { synth, spoken } = fakeSynth();
         let t = 0;
         const q = createSpeechQueue(synth, () => t);
         q.say('一', voice);
         q.say('二', voice);
         q.say('三', voice);
-        t = 4000;
+        t = 5001;
         spoken[0].onend!();
         expect(spoken.map(u => u.text)).toEqual(['一']);
     });
 
-    it('speaks a queued item that waited under 3 seconds', () => {
+    it('speaks a queued item that waited under 5 seconds', () => {
         const { synth, spoken } = fakeSynth();
         let t = 0;
         const q = createSpeechQueue(synth, () => t);
         q.say('一', voice);
         q.say('二', voice);
-        t = 2000;
+        t = 4900;
         spoken[0].onend!();
         expect(spoken.map(u => u.text)).toEqual(['一', '二']);
     });
@@ -94,6 +94,55 @@ describe('speechQueue', () => {
         q.cancel();
         first.onend?.();
         expect(spoken).toEqual([]);
+    });
+
+    it('joins the waiting texts, identical ones once', () => {
+        const { synth, spoken } = fakeSynth();
+        const q = createSpeechQueue(synth, () => 0);
+        q.say('一', voice);
+        for (const x of ['二', '三', '二']) q.say(x, voice);
+        spoken[0].onend!();
+        expect(spoken.map(u => u.text)).toEqual(['一', '二，三']);
+    });
+
+    it('one batch is merged before the first starts', () => {
+        const { synth, spoken } = fakeSynth();
+        createSpeechQueue(synth, () => 0).sayAll([{ text: '一' }, { text: '二' }], voice);
+        expect(spoken.map(u => u.text)).toEqual(['一，二']);
+    });
+
+    it('a sound plays alone, with its path on the utterance', () => {
+        const { synth, spoken } = fakeSynth();
+        const q = createSpeechQueue(synth, () => 0);
+        q.sayAll([{ text: '一' }, { text: '鈴', sound: 'C:/a.wav' }, { text: '二' }], voice);
+        expect([spoken[0].text, spoken[0].sound]).toEqual(['一，二', undefined]);
+        spoken[0].onend!();
+        expect([spoken[1].text, spoken[1].sound]).toEqual(['鈴', 'C:/a.wav']);
+    });
+
+    it('first items go ahead of the waiting ones without cutting the running one', () => {
+        const { synth, spoken } = fakeSynth();
+        const cancel = vi.spyOn(synth, 'cancel');
+        const q = createSpeechQueue(synth, () => 0);
+        q.say('一', voice);
+        q.say('二', voice);
+        q.say('安全屋', voice, { first: true });
+        q.say('隕石', voice, { first: true });
+        expect(spoken.map(u => u.text)).toEqual(['一']);
+        spoken[0].onend!();
+        expect(spoken[1].text).toBe('安全屋，隕石，二');
+        expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('the watchdog scales with the joined text', () => {
+        vi.useFakeTimers();
+        const { synth, spoken } = fakeSynth();
+        const cancel = vi.spyOn(synth, 'cancel');
+        createSpeechQueue(synth, () => 0).sayAll([{ text: '一'.repeat(10) }, { text: '二'.repeat(10) }], voice);
+        vi.advanceTimersByTime(21 * 600 - 1);
+        expect([cancel.mock.calls.length, spoken.length]).toEqual([0, 1]);
+        vi.advanceTimersByTime(2);
+        expect(cancel).toHaveBeenCalledTimes(1);
     });
 
     it('does nothing without a synth', () => {

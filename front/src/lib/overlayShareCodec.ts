@@ -21,6 +21,19 @@ export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
     tooBig: '內容太大，不像是 overlay 設定',
 };
 
+/**
+ * What a share string carries of the rules and mechanics: no .wav paths, which belong to the
+ * sender's machine, and no default mechanics, to keep the string within Discord's limit.
+ */
+function shared(s: OverlaySettings) {
+    const safeRoom = { ...s.mechanics.safeRoom, sound: '' };
+    const plain = JSON.stringify(safeRoom) === JSON.stringify(defaultOverlaySettings().mechanics.safeRoom);
+    return {
+        rules: s.rules.map(r => ({ ...r, sound: undefined })),
+        mechanics: plain ? undefined : { safeRoom: { ...safeRoom, sound: undefined } },
+    };
+}
+
 const isPlain = (v: unknown): v is Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -45,7 +58,7 @@ export async function encodeShare(
     }
     // A legacy cc record is the BOSS position; carry it as ccBoss since cc itself is not exported.
     if (layouts?.cc && !layouts.ccBoss) outLayouts.ccBoss = layoutOf('ccBoss', layouts);
-    const json = JSON.stringify({ settingsV: SETTINGS_VERSION, settings: { ...settings, voice, members: [] }, layouts: outLayouts });
+    const json = JSON.stringify({ settingsV: SETTINGS_VERSION, settings: { ...settings, ...shared(settings), voice, members: [] }, layouts: outLayouts });
     return `${SHARE_PREFIX}${SHARE_FORMAT}:${await deflateToBase64Url(json)}`;
 }
 
@@ -69,6 +82,8 @@ async function decodeToken(token: string): Promise<Result> {
 
     const settings = isPlain(root.settings) ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
     settings.voice.voiceName = '';
+    for (const r of settings.rules) r.sound = '';
+    settings.mechanics.safeRoom.sound = '';
     return {
         ok: true,
         payload: {

@@ -31,7 +31,7 @@ export function useAlertsSettings() {
         const rule: AlertRule = {
             id: newId(), enabled: true, kind: 'countdown', target: 'self', ccId: DEFAULT_CC_ID, times: [10], every: 30,
             conds: [], join: 'and', text: true, textMessage: '', voice: true, voiceMessage: '', textKeep: 5,
-            dismiss: { condFails: false, ccEnds: false, replaced: false }, loud: false,
+            dismiss: { condFails: false, ccEnds: false, replaced: false }, loud: false, dungeonOnly: true, sound: '',
         };
         updateOverlaySettings(s => { s.rules.push(rule); });
         editing.value = rule.id;

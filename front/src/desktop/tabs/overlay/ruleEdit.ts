@@ -27,7 +27,9 @@ export function kindPatch(rule: AlertRule, kind: AlertKind): Partial<AlertRule> 
     return { kind, ccId: rule.ccId || DEFAULT_CC_ID, times: rule.times.length ? rule.times : [10] };
 }
 
-export const addedCond = (rule: AlertRule): AlertCond[] => [...rule.conds, { mode: 'absent', ccId: rule.ccId || DEFAULT_CC_ID }];
+// The new row holds as it is, so adding one does not silence the rule: the watched CC is on.
+export const addedCond = (rule: AlertRule): AlertCond[] => [...rule.conds,
+    rule.kind === 'periodic' ? { mode: 'absent', ccId: DEFAULT_CC_ID } : { mode: 'present', ccId: rule.ccId }];
 export const editedCond = (rule: AlertRule, i: number, p: Partial<AlertCond>): AlertCond[] =>
     rule.conds.map((c, j) => j === i ? { ...c, ...p } : c);
 export const removedCond = (rule: AlertRule, i: number): AlertCond[] => rule.conds.filter((_, j) => j !== i);

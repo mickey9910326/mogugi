@@ -1,6 +1,6 @@
 import type { EntityActor } from '@/eventActor';
-import { activeCondition, formatRemaining, TENTHS_BELOW_SEC } from './overlayModel';
-import { itemKey, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
+import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
+import { itemKey, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
 
@@ -30,13 +30,15 @@ export function buildCcTiles(sec: CcSection, i: {
     /** A holder's 信念值, or null when unknown (only the local character's is sent). */
     gauge?: (id: string) => Gauge | null;
     tenths?: boolean;
+    /** Items read from someone other than `holders`; undefined keeps them. */
+    holdersOf?: (item: CcItem) => Holder[] | undefined;
 }): Map<string, TileVM[]> {
     const out = new Map<string, TileVM[]>();
     for (const item of sec.items) {
         if (!item.enabled || arcanaHidden(item.arcana, i.ownArcana)) continue;
         const key = itemKey(item);
         const tiles: TileVM[] = [];
-        for (const h of i.holders) {
+        for (const h of i.holdersOf?.(item) ?? i.holders) {
             if (arcanaHidden(item.mateArcana, i.arcanaOf(h.id))) continue;
             const conds = i.actors[h.id]?.conditionMap ?? {};
             let matched = 0;
@@ -71,9 +73,7 @@ export function buildCcTiles(sec: CcSection, i: {
                 tiles.push({ ...tile, icon, sec: secText, state: 'ok', hl: false, faint: true });
                 continue;
             }
-            // The game renews only if the renew CC is still on at the buff's expiry, so it must outlast the buff.
-            const renew = item.renew > 0 ? activeCondition(conds, item.renew, i.now) : undefined;
-            const safe = !!renew && (renew.DisableAt === 0 || renew.DisableAt >= cond.DisableAt);
+            const safe = item.renew > 0 && outlasts(conds, item.renew, cond.DisableAt, i.now);
             tiles.push({ ...tile, icon, sec: secText, state: safe ? 'safe' : 'warn', hl: item.warnHl, faint: false });
         }
         out.set(key, tiles);

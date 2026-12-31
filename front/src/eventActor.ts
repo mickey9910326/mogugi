@@ -16,6 +16,8 @@ import { BOSS_PREV_FORM, FORM_CHANGE_WINDOW_SEC } from '@/lib/bossRaces';
 
 // The Go side sends a far-future sentinel (~9.2e15 s) for conditions that never expire.
 const NO_EXPIRY_SEC = 1e12;
+// Longer than the 20 s one 戰吼 pulse grants.
+const WARCRY_KEPT_SEC = 30;
 
 export class ActorManager {
     constructor(private _damageCollector: DamageCollectorManager) {
@@ -338,9 +340,10 @@ export class ActorManager {
      * holds; absent, quiet entities are deleted only when not listed.
      */
     public evictBefore(t: number, present?: Iterable<string>): void {
-        const keep = <T extends { At: number }>(a: T[]) => dropBefore(a, t);
+        const keep = <T extends { At: number }>(a: T[], from = t) => dropBefore(a, from);
         keep(this.bardsongEvents);
-        keep(this.bardsongPulses);
+        // The overlay keeps the pulses that can still hold a 戰吼, so it survives a battle boundary.
+        keep(this.bardsongPulses, this.currentOnly ? t - WARCRY_KEPT_SEC : t);
         seedBefore(this.ownerHistory, t);
         seedBefore(this.partyHistory, t);
 
@@ -1031,6 +1034,8 @@ export type EntityCondition = {
     LocalClock?: boolean;
     /** Total clock shift applied to DisableAt; DisableAt - Shifted is the expiry as first received. */
     Shifted?: number;
+    /** 戰吼 while its performer still sings: DisableAt is only what is sure to remain. */
+    Renewing?: true;
 }
 
 export type EntityConditionState = {

@@ -22,6 +22,7 @@ function rule(p: Partial<AlertRule> = {}): AlertRule {
     return {
         id: 'r1', enabled: true, kind: 'countdown', target: 'self', ccId: OVERTURE, times: [25, 15, 5], every: 30,
         conds: [], join: 'and', text: true, textMessage: '', voice: true, voiceMessage: '', textKeep: 5, loud: false,
+        dungeonOnly: true, sound: '',
         dismiss: { condFails: false, ccEnds: false, replaced: false }, ...p,
     };
 }
@@ -365,5 +366,63 @@ describe('alertRules across a clock shift', () => {
         expect(t.step(input(actors({ me: { [OVERTURE]: 0 } }, 100), 100, r)).fires).toEqual([]);
         expect(t.step(input(actors({ me: { [OVERTURE]: 0, [SOUL]: 0 } }, 100), 101, r)).fires).toHaveLength(1);
         expect(t.step(input(actors({ me: { [OVERTURE]: 0, [SOUL]: 0 } }, 100), 102, r)).fires).toEqual([]);
+    });
+});
+
+describe('late thresholds', () => {
+    const said = (s: { fires: { text: string }[] }) => s.fires.map(f => f.text);
+
+    it('says the real seconds when more than 1 s late', () => {
+        const t = createAlertTracker();
+        const r = [rule({ times: [25], textMessage: '{秒}', sound: 'C:/a.wav' })];
+        const a = actors({ me: { [OVERTURE]: 130 } });
+        t.step(input(a, 100, r));
+        const s = t.step(input(a, 110.5, r));
+        expect([said(s), secs(s), s.fires[0].sound]).toEqual([['20'], [25], 'C:/a.wav']);
+    });
+
+    it('a renewing cast neither fires nor advances', () => {
+        const t = createAlertTracker();
+        const r = [rule({ times: [10], textMessage: '{秒}' })];
+        const at = (renewing: boolean) => ({
+            me: { conditionMap: { [OVERTURE]: { DisableAt: 130, At: 0, ...(renewing ? { Renewing: true } : {}) } } },
+        }) as unknown as Record<string, EntityActor>;
+        t.step(input(at(true), 115, r));
+        expect(said(t.step(input(at(true), 122, r)))).toEqual([]);
+        expect(said(t.step(input(at(false), 123, r)))).toEqual(['7']);
+        expect(said(t.step(input(at(false), 124, r)))).toEqual([]);
+    });
+});
+
+describe('圖安 and music', () => {
+    const MUSIC = 680;
+    const SOUL_OF_TUAN = 1124;
+    const r = [rule({ ccId: MUSIC, times: [30, 5], textMessage: '{秒}', conds: [{ mode: 'absent', ccId: SOUL_OF_TUAN }] })];
+    const at = (tuan?: number) => actors({ me: Object.assign({ [MUSIC]: 140 }, tuan === undefined ? null : { [SOUL_OF_TUAN]: tuan }) });
+    const said = (s: { fires: { text: string }[] }) => s.fires.map(f => f.text);
+
+    it('a 圖安 that ends before the music counts as absent', () => {
+        const t = createAlertTracker();
+        t.step(input(at(135), 100, r));
+        expect(said(t.step(input(at(135), 110, r)))).toEqual(['30']);
+    });
+
+    it('coverage lost after the point is reported then, once', () => {
+        const t = createAlertTracker();
+        t.step(input(at(500), 100, r));
+        expect(said(t.step(input(at(500), 110, r)))).toEqual([]);
+        expect(said(t.step(input(at(), 120, r)))).toEqual(['20']);
+        expect(said(t.step(input(at(), 121, r)))).toEqual([]);
+        expect(said(t.step(input(at(500), 122, r)))).toEqual([]);
+        expect(said(t.step(input(at(), 123, r)))).toEqual([]);
+    });
+
+    it('nothing late once covered to the end, or when another condition failed at the point', () => {
+        const t = createAlertTracker();
+        const both = [rule({ ...r[0], conds: [...r[0].conds, { mode: 'present', ccId: SOUL }] })];
+        t.step(input(at(), 100, both));
+        t.step(input(at(), 110, both));
+        const later = actors({ me: { [MUSIC]: 140, [SOUL]: 500 } });
+        expect(said(t.step(input(later, 120, both)))).toEqual([]);
     });
 });

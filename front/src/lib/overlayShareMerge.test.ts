@@ -267,3 +267,18 @@ describe('regionSummary', () => {
         expect(regionSummary(p, 'dps')).toBe('');
     });
 });
+
+describe('local sounds', () => {
+    it('an import takes the rules and mechanics but keeps the own sound files', () => {
+        const own = defaultOverlaySettings();
+        own.rules[0].sound = 'C:/mine.wav';
+        own.mechanics.safeRoom.sound = 'C:/room.wav';
+        const sent = sentSettings();
+        sent.rules[0].sound = 'D:/theirs.wav';
+        sent.rules[1].sound = 'D:/theirs.wav';
+        sent.mechanics.safeRoom = { ...sent.mechanics.safeRoom, from: 30, sound: 'D:/theirs.wav' };
+        const r = mergeImport(own, {}, payload({}, sent), only('alerts')).settings;
+        expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
+        expect(r.mechanics.safeRoom).toMatchObject({ from: 30, sound: 'C:/room.wav' });
+    });
+});

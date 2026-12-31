@@ -26,7 +26,7 @@ describe('defaults', () => {
     it('burst', () => {
         const s = defaultCcSection('burst');
         expect(s.look).toEqual({ size: 'c', px: 52, text: 'm', tpx: 12, names: 'label', dim: 100, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
-        expect(s.items.map(i => [i.id, i.label, i.warnHl, i.goneHl])).toEqual([[516, '覺醒', false, false], [900206, '戰吼', false, false]]);
+        expect(s.items.map(i => [i.id, i.label, i.warnHl, i.goneHl])).toEqual([[516, '覺醒', false, false], [900206, '戰吼', false, false], [803, '崩壞', false, false]]);
     });
     it('cooldown, dps, general', () => {
         const c = defaultCooldownSection();

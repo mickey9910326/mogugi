@@ -40,7 +40,7 @@ const PRESET: Record<string, OverlayLayout> = {
         enabled: true, anchor: 'bl', x: 26, y: -175, width: 300, maxRows: 8,
         order: ['680', '192', '193', '1225', '1150', '1121', '63', '476', '1120', '1122'],
     },
-    burst: { enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1, order: ['900206', '516'] },
+    burst: { enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1, order: ['900206', '516', '803'] },
     cooldown: { enabled: true, anchor: 'bl', x: 26, y: -38, width: 149, maxRows: 6, order: ['59005', '59143', '59123', '59163'] },
     misc: { enabled: true, anchor: 'center', x: 0, y: -309, width: 123, maxRows: 1 },
 };

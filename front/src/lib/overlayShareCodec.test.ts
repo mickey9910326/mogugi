@@ -156,3 +156,19 @@ describe('overlayShareCodec', () => {
         expect(shareFileName(new Date(2026, 10, 10))).toBe('mogugi-overlay-20261110.txt');
     });
 });
+
+describe('overlayShareCodec local sounds', () => {
+    it('never exports sound paths, and drops them from a foreign string', async () => {
+        const s = sample();
+        s.rules[0].sound = 'C:/a.wav';
+        s.mechanics.safeRoom.sound = 'C:/b.wav';
+        const sounds = async (code: string) => {
+            const r = await decodeShare(code);
+            return r.ok ? [r.payload.settings.rules[0].sound, r.payload.settings.mechanics.safeRoom.sound] : null;
+        };
+        const code = await encodeShare(s, {});
+        expect(await sounds(code)).toEqual(['', '']);
+        expect(await sounds(await rawEncode({ settingsV: SETTINGS_VERSION, settings: s }))).toEqual(['', '']);
+        expect(s.rules[0].sound).toBe('C:/a.wav');
+    });
+});

@@ -128,6 +128,7 @@ export function defaultCcSection(id: CcSectionId): CcSection {
         case 'burst':
             return { look: { ...look, size: 'c', px: 52, dim: 100 }, items: [
                 cc(516, '覺醒', { warnHl: false, goneHl: false }), cc(900206, '戰吼', { warnHl: false, goneHl: false }),
+                cc(803, '崩壞', { icon: { kind: 'skill', id: 59005 }, warnHl: false, goneHl: false }),
             ] };
     }
 }
@@ -230,7 +231,13 @@ export function normalizeCcSection(v: unknown, id: CcSectionId): CcSection {
             if (it && !items.some(o => o.id === it.id)) items.push(it);
         }
     }
-    return { look: normalizeCcLook(l, d.look), items: Array.isArray(r.items) ? items : d.items };
+    let kept = Array.isArray(r.items) ? items : d.items;
+    // The burst items are a fixed set: players turn them on and off, not add their own.
+    if (id === 'burst') {
+        kept = kept.filter(i => d.items.some(x => x.id === i.id));
+        kept.push(...d.items.filter(x => !kept.some(i => i.id === x.id)));
+    }
+    return { look: normalizeCcLook(l, d.look), items: kept };
 }
 
 /** `l`: a raw look object; `d`: the defaults for missing or invalid fields. */
