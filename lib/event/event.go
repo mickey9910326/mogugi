@@ -51,24 +51,25 @@ const (
 )
 
 // System-level events use negative IDs so they can be filtered out
-// from persistence.
+// from persistence. The gear line of a run file does hold some of them, so
+// an id must never change.
 const (
-	EventIdMessageBox EventId = -1 - iota
-	EventIdSessionReset
-	EventIdConfigChanged
-	EventIdSourceChanged
-	EventIdHistoryEvicted
-	EventIdBattleBoundary
-	EventIdZone
-	EventIdOwnerFarm
-	EventIdOwnerConditions
-	EventIdOwnerExtraSets
-	EventIdOwnerReads
-	EventIdOwnerAstrology
-	EventIdOwnerPets
-	EventIdOwnerDolls
+	EventIdMessageBox      EventId = -1
+	EventIdSessionReset    EventId = -2
+	EventIdConfigChanged   EventId = -3
+	EventIdSourceChanged   EventId = -4
+	EventIdHistoryEvicted  EventId = -5
+	EventIdBattleBoundary  EventId = -6
+	EventIdZone            EventId = -7
+	EventIdOwnerFarm       EventId = -8
+	EventIdOwnerConditions EventId = -9
+	EventIdOwnerExtraSets  EventId = -10
+	EventIdOwnerReads      EventId = -11
+	EventIdOwnerAstrology  EventId = -12
+	EventIdOwnerPets       EventId = -13
+	EventIdOwnerDolls      EventId = -14
 	// EventIdPackedHistory never reaches a client: it stands for a compressed history chunk.
-	EventIdPackedHistory
+	EventIdPackedHistory EventId = -15
 )
 
 type IEvent interface {
