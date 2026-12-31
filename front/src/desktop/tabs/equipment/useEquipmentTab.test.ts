@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { effectScope, ref } from 'vue';
-import { db, ownerCharacterName } from '@/store';
+import { db, ownerCharacterName, ownerComboCard, ownerStats } from '@/store';
+import type { ownerPanel } from '@/protocols';
 import { useEquipmentTab } from './useEquipmentTab';
 
 describe('useEquipmentTab', () => {
@@ -21,5 +22,36 @@ describe('useEquipmentTab', () => {
         expect(tab.data.value.name).toBe('second');
         scope.stop();
         ownerCharacterName.value = '';
+    });
+
+    it('starts at the weapon set in use until the player picks one', () => {
+        vi.spyOn(db.value, 'getGearTable').mockResolvedValue([]);
+        vi.spyOn(db.value, 'getGameVersion').mockResolvedValue(null);
+        const scope = effectScope();
+        const tab = scope.run(() => useEquipmentTab())!;
+        const use = (weaponSet?: 0 | 1) => { ownerStats.value = { level: 1, ...(weaponSet !== undefined && { weaponSet }) } as ownerPanel; };
+        ownerCharacterName.value = 'first';
+        expect(tab.weaponSet.value).toBe(0); // not read
+        use(1);
+        expect(tab.weaponSet.value).toBe(1);
+        use(0);
+        expect(tab.weaponSet.value).toBe(0);
+        tab.weaponSet.value = 1;
+        expect(tab.weaponSet.value).toBe(1);
+        use(1); use(0);
+        expect(tab.weaponSet.value).toBe(1); // the pick stays
+        ownerCharacterName.value = 'second';
+        expect(tab.weaponSet.value).toBe(0); // another character
+        scope.stop();
+        ownerCharacterName.value = ''; ownerStats.value = null;
+    });
+
+    it('hands the combo card to the gear code', () => {
+        const scope = effectScope();
+        const tab = scope.run(() => useEquipmentTab())!;
+        ownerComboCard.value = [{ skill: 1, bonus: 0 }];
+        expect(tab.gearInput.value.comboCard).toEqual([{ skill: 1, bonus: 0 }]);
+        scope.stop();
+        ownerComboCard.value = null;
     });
 });

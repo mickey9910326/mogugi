@@ -68,6 +68,35 @@ describe('buildGear magic circles', () => {
     });
 });
 
+describe('buildGear combo card, ego level and weapon set', () => {
+    const comboCard = [0, 10, 12, 20, 29].map((bonus, i) => ({ skill: i === 3 ? 35009 : 54101 + i, bonus }));
+    const read = (gear: unknown) => normalizeGear(JSON.parse(JSON.stringify(gear)));
+
+    it('writes the steps of the card in use, and only those', () => {
+        const gear = buildGear(input({ comboCard: comboCard.map(s => ({ ...s, eid: 'x' })) }));
+        expect(gear.comboCard).toEqual(comboCard);
+        expect(read(gear).comboCard).toEqual(comboCard);
+    });
+    it('tells no card in use from cards that were not read', () => {
+        expect(read(buildGear(input({ comboCard: [] }))).comboCard).toEqual([]);
+        for (const unread of [null, undefined]) expect(buildGear(input({ comboCard: unread }))).not.toHaveProperty('comboCard');
+    });
+    it('writes the level of an ego weapon, worn or in an extra set, and leaves out an unread one', () => {
+        const ego = (eid: string, level?: number) => ({ eid, type: 2, options: '101:5', ...(level !== undefined && { level }) });
+        const extraSets = { active: -1, sets: [{ index: 1, items: [5, 6].map(slot => ({ slot, eid: `x${slot}`, item: { ...worn(5).item, id: 50 } })) }] };
+        const gear = read(buildGear(input({
+            equipment: [worn(10), worn(11)], extraSets,
+            profile: { ...profile(), egoWeapons: [ego(worn(10).eid, 75), ego(worn(11).eid), ego('x5', 100), ego('x6', 0)] },
+        })));
+        expect(gear.egoWeapons).toEqual([{ pocket: 10, type: 2, options: '101:5', level: 75 }, { pocket: 11, type: 2, options: '101:5' }]);
+        expect(gear.extraSets!.sets[0].egoWeapons).toEqual([{ slot: 5, type: 2, options: '101:5', level: 100 }, { slot: 6, type: 2, options: '101:5' }]);
+    });
+    it('writes the weapon set in use', () => {
+        for (const weaponSet of [0, 1] as const) expect(read(buildGear(input({ panel: { ...panel, weaponSet } }))).panel!.weaponSet).toBe(weaponSet);
+        expect(read(buildGear(input())).panel).not.toHaveProperty('weaponSet');
+    });
+});
+
 describe('buildGear extra sets', () => {
     const cell = (slot: number, id: number, metadata?: string) => ({
         slot, eid: `8000${id}`,

@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import {
     db, enchantInfoMap, enchantNameMap, itemNameMap, itemUpgradeMap, manualFormMap, metalwareMap, skillNameMap,
-    ownerAstrology, ownerCharacterName, ownerConditions, ownerDolls, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems,
+    ownerAstrology, ownerCharacterName, ownerComboCard, ownerConditions, ownerDolls, ownerEquipment, ownerExtraSets, ownerFarm, ownerMagicCircles, ownerPets, ownerProfile, ownerReads, ownerStats, ownerTotems,
 } from '@/store';
 import { buildTip, displayName, isRelicPocket } from '@/lib/itemTooltip';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
@@ -31,6 +31,7 @@ export function useEquipmentTab(active: () => boolean = () => true) {
         equipment: ownerEquipment.value,
         totems: ownerTotems.value,
         magicCircles: ownerMagicCircles.value,
+        comboCard: ownerComboCard.value,
         extraSets: ownerExtraSets.value,
         astrology: ownerAstrology.value,
         pets: ownerPets.value,
@@ -44,7 +45,7 @@ export function useEquipmentTab(active: () => boolean = () => true) {
     // With auto-update off the page freezes on the last refresh.
     const autoFetch = ref(loadSetting('equipmentAutoFetch', true, (v): v is boolean => typeof v === 'boolean'));
     const frozen = shallowRef<typeof live.value>({
-        equipment: [], totems: null, magicCircles: null, extraSets: null, astrology: null, pets: null, dolls: null, reads: null, panel: null, profile: null, farm: null, name: '',
+        equipment: [], totems: null, magicCircles: null, comboCard: null, extraSets: null, astrology: null, pets: null, dolls: null, reads: null, panel: null, profile: null, farm: null, name: '',
     });
     // Conditions change far more often, so they are kept apart from the rest: only the model and the code read them.
     const frozenConditions = shallowRef<typeof ownerConditions.value>(null);
@@ -110,8 +111,12 @@ export function useEquipmentTab(active: () => boolean = () => true) {
     const reads = computed(() => readItems(gearInput.value));
     const lacking = computed(() => reads.value.flatMap(i => i.lacking));
 
-    // Picks both hands for the board, the table and the stats; not remembered.
-    const weaponSet = ref<0 | 1>(0);
+    // Picks both hands for the board, the table and the stats: the set in use, or what the player picked for this character. Not remembered.
+    const pickedSet = ref<{ name: string; set: 0 | 1 } | null>(null);
+    const weaponSet = computed<0 | 1>({
+        get: () => (pickedSet.value?.name === data.value.name ? pickedSet.value.set : data.value.panel?.weaponSet ?? 0),
+        set: set => { pickedSet.value = { name: data.value.name, set }; },
+    });
     const cells = computed(() => buildBoard(data.value.equipment, weaponSet.value, deps.value, entries.value));
     const runes = computed(() => data.value.profile?.ogham ?? null);
     const worn = computed(() => !!data.value.profile || !!data.value.equipment.length);

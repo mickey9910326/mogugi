@@ -265,7 +265,12 @@ export type eventOwnerEquipment = eventBase & {
     Totems?: ownerEquipmentItem[] | null;
     /** Null when unread, missing from older recordings. */
     MagicCircles?: ownerMagicCircles | null;
+    /** The combo card in use, [] when none is; null when unread, missing from older recordings. */
+    ComboCard?: comboCardStep[] | null;
 }
+
+/** bonus is what the step itself adds, in %; a hit gets the sum up to its step. */
+export type comboCardStep = { skill: number; bonus: number };
 
 export type extraSetItem = { slot: number; eid: string; item: IndexItem };
 
@@ -387,6 +392,8 @@ export type ownerPanel = {
     injuryMin: number; injuryMax: number; critical: number; balance: number;
     magicAttackMod: number; defenseMod: number; protectionMod: number;
     magicDefenseMod: number; magicProtectionMod: number;
+    /** The weapon set in use, 0 = I and 1 = II; missing when unread and from older recordings. */
+    weaponSet?: 0 | 1;
     /** Null before a snapshot; both are missing from older recordings. */
     parts?: panelParts | null;
     /** Null until the 0xAF5A arrives. */
@@ -442,8 +449,8 @@ export type ownerProfile = {
     ogham?: { kind: number; level: number; options: number[]; slot: number }[] | null;
     /** Skill id to raw rank; missing from older recordings. */
     skillRanks?: Record<string, number> | null;
-    /** eid matches ownerEquipmentItem.eid; missing from older recordings. */
-    egoWeapons?: { eid: string; type: number; options: string }[] | null;
+    /** eid matches ownerEquipmentItem.eid; missing from older recordings, as is the level. */
+    egoWeapons?: { eid: string; type: number; options: string; level?: number }[] | null;
     /** Stage 1..4 of 布蘿妮的祝福, 0 for none; missing from older recordings. */
     blessing?: number | null;
     /** Ids are those of OptionWeapon.xml, levels start at effect 1; grade 0 = none, null = unread. */

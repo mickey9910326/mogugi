@@ -4,7 +4,7 @@ import { ActorManager } from '@/eventActor';
 import { DamageCollectorManager } from '@/actionCollector';
 import type { TuairimReading } from '@/lib/tuairim';
 import type { FarmRecord } from '@/lib/characterInfo';
-import type { ownerAstrology as OwnerAstrology, ownerCondition, ownerDolls as OwnerDolls, ownerEquipmentItem, ownerExtraSets as OwnerExtraSets, ownerMagicCircles as OwnerMagicCircles, ownerPanel, ownerPet, ownerProfile as OwnerProfile, ownerReads as OwnerReads } from '@/protocols';
+import type { comboCardStep, ownerAstrology as OwnerAstrology, ownerCondition, ownerDolls as OwnerDolls, ownerEquipmentItem, ownerExtraSets as OwnerExtraSets, ownerMagicCircles as OwnerMagicCircles, ownerPanel, ownerPet, ownerProfile as OwnerProfile, ownerReads as OwnerReads } from '@/protocols';
 import { effectiveBossRaces, addBossRace, removeBossRace, hasBossRaceOverrides, type BossRaceOverrides } from '@/lib/bossRaces';
 import { settingsStorage } from '@/lib/settingsStorage';
 import { isTargetSort, type TargetSort } from '@/lib/targets';
@@ -71,6 +71,8 @@ export const ownerEquipment = ref<ownerEquipmentItem[]>([]);
 export const ownerTotems = ref<ownerEquipmentItem[] | null>(null);
 /** Null until read. */
 export const ownerMagicCircles = ref<OwnerMagicCircles | null>(null);
+/** The combo card in use: null until read, empty means none is. */
+export const ownerComboCard = ref<comboCardStep[] | null>(null);
 /** Null until read. */
 export const ownerExtraSets = ref<OwnerExtraSets | null>(null);
 /** Which records of the character were read, and when; null until the first snapshot. */
