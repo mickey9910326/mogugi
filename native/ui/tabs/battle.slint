@@ -793,7 +793,7 @@ component SkillTable inherits VerticalLayout {
 component PlayerView inherits VerticalLayout {
     in property <PlayerRowVm> p;
     in property <bool> narrow;
-    padding-bottom: 5px;
+    padding-bottom: 1px;
     Rectangle {
         background: hit.has-hover ? Theme.surface-2 : Theme.surface;
         border-top-left-radius: Theme.radius;
@@ -810,7 +810,7 @@ component PlayerView inherits VerticalLayout {
         PlayerHead { p: root.p; narrow: root.narrow; }
     }
     Rectangle {
-        height: 6px;
+        height: 4px;
         background: Theme.surface-2;
         Rectangle { x: 0; width: parent.width * min(1, root.p.fill); background: (root.p.series >= 0 ? Theme.series[root.p.series] : Theme.rgb(root.p.tone)).with-alpha(60%); }
     }
