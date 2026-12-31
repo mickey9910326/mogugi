@@ -1,6 +1,6 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
-    clientOptions, distinctOptions, dungeonDisplayName, humanReadableBytes, totalSizeBytes, flattenBattles, mergeBattleCols, moveBattleCol, personalStats,
+    clientOptions, distinctOptions, dungeonDisplayName, humanReadableBytes, totalSizeBytes, flattenBattles, isBattleSortKey, mergeBattleCols, moveBattleCol, personalStats,
     type BattleColState, type BattleRecord, type BattleRow, type BattleSortKey,
     type ClearedFilterValue,
 } from '@/lib/battleFilter';
@@ -123,12 +123,11 @@ export function useRecordsTab() {
         colState.value = colState.value.map(c => (c.key === key ? { ...c, visible: !c.visible } : c));
     };
 
-    const SORTABLE = new Set<string>(['startedAt', 'duration', 'dps']);
     const columns = computed(() => [
         ...colState.value.filter(c => c.visible).map(c => ({
             key: c.key,
             title: BATTLE_COL_LABELS[c.key],
-            sortable: SORTABLE.has(c.key),
+            sortable: isBattleSortKey(c.key),
             align: (['dps', 'activeDps', 'partySize'].includes(c.key) ? 'right' : 'left') as 'left' | 'right',
         })),
         { key: 'actions', title: '', width: '150px' },

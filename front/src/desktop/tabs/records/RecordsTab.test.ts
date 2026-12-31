@@ -168,11 +168,11 @@ describe('RecordsTab', () => {
         expect(switchTab).toHaveBeenCalledWith('battle');
     });
 
-    it('only startedAt, duration and dps headers sort; first click is desc', async () => {
+    it('every header sorts but the ones of pictures and versions; first click is desc', async () => {
         mountTab();
         await flushPromises();
         const sortable = Array.from(document.querySelectorAll('th.sortable')).map(t => (t as HTMLElement).dataset.col);
-        expect(sortable).toEqual(['startedAt', 'duration', 'dps']);
+        expect(sortable).toEqual(['startedAt', 'dungeon', 'bossName', 'duration', 'player', 'dps', 'activeDps', 'partySize', 'rareDrop']);
         document.querySelector<HTMLElement>('th[data-col="dps"]')!.click();
         await nextTick();
         expect(document.querySelector('th[data-col="dps"]')!.getAttribute('aria-sort')).toBe('descending');

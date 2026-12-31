@@ -1,6 +1,8 @@
 // battleFilter.ts — pure helpers for the 戰鬥紀錄 tab: filtering, byte
 // formatting, and deriving filter dropdown options from the fetched list.
 
+import { rareDropsOf } from './rareDrops';
+
 export type BattlePlayer = {
     EntityId: string; Name: string; Arcana: number; Damage: number; Dps: number;
     ActiveDps?: number;
@@ -106,24 +108,32 @@ export function splitOwnerArcana(players: BattlePlayer[], ownerName: string):
     return { teammates: ordered };
 }
 
-export type BattleSortKey = 'startedAt' | 'dps' | 'duration';
+// What each sortable column of the records table sorts by.
+const SORT_VALUES = {
+    startedAt: r => r.sortTime,
+    dungeon: r => dungeonDisplayName(r.code),
+    bossName: r => r.bossName,
+    duration: r => r.durationSec,
+    player: r => r.player,
+    dps: r => r.ownerDps,
+    activeDps: r => r.ownerActiveDps,
+    partySize: r => r.partySize,
+    rareDrop: r => rareDropsOf(r).length,
+} satisfies Partial<Record<BattleColKey, (r: BattleRow) => number | string | undefined>>;
+export type BattleSortKey = keyof typeof SORT_VALUES;
+export const isBattleSortKey = (key: string): key is BattleSortKey => key in SORT_VALUES;
 
-// sortBattles: stable sort of fight rows with rows lacking the key always
-// last, whichever direction is chosen.
+// sortBattles: sorts fight rows. Rows lacking the key are always last and
+// equal rows are newest first, whichever direction is chosen.
 export function sortBattles(rows: BattleRow[], key: BattleSortKey, dir: 'asc' | 'desc'): BattleRow[] {
-    const val = (r: BattleRow): number | undefined => {
-        if (key === 'dps') return r.ownerDps;
-        if (key === 'duration') return r.durationSec;
-        return r.sortTime;
-    };
     const sign = dir === 'asc' ? 1 : -1;
-    return [...rows].sort((a, b) => {
-        const av = val(a), bv = val(b);
-        if (av === undefined && bv === undefined) return 0;
-        if (av === undefined) return 1;
-        if (bv === undefined) return -1;
-        return (av - bv) * sign;
-    });
+    // An empty name and a zero show as nothing, so they count as lacking.
+    return rows.map(r => ({ r, v: SORT_VALUES[key](r) || undefined })).sort((a, b) => {
+        const newest = b.r.sortTime - a.r.sortTime;
+        if (a.v === undefined || b.v === undefined) return Number(a.v === undefined) - Number(b.v === undefined) || newest;
+        const order = typeof a.v === 'string' ? a.v.localeCompare(b.v as string, 'zh-Hant') : a.v - (b.v as number);
+        return order * sign || newest;
+    }).map(x => x.r);
 }
 
 export type PersonalStat = { best: number; bestFile: string; avg: number; count: number };
@@ -311,19 +321,20 @@ export const DEFAULT_BATTLE_COLS: BattleColKey[] = [
 ];
 
 export type BattleColState = { key: BattleColKey; visible: boolean };
+const defaultCol = (key: BattleColKey): BattleColState => ({ key, visible: key !== 'partyChest' });
 
 // mergeBattleCols: reconciles a persisted column order/visibility list
 // against the current default keys — drops columns no longer defined,
-// appends new ones (visible) at the end, otherwise keeps stored order.
+// appends new ones at the end, otherwise keeps stored order.
 export function mergeBattleCols(
     stored: BattleColState[] | null | undefined,
     defaults: BattleColKey[] = DEFAULT_BATTLE_COLS,
 ): BattleColState[] {
-    if (!stored || !stored.length) return defaults.map(key => ({ key, visible: true }));
+    if (!stored || !stored.length) return defaults.map(defaultCol);
     const known = new Set<string>(defaults);
     const kept = stored.filter(c => known.has(c.key));
     const present = new Set(kept.map(c => c.key));
-    const added = defaults.filter(k => !present.has(k)).map(key => ({ key, visible: true }));
+    const added = defaults.filter(k => !present.has(k)).map(defaultCol);
     return [...kept, ...added];
 }
 

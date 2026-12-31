@@ -4,7 +4,7 @@ import {
     formatStartedAt, shortStartedAt, dungeonDisplayName, sortBattles, personalStats,
     flattenBattles, filterByBossName, filterByCleared, orderPartyArcana, splitOwnerArcana,
     mergeBattleCols, moveBattleCol, DEFAULT_BATTLE_COLS, clientOptions, totalSizeBytes,
-    type BattleRecord, type BattleRow, type BattlePlayer, type BattleColState,
+    type BattleRecord, type BattleRow, type BattlePlayer, type BattleColState, type BattleSortKey,
 } from './battleFilter';
 
 const b = (code: string, tier: string, player: string, startedAtLocal: string) =>
@@ -182,6 +182,36 @@ describe('sortBattles', () => {
     it('sorts by start time both ways', () => {
         expect(sortBattles(rows, 'startedAt', 'desc').map(r => r.key)).toEqual(['b', 'c', 'a']);
         expect(sortBattles(rows, 'startedAt', 'asc').map(r => r.key)).toEqual(['a', 'c', 'b']);
+    });
+
+    describe('by the other columns', () => {
+        const s = (count: number) => ({ Chests: [{ Owner: '1', OwnerName: 'p', Items: Array.from({ length: count }, () => ({ ItemClass: 62059, Count: 1, Enchant: 31523 })) }] });
+        const more = [
+            { key: 'a', sortTime: 100, code: 'crombas', player: '乙', bossName: 'Beta', ownerActiveDps: 5, partySize: 4, rewards: s(1) },
+            { key: 'b', sortTime: 300, code: 'brileith', player: '甲', partySize: 0 },
+            { key: 'c', sortTime: 200, code: 'crombas', player: '乙', bossName: 'Alpha', ownerActiveDps: 9, partySize: 8, rewards: s(2) },
+            { key: 'd', sortTime: 400, code: 'crombas', player: '乙', bossName: 'Beta', ownerActiveDps: 7, partySize: 8, rewards: s(0) },
+        ] as unknown as BattleRow[];
+        const keys = (key: BattleSortKey, dir: 'asc' | 'desc') => sortBattles(more, key, dir).map(r => r.key).join('');
+
+        it('sorts by active dps and party size, missing last', () => {
+            expect(keys('activeDps', 'desc')).toBe('cdab');
+            expect(keys('activeDps', 'asc')).toBe('adcb');
+            expect(keys('partySize', 'asc')).toBe('adcb');
+        });
+        it('sorts by boss, missing last, and equal rows newest first both ways', () => {
+            expect(keys('bossName', 'asc')).toBe('cdab');
+            expect(keys('bossName', 'desc')).toBe('dacb');
+        });
+        it('groups the dungeons by the name shown, and the characters', () => {
+            expect(['bdca', 'dcab']).toContain(keys('dungeon', 'asc'));
+            expect(['bdca', 'dcab']).toContain(keys('player', 'desc'));
+            expect(keys('dungeon', 'asc')).not.toBe(keys('dungeon', 'desc'));
+        });
+        it('sorts by how many rare drops there were, none last', () => {
+            expect(keys('rareDrop', 'desc')).toBe('cadb');
+            expect(keys('rareDrop', 'asc')).toBe('acdb');
+        });
     });
 
     it('does not mutate the input', () => {
@@ -399,6 +429,12 @@ describe('active DPS column', () => {
         const stored = DEFAULT_BATTLE_COLS.filter(k => k !== 'activeDps').map(key => ({ key, visible: false }));
         const merged = mergeBattleCols(stored);
         expect(merged[merged.length - 1]).toEqual({ key: 'activeDps', visible: true });
+    });
+
+    it('hides only the party chest unless the player shows it', () => {
+        expect(mergeBattleCols(null).filter(c => !c.visible).map(c => c.key)).toEqual(['partyChest']);
+        const shown = DEFAULT_BATTLE_COLS.map(key => ({ key, visible: true }));
+        expect(mergeBattleCols(shown)).toEqual(shown);
     });
 
     it('lists activeDps right after dps by default', () => {
