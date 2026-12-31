@@ -57,41 +57,85 @@ type ClientConnection struct {
 	ServerPort   string
 	LocalPort    string
 	PID          uint32
+	// PPPoE: the local IP is on a PPP (dial-up) adapter Npcap can't open;
+	// NicName is then the Ethernet NIC carrying the PPPoE session, if known.
+	PPPoE bool
 
 	localIP string
 }
 
-// nicCache memoizes interface mappings — they are queried by every
-// watchdog poll but never change for the process lifetime in practice
-// (NICs aren't hot-swapped while the meter is running).
-var (
-	nicCacheOnce          sync.Once
-	cachedInterfaceMap    map[string]string
-	cachedInterfaceNicMap map[string]string
+// Windows interface types (ipifcons.h).
+const (
+	ifTypeEthernet = 6
+	ifTypePPP      = 23
+	ifTypeWiFi     = 71
 )
 
-func ensureNicCache() {
-	nicCacheOnce.Do(func() {
-		cachedInterfaceMap = buildInterfaceMap()
-		cachedInterfaceNicMap = buildInterfaceNicMap()
+// nicTable maps Client.exe local IPs to pcap devices. Built on first use
+// and rebuilt (at most every nicTableMaxAge) when a connection misses, so
+// a redialled PPP line or a late VPN adapter is picked up.
+type nicTable struct {
+	ifaceMap  map[string]string // local IP -> adapter friendly name
+	nicMap    map[string]string // adapter friendly name -> pcap device
+	ppp       map[string]bool   // friendly names of PPP (dial-up) adapters
+	pppoeNics []string          // devices that may carry PPPoE: Ethernet, then Wi-Fi
+	builtAt   time.Time
+}
 
-		names := make([]string, 0, len(cachedInterfaceNicMap))
-		maxWidth := 0
-		for friendly := range cachedInterfaceNicMap {
-			names = append(names, friendly)
-			if w := displayWidth(friendly); w > maxWidth {
-				maxWidth = w
-			}
-		}
-		sort.Strings(names)
+const nicTableMaxAge = 10 * time.Second
 
-		logger.Printf("NIC list (%d):", len(names))
-		idxWidth := len(strconv.Itoa(len(names)))
-		for i, friendly := range names {
-			pad := maxWidth - displayWidth(friendly)
-			logger.Printf("  [%*d] %s%s  %s", idxWidth, i+1, friendly, strings.Repeat(" ", pad), cachedInterfaceNicMap[friendly])
+var (
+	nicMu         sync.Mutex
+	nics          *nicTable
+	nicListing    string          // last logged NIC list
+	pppoeNic      string          // device a PPPoE probe found the game on
+	unmatchedSeen map[string]bool // connections already logged as unmatched
+)
+
+// getNicTable returns the cached table; refresh rebuilds it unless it is
+// younger than nicTableMaxAge.
+func getNicTable(refresh bool) *nicTable {
+	nicMu.Lock()
+	defer nicMu.Unlock()
+	if nics != nil && (!refresh || time.Since(nics.builtAt) < nicTableMaxAge) {
+		return nics
+	}
+	nics = buildNicTable()
+	if listing := renderNicListing(nics); listing != nicListing {
+		nicListing = listing
+		for _, line := range strings.Split(listing, "\n") {
+			logger.Println(line)
 		}
-	})
+	}
+	return nics
+}
+
+func renderNicListing(t *nicTable) string {
+	names := make([]string, 0, len(t.nicMap))
+	maxWidth := 0
+	for friendly := range t.nicMap {
+		names = append(names, friendly)
+		if w := displayWidth(friendly); w > maxWidth {
+			maxWidth = w
+		}
+	}
+	sort.Strings(names)
+
+	lines := []string{fmt.Sprintf("NIC list (%d):", len(names))}
+	idxWidth := len(strconv.Itoa(len(names)))
+	for i, friendly := range names {
+		pad := maxWidth - displayWidth(friendly)
+		lines = append(lines, fmt.Sprintf("  [%*d] %s%s  %s", idxWidth, i+1, friendly, strings.Repeat(" ", pad), t.nicMap[friendly]))
+	}
+	ppp := make([]string, 0, len(t.ppp))
+	for friendly := range t.ppp {
+		ppp = append(ppp, friendly)
+	}
+	sort.Strings(ppp)
+	for _, friendly := range ppp {
+		lines = append(lines, fmt.Sprintf("  PPP adapter (dial-up, captured as PPPoE): %s", friendly))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // displayWidth returns the column width of s in a monospaced font,
@@ -182,8 +226,8 @@ func PollClientConnections() ([]ClientConnection, error) {
 
 	// First pass: filter ESTABLISHED rows owned by Client.exe. If none,
 	// the game isn't running — return early without enumerating NICs
-	// (which logs the full list on first call). Watchdog calls this
-	// every 3s while idle, so the fast-exit matters.
+	// (which logs the full list on first call). The watchdog polls this
+	// every 500ms, so the fast-exit matters.
 	var raw []ClientConnection
 	for _, row := range rows {
 		if row.State != 5 {
@@ -207,25 +251,64 @@ func PollClientConnections() ([]ClientConnection, error) {
 		return nil, nil
 	}
 
-	ensureNicCache()
-	ifaceMap := cachedInterfaceMap
-	nicMap := cachedInterfaceNicMap
+	conns, unmatched := resolveConns(raw, getNicTable(false))
+	if len(unmatched) > 0 {
+		conns, unmatched = resolveConns(raw, getNicTable(true))
+	}
+	logUnmatched(unmatched)
+	return conns, nil
+}
 
-	var conns []ClientConnection
+// resolveConns fills in the adapter and pcap device of each connection.
+// Unmatched ones have no FriendlyName when no adapter owns the local IP.
+func resolveConns(raw []ClientConnection, t *nicTable) (conns, unmatched []ClientConnection) {
+	nicMu.Lock()
+	known := pppoeNic
+	nicMu.Unlock()
+
 	for _, r := range raw {
-		friendlyName, ok := ifaceMap[r.localIP]
+		friendlyName, ok := t.ifaceMap[r.localIP]
 		if !ok {
+			unmatched = append(unmatched, r)
 			continue
 		}
-		nicName, ok := nicMap[friendlyName]
-		if !ok {
+		r.FriendlyName = friendlyName
+		if nicName, ok := t.nicMap[friendlyName]; ok {
+			r.NicName = nicName
+		} else if t.ppp[friendlyName] {
+			r.NicName, r.PPPoE = known, true
+		} else {
+			unmatched = append(unmatched, r)
 			continue
 		}
-		r.NicName, r.FriendlyName = nicName, friendlyName
 		conns = append(conns, r)
 	}
+	return conns, unmatched
+}
 
-	return conns, nil
+// logUnmatched explains, once per connection, why a Client.exe connection
+// can't be captured; otherwise the meter just waits silently.
+func logUnmatched(list []ClientConnection) {
+	if len(list) == 0 {
+		return
+	}
+	nicMu.Lock()
+	defer nicMu.Unlock()
+	if unmatchedSeen == nil {
+		unmatchedSeen = map[string]bool{}
+	}
+	for _, c := range list {
+		key := fmt.Sprintf("%s:%s>%s:%s", c.localIP, c.LocalPort, c.ServerIP, c.ServerPort)
+		if unmatchedSeen[key] {
+			continue
+		}
+		unmatchedSeen[key] = true
+		why := "no adapter owns the local IP"
+		if c.FriendlyName != "" {
+			why = fmt.Sprintf("adapter %q has no capture device (VPN / accelerator?)", c.FriendlyName)
+		}
+		logger.Printf("Client.exe %s:%s -> %s:%s skipped: %s", c.localIP, c.LocalPort, c.ServerIP, c.ServerPort, why)
+	}
 }
 
 // Cached set of Client.exe local TCP ports, used to reject other
@@ -279,7 +362,16 @@ func CurrentPID() uint32 { return current.PID }
 // CurrentFilter returns the probe filter for the tracked connection: that
 // one server host, any port. Used by FindNic to test a candidate NIC.
 func CurrentFilter() string {
-	return fmt.Sprintf("tcp and host %s", current.ServerIP)
+	return pppoePrefix(current.PPPoE) + fmt.Sprintf("tcp and host %s", current.ServerIP)
+}
+
+// pppoePrefix makes the rest of a BPF expression match inside PPPoE
+// session frames (libpcap shifts its offsets after "pppoes").
+func pppoePrefix(pppoe bool) string {
+	if pppoe {
+		return "pppoes and "
+	}
+	return ""
 }
 
 // FilterForConns builds the live capture filter from the given Client.exe
@@ -294,10 +386,12 @@ func CurrentFilter() string {
 func FilterForConns(conns []ClientConnection) string {
 	seen := map[string]bool{}
 	var nets []string
+	pppoe := false
 	for _, c := range conns {
 		if c.ServerIP == "" || c.ServerPort == "443" || c.ServerPort == "80" {
 			continue
 		}
+		pppoe = pppoe || c.PPPoE
 		n := util.ServerNet24(c.ServerIP)
 		if seen[n] {
 			continue
@@ -312,7 +406,7 @@ func FilterForConns(conns []ClientConnection) string {
 	for i, n := range nets {
 		nets[i] = "src net " + n
 	}
-	return "tcp and (" + strings.Join(nets, " or ") + ")"
+	return pppoePrefix(pppoe) + "tcp and (" + strings.Join(nets, " or ") + ")"
 }
 
 func FindNic() (string, error) {
@@ -353,22 +447,51 @@ func FindNic() (string, error) {
 	}
 	for i, c := range conns {
 		remote := fmt.Sprintf("%s:%s", c.ServerIP, c.ServerPort)
-		logger.Printf("  [%d] %-*s -> :%-5s  %s", i+1, maxRemote, remote, c.LocalPort, c.FriendlyName)
+		mark := ""
+		if c.PPPoE {
+			mark = " (PPPoE)"
+		}
+		logger.Printf("  [%d] %-*s -> :%-5s  %s%s", i+1, maxRemote, remote, c.LocalPort, c.FriendlyName, mark)
 	}
 
 	for _, c := range conns {
-		ApplyConnectionFilter(c)
+		for _, nic := range candidateNics(c) {
+			c.NicName = nic
+			ApplyConnectionFilter(c)
 
-		if testNicForPackets(c.NicName, CurrentFilter()) {
-			logger.Printf("Picked NIC %s (%s) -> %s:%s",
-				c.NicName, c.FriendlyName, c.ServerIP, c.ServerPort)
-			return c.NicName, nil
+			if testNicForPackets(c.NicName, CurrentFilter()) {
+				logger.Printf("Picked NIC %s (%s) -> %s:%s",
+					c.NicName, c.FriendlyName, c.ServerIP, c.ServerPort)
+				if c.PPPoE {
+					nicMu.Lock()
+					pppoeNic = nic
+					nicMu.Unlock()
+				}
+				return c.NicName, nil
+			}
 		}
 	}
 
 	current = saved
 
 	return "", errors.New("no game packets found on any Client.exe connection")
+}
+
+// candidateNics lists the devices to probe for c: its own NIC, or for a
+// PPP connection the last PPPoE NIC first, then every Ethernet/Wi-Fi NIC.
+func candidateNics(c ClientConnection) []string {
+	if !c.PPPoE {
+		return []string{c.NicName}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range append([]string{c.NicName}, getNicTable(false).pppoeNics...) {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func testNicForPackets(nicName string, filter string) bool {
@@ -423,54 +546,101 @@ func ProcessImagePath(pid uint32) (string, error) {
 	return windows.UTF16ToString(buf[:size]), nil
 }
 
-func buildInterfaceNicMap() map[string]string {
-	// Create a mapping from friendly interface names to pcap NIC names
-	result := map[string]string{}
+type adapterInfo struct {
+	friendly string
+	guid     string // "{...}", matches the suffix of the pcap device name
+	ifType   uint32
+	ips      []string
+}
 
-	nics, err := pcap.FindAllDevs()
-	if err != nil {
-		logger.Println("pcap.FindAllDevs failed:", err)
-		return result
-	}
-
-	// Get Windows adapter addresses
+func listAdapters() []adapterInfo {
 	var size uint32
 	_ = windows.GetAdaptersAddresses(afUnspec, windows.GAA_FLAG_INCLUDE_PREFIX, 0, nil, &size)
 	if size == 0 {
-		return result
+		return nil
 	}
-
 	buf := make([]byte, size)
 	addr := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
 	if err := windows.GetAdaptersAddresses(afUnspec, windows.GAA_FLAG_INCLUDE_PREFIX, 0, addr, &size); err != nil {
-		return result
+		return nil
 	}
 
-	// Build a map of IP -> (friendly name, GUID)
-	ipToAdapter := make(map[string]*windows.IpAdapterAddresses)
+	var out []adapterInfo
 	for a := addr; a != nil; a = a.Next {
+		info := adapterInfo{
+			friendly: windows.UTF16PtrToString(a.FriendlyName),
+			guid:     windows.BytePtrToString(a.AdapterName),
+			ifType:   a.IfType,
+		}
 		for u := a.FirstUnicastAddress; u != nil; u = u.Next {
-			ip := sockaddrToIP(u.Address)
-			if ip != nil {
-				ipToAdapter[ip.String()] = a
+			if ip := sockaddrToIP(u.Address); ip != nil {
+				info.ips = append(info.ips, ip.String())
 			}
+		}
+		out = append(out, info)
+	}
+	return out
+}
+
+func buildNicTable() *nicTable {
+	devs, err := pcap.FindAllDevs()
+	if err != nil {
+		logger.Println("pcap.FindAllDevs failed:", err)
+	}
+	return newNicTable(listAdapters(), devs, time.Now())
+}
+
+// newNicTable joins Windows adapters with pcap devices: by IP for the
+// direct map, by GUID for PPPoE candidates (the NIC under a PPPoE session
+// often has no IP of its own).
+func newNicTable(adapters []adapterInfo, devs []pcap.Interface, now time.Time) *nicTable {
+	t := &nicTable{
+		ifaceMap: map[string]string{},
+		nicMap:   map[string]string{},
+		ppp:      map[string]bool{},
+		builtAt:  now,
+	}
+	byIP := map[string]*adapterInfo{}
+	byGUID := map[string]*adapterInfo{}
+	for i := range adapters {
+		a := &adapters[i]
+		for _, ip := range a.ips {
+			t.ifaceMap[ip] = a.friendly
+			byIP[ip] = a
+		}
+		if a.guid != "" {
+			byGUID[strings.ToUpper(a.guid)] = a
+		}
+		if a.ifType == ifTypePPP {
+			t.ppp[a.friendly] = true
 		}
 	}
 
-	// Match each NIC to a friendly name based on IP
-	for _, nic := range nics {
-		if len(nic.Addresses) > 0 {
-			for _, addr := range nic.Addresses {
-				if adapter, ok := ipToAdapter[addr.IP.String()]; ok {
-					friendlyName := windows.UTF16PtrToString(adapter.FriendlyName)
-					result[friendlyName] = nic.Name
-					break
-				}
+	var wifi []string
+	for _, dev := range devs {
+		for _, addr := range dev.Addresses {
+			if a, ok := byIP[addr.IP.String()]; ok {
+				t.nicMap[a.friendly] = dev.Name
+				break
 			}
 		}
+		i := strings.LastIndex(dev.Name, "{")
+		if i < 0 {
+			continue
+		}
+		a, ok := byGUID[strings.ToUpper(dev.Name[i:])]
+		if !ok {
+			continue
+		}
+		switch a.ifType {
+		case ifTypeEthernet:
+			t.pppoeNics = append(t.pppoeNics, dev.Name)
+		case ifTypeWiFi:
+			wifi = append(wifi, dev.Name)
+		}
 	}
-
-	return result
+	t.pppoeNics = append(t.pppoeNics, wifi...)
+	return t
 }
 
 func getTCPRows() ([]mibTCPRowOwnerPID, error) {
@@ -535,35 +705,6 @@ func ipv4FromDWORD(addr uint32) net.IP {
 func portFromDWORD(port uint32) int {
 	b := (*[2]byte)(unsafe.Pointer(&port))
 	return int(binary.BigEndian.Uint16(b[:]))
-}
-
-func buildInterfaceMap() map[string]string {
-	result := map[string]string{}
-
-	var size uint32
-	_ = windows.GetAdaptersAddresses(afUnspec, windows.GAA_FLAG_INCLUDE_PREFIX, 0, nil, &size)
-	if size == 0 {
-		return result
-	}
-
-	buf := make([]byte, size)
-	addr := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
-	if err := windows.GetAdaptersAddresses(afUnspec, windows.GAA_FLAG_INCLUDE_PREFIX, 0, addr, &size); err != nil {
-		return result
-	}
-
-	for a := addr; a != nil; a = a.Next {
-		name := windows.UTF16PtrToString(a.FriendlyName)
-		for u := a.FirstUnicastAddress; u != nil; u = u.Next {
-			ip := sockaddrToIP(u.Address)
-			if ip == nil {
-				continue
-			}
-			result[ip.String()] = name
-		}
-	}
-
-	return result
 }
 
 func sockaddrToIP(sa windows.SocketAddress) net.IP {

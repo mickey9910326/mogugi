@@ -501,19 +501,23 @@ func (t *GameServerPacketReader) readPacketLoop(ch chan<- gamePacketPayload) {
 	tcp := layers.TCP{}
 	payload := gopacket.Payload{}
 
-	// Pick the decoding parser based on the link type (supports Ethernet
-	// and loopback).
-	var layerParser *gopacket.DecodingLayerParser
+	// Pick the decoding parser based on the link type (Ethernet, loopback,
+	// raw IPv4 from layer-3 tunnel adapters). PPPoE session frames on an
+	// Ethernet NIC are unwrapped by hand and decoded from IPv4.
+	ipParser := gopacket.NewDecodingLayerParser(layers.LayerTypeIPv4, &ip4, &tcp, &payload)
+	layerParser := ipParser
+	ethernet := false
 	switch t.linkType {
-	case layers.LinkTypeNull, layers.LinkTypeLoop:
-		layerParser = gopacket.NewDecodingLayerParser(layers.LayerTypeIPv4, &ip4, &tcp, &payload)
+	case layers.LinkTypeNull, layers.LinkTypeLoop, layers.LinkTypeRaw, layers.LinkTypeIPv4:
 	default:
 		layerParser = gopacket.NewDecodingLayerParser(layers.LayerTypeEthernet, &eth, &ip4, &tcp, &payload)
+		ethernet = true
 	}
 	// Non-game sockets (e.g. HTTPS/TLS) have no decoder past TCP; ignore
 	// that instead of erroring per packet. The TCP payload is still decoded
 	// and its stream self-squelches as junk downstream.
 	layerParser.IgnoreUnsupported = true
+	ipParser.IgnoreUnsupported = true
 	packetLayers := []gopacket.LayerType(nil)
 
 	// Capture handle/logHandle locally: Close() may close them from another
@@ -606,7 +610,13 @@ func (t *GameServerPacketReader) readPacketLoop(ch chan<- gamePacketPayload) {
 			}
 		}
 
-		if err := layerParser.DecodeLayers(packetData, &packetLayers); err != nil {
+		parser := layerParser
+		if ethernet {
+			if inner, ok := pppoeIPv4(packetData); ok {
+				packetData, parser = inner, ipParser
+			}
+		}
+		if err := parser.DecodeLayers(packetData, &packetLayers); err != nil {
 			logger.Println(err)
 			continue
 		}
@@ -891,4 +901,20 @@ func GamePacketBodyReader(r io.Reader) (uint32, uint64, Message, error) {
 	}
 
 	return op, id, msg, nil
+}
+
+// pppoeIPv4 returns the IPv4 packet inside an Ethernet PPPoE session frame
+// (the PC dials the line itself), which the Ethernet decoder can't walk.
+func pppoeIPv4(b []byte) ([]byte, bool) {
+	const hdr = 14 + 6 + 2 // Ethernet + PPPoE header + PPP protocol
+	if len(b) <= hdr || b[12] != 0x88 || b[13] != 0x64 || b[14] != 0x11 || b[15] != 0x00 ||
+		b[20] != 0x00 || b[21] != 0x21 {
+		return nil, false
+	}
+	inner := b[hdr:]
+	// PPPoE length counts the PPP protocol field; trim Ethernet padding.
+	if n := int(binary.BigEndian.Uint16(b[18:20])) - 2; n > 0 && n < len(inner) {
+		inner = inner[:n]
+	}
+	return inner, true
 }
