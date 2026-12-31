@@ -259,8 +259,8 @@ func (t *eventPublisher) settleWornRemovals(now time.Time) {
 	}
 }
 
-// handleOwnerItemRemove applies a 0x59E1 to the extra sets. A worn item waits
-// for its 0x59E0, so that a switch does not show it as gone.
+// handleOwnerItemRemove applies a 0x59E1 to the extra sets. A worn item or
+// a combo card waits for its 0x59E0, so that a switch does not show it as gone.
 func (t *eventPublisher) handleOwnerItemRemove(p *packet.GamePacket) {
 	if len(p.Msg) < 2 || p.Msg[0].Type() != packet.MessageElemTypeLong || p.Msg[1].Type() != packet.MessageElemTypeInt {
 		return
@@ -274,7 +274,7 @@ func (t *eventPublisher) handleOwnerItemRemove(p *packet.GamePacket) {
 	if !ok || p.Id != t.ownerId || it.Pocket != from {
 		return
 	}
-	if equipPockets[from] {
+	if equipPockets[from] || from == comboCardPocket {
 		if t.wornRemovedAt == nil {
 			t.wornRemovedAt = map[uint64]time.Time{}
 		}

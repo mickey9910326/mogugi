@@ -78,6 +78,7 @@ type OwnerEgoWeapon struct {
 	EId     uint64 `json:"eid,string"`
 	Type    uint16 `json:"type"`
 	Options string `json:"options"`
+	Level   uint16 `json:"level,omitempty"`
 }
 
 // OwnerRune is one equipped ogham rune; zero options are dropped.
@@ -539,7 +540,9 @@ func (w *profileWalker) newEgo() []OwnerEgoWeapon {
 		e := OwnerEgoWeapon{Type: w.u16()}
 		w.skip("hh")
 		e.EId = w.u64()
-		w.skip("ShiihhhS")
+		w.skip("S") // name
+		e.Level = w.u16()
+		w.skip("iihhhS") // the hhh: affinity, ego points, points left
 		e.Options = w.str()
 		w.skip("hiq")
 		weapons = append(weapons, e)

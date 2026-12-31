@@ -434,6 +434,7 @@ func TestDecodeNdjsonOwnerEquipmentProtection(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := strings.NewReplacer("52428800", "0", "144179203", "3", "251", "-5", "254", "-2").Replace(line)
+	want = strings.TrimSuffix(want, "}") + `,"ComboCard":null}` // an older line has none: unread
 	var a, b any
 	if err := json.Unmarshal(got, &a); err != nil {
 		t.Fatal(err)

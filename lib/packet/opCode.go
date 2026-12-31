@@ -43,6 +43,7 @@ const (
 	OpcodeItemRemove               OpCode = 23009 // 0x59e1 an owner item leaving a pocket: (Long eid, Int pocket); a 0x59e0 follows when it only moved
 	OpcodeEquipmentChanged         OpCode = 23014 // 0x59e6
 	OpcodeUnequipment              OpCode = 23015 // 0x59e7
+	OpcodeWeaponSet                OpCode = 23503 // 0x5bcf a player switched the weapon set: (Byte set), 0 = I, 1 = II; also sent for other players
 	OpcodeItemRecordSingle         OpCode = 23508 // 0x5bd4 resend of one ItemRecord (same body as 0x59e0; pocket may be stale)
 	OpcodeClientOption             OpCode = 23531 // 0x5beb client settings kept by the server, sent once on login after the snapshot; see ParseMagicCircleSets
 	OpcodeItemDurabilityUpdate     OpCode = 23509 // 0x5bd5

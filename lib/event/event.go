@@ -413,7 +413,7 @@ type EquipmentItem struct {
 	Item   any    `json:"item"`
 }
 
-// EventOwnerEquipment carries the whole worn set and the activated totems.
+// EventOwnerEquipment carries the whole worn set, the activated totems and the combo card.
 // Sent on snapshot, on every change to either, and in a new client's initial batch.
 type EventOwnerEquipment struct {
 	EventBase
@@ -421,6 +421,15 @@ type EventOwnerEquipment struct {
 	Totems []EquipmentItem // any pocket, ordered by EID; null until a snapshot is read
 	// Null until the snapshot and the login settings are read.
 	MagicCircles *OwnerMagicCircles `json:",omitempty"`
+	// The combo card in use; empty when none is, null while unread.
+	ComboCard []ComboCardStep
+}
+
+// ComboCardStep is one step of a combo card. Bonus is what the step itself
+// adds, in %; a hit gets the sum up to its step.
+type ComboCardStep struct {
+	Skill uint16 `json:"skill"`
+	Bonus uint16 `json:"bonus"`
 }
 
 // ExtraSetItem is one item of an extra equipment set; Slot 0-8 as in the game.

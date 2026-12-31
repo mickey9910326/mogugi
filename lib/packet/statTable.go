@@ -18,6 +18,7 @@ import "math"
 const StatType uint16 = 3
 
 const (
+	StatWeaponSet      uint16 = 20 // CWeaponSet, 0 = I, 1 = II; a delta never has it, see OpcodeWeaponSet
 	StatCombatPower    uint16 = 24
 	StatLife           uint16 = 28
 	StatLifeMaxBase    uint16 = 30
@@ -73,11 +74,12 @@ const (
 )
 
 // statSnapshotFirst is the 0x5209 element index holding the first stat of the
-// block; CType and combat power sit before it, at elements of their own.
+// block; CType, the weapon set and combat power sit before it.
 const (
-	statSnapshotFirst  = 32
-	snapshotTypeElem   = 6
-	snapshotCombatElem = 25
+	statSnapshotFirst     = 32
+	snapshotTypeElem      = 6
+	snapshotWeaponSetElem = 21
+	snapshotCombatElem    = 25
 )
 
 // statSnapshotIds is the id order of the positional block; ids between the
@@ -141,6 +143,9 @@ func ParseStatSnapshot(msg Message) StatTable {
 	st[statFromSnapshot] = 1
 	if msg[snapshotTypeElem].Type() == MessageElemTypeInt {
 		st[StatType] = float64(msg[snapshotTypeElem].Data().(uint32))
+	}
+	if e := msg[snapshotWeaponSetElem]; e.Type() == MessageElemTypeByte {
+		st[StatWeaponSet] = float64(e.Data().(uint8))
 	}
 	if v, ok := statValue(msg[snapshotCombatElem]); ok {
 		st[StatCombatPower] = v
@@ -217,6 +222,9 @@ type Panel struct {
 	ProtectionMod      float64 `json:"protectionMod"`
 	MagicDefenseMod    float64 `json:"magicDefenseMod"`
 	MagicProtectionMod float64 `json:"magicProtectionMod"`
+
+	// WeaponSet is the one in use, 0 = I and 1 = II; nil when not read.
+	WeaponSet *uint8 `json:"weaponSet,omitempty"`
 
 	// Parts is nil until a snapshot, Limits until a 0xAF5A.
 	Parts  *PanelParts `json:"parts"`
@@ -383,6 +391,11 @@ func (t StatTable) Panel(limits *StatLimits) Panel {
 	// Without a snapshot the unsent stats would read as 0.
 	if _, ok := t[statFromSnapshot]; ok {
 		p.Parts = t.parts()
+	}
+
+	if v, ok := t[StatWeaponSet]; ok && v <= 1 {
+		set := uint8(v)
+		p.WeaponSet = &set
 	}
 
 	p.DualWield = t[StatLeftAttackMax] > 0 || t[StatRightAttackMax] > 0

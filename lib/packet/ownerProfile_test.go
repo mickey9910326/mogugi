@@ -177,6 +177,7 @@ func TestParseOwnerProfile_EgoWeapons(t *testing.T) {
 		want[k] = OwnerEgoWeapon{
 			Type:    rec[1].Data().(uint16),
 			EId:     rec[4].Data().(uint64),
+			Level:   rec[6].Data().(uint16),
 			Options: rec[13].Data().(string),
 		}
 	}
@@ -195,6 +196,7 @@ func TestParseOwnerProfile_EgoWeaponsJSON(t *testing.T) {
 	one := append(Message(nil), msg...)
 	one[at+2] = NewMessageElemShort(15)
 	one[at+5] = NewMessageElemLong(22518904339460304) // above 2^53
+	one[at+7] = NewMessageElemShort(75)
 	one[at+14] = NewMessageElemString("101:5,102:5")
 	wrongType := append(Message(nil), msg...)
 	wrongType[at+1+17+4] = NewMessageElemByte(0) // second weapon's item id
@@ -206,7 +208,7 @@ func TestParseOwnerProfile_EgoWeaponsJSON(t *testing.T) {
 		msg  Message
 		json string
 	}{
-		{"eid as string", one, `"egoWeapons":[{"eid":"22518904339460304","type":15,"options":"101:5,102:5"}`},
+		{"eid as string", one, `"egoWeapons":[{"eid":"22518904339460304","type":15,"options":"101:5,102:5","level":75}`},
 		{"no weapons", none, `"egoWeapons":[]`},
 		{"cut mid list", msg[:at+1+17+4], `"egoWeapons":null`},
 		{"bad record", wrongType, `"egoWeapons":null`},

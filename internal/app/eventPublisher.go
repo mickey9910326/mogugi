@@ -85,6 +85,7 @@ type eventPublisher struct {
 	lastOwnerEquip   []event.EquipmentItem           // last EventOwnerEquipment.Items published, for dedupe
 	lastOwnerTotems  []event.EquipmentItem           // same, for .Totems
 	lastOwnerCircles *event.OwnerMagicCircles        // same, for .MagicCircles
+	lastOwnerCombo   []event.ComboCardStep           // same, for .ComboCard
 	savedRecords
 	liveRecords      savedRecords               // the live ones, while a replay has its own
 	replayRecords    bool                       // savedRecords are those of a replay
@@ -449,6 +450,7 @@ drainLoop:
 	t.lastOwnerEquip = nil
 	t.lastOwnerTotems = nil
 	t.lastOwnerCircles = nil
+	t.lastOwnerCombo = nil
 	t.dropExtraSetsLocked()
 	t.ownerProfile = nil
 	t.ownerFarm = nil
@@ -906,6 +908,9 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	case packet.OpcodeItemAdd, packet.OpcodeItemRecordSingle:
 		t.handleOwnerItemRecord(p)
 
+	case packet.OpcodeWeaponSet:
+		t.handleWeaponSet(p)
+
 	case packet.OpcodeSummonAppear:
 		t.handleSummonAppear(p)
 
@@ -1289,6 +1294,7 @@ func (t *eventPublisher) setOwnerCharacter(id uint64, name string) {
 		t.lastOwnerEquip = nil
 		t.lastOwnerTotems = nil
 		t.lastOwnerCircles = nil
+		t.lastOwnerCombo = nil
 		t.dropExtraSetsLocked()
 		t.extraTitled = nil
 		t.ownerProfile = nil
