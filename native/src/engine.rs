@@ -12,7 +12,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
     time::Duration,
@@ -32,6 +32,22 @@ struct Sockets(HashMap<u32, Arc<AtomicBool>>);
 impl Drop for Sockets {
     fn drop(&mut self) {
         self.0.values().for_each(|closed| closed.store(true, Ordering::Relaxed));
+    }
+}
+
+/// Tells this engine's speech from the others'; dropping it ends what it still says.
+struct Speaker(u32);
+
+impl Speaker {
+    fn new() -> Speaker {
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        Speaker(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+impl Drop for Speaker {
+    fn drop(&mut self) {
+        crate::speech::stop(self.0);
     }
 }
 
@@ -102,6 +118,8 @@ impl Engine {
 
 fn run(s: Setup, tx: Sender<Msg>, rx: Receiver<Msg>, out: Rc<dyn Fn(Out)>) {
     let role = s.role;
+    let speaker = Speaker::new();
+    let owner = speaker.0;
     let rt = Runtime::new_with_alloc(crate::pages::Pages).expect("create the script runtime");
     rt.set_max_stack_size(3 << 20);
     // The handler of a rejected promise may be added right after it, but only
@@ -114,7 +132,7 @@ fn run(s: Setup, tx: Sender<Msg>, rx: Receiver<Msg>, out: Rc<dyn Fn(Out)>) {
     })));
     let ctx = Context::full(&rt).expect("create the script context");
     let started = ctx.with(|c| {
-        let r = install(&c, &s, tx, out).and_then(|()| c.eval::<(), _>(s.script));
+        let r = install(&c, &s, owner, tx, out).and_then(|()| c.eval::<(), _>(s.script));
         r.catch(&c).map_err(|e| eprintln!("{role}: {e}")).is_ok()
     });
     // Without its script a window would stay empty for good; see the panic hook in main.
@@ -149,7 +167,7 @@ fn throw(c: &Ctx, e: impl std::fmt::Display) -> rquickjs::Error {
     rquickjs::Exception::throw_message(c, &e.to_string())
 }
 
-fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) -> rquickjs::Result<()> {
+fn install<'a>(c: &Ctx<'a>, s: &Setup, owner: u32, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) -> rquickjs::Result<()> {
     let host = Object::new(c.clone())?;
     let port = s.port;
     host.set("role", s.role)?;
@@ -171,13 +189,13 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) ->
     host.set("http", Function::new(c.clone(), http)?)?;
 
     let t = tx.clone();
-    let speak = move |id: u32, text: String, voice: String, rate: f64, volume: f64| {
+    let speak = move |id: u32, text: String, voice: String, rate: f64, volume: f64, sound: String| {
         let t = t.clone();
         let done = Box::new(move || drop(t.send(Msg("spoken", id.to_string(), String::new()))));
-        crate::speech::speak(crate::speech::Say { text, voice, rate, volume, done });
+        crate::speech::speak(crate::speech::Say { owner, text, sound, voice, rate, volume, done });
     };
     host.set("speak", Function::new(c.clone(), speak)?)?;
-    host.set("speakStop", Function::new(c.clone(), crate::speech::stop)?)?;
+    host.set("speakStop", Function::new(c.clone(), move || crate::speech::stop(owner))?)?;
     host.set("voices", Function::new(c.clone(), || serde_json::to_string(&crate::speech::voices()).unwrap_or_default())?)?;
     host.set("fonts", Function::new(c.clone(), || serde_json::to_string(&crate::fonts::chinese()).unwrap_or_default())?)?;
     host.set("textWidth", Function::new(c.clone(), |t: String, bold: bool, mono: bool| crate::text::width(&t, bold, mono))?)?;

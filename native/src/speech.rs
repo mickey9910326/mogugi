@@ -1,18 +1,26 @@
 //! Spoken alerts through the voices of Windows.
 
 use serde::Serialize;
-use std::sync::{
-    Mutex,
-    mpsc::{Receiver, Sender, channel},
+use std::{
+    collections::VecDeque,
+    path::Path,
+    sync::{
+        Mutex,
+        mpsc::{Receiver, Sender, channel},
+    },
 };
 use windows::{
-    Win32::{Media::Speech::*, System::Com::*},
-    core::{HSTRING, PCWSTR, PWSTR, Result, w},
+    Win32::{Media::Audio::WAVEFORMATEX, Media::Speech::*, System::Com::*, UI::Shell::SHCreateMemStream},
+    core::{GUID, HSTRING, PCWSTR, PWSTR, Result, w},
 };
 use windows_sys::Win32::Globalization::LCIDToLocaleName;
 
 pub struct Say {
+    /// Who asked; `stop` ends only its texts.
+    pub owner: u32,
     pub text: String,
+    /// Absolute path of a .wav played instead of the text; empty means none.
+    pub sound: String,
     /// A name of `voices`; empty takes the default of Windows.
     pub voice: String,
     /// 1 is the normal speed.
@@ -31,7 +39,7 @@ pub struct Voice {
 
 enum Order {
     Say(Say),
-    Stop,
+    Stop(u32),
 }
 
 static SPEAKER: Mutex<Option<Sender<Order>>> = Mutex::new(None);
@@ -60,11 +68,30 @@ pub fn speak(s: Say) {
     order(Order::Say(s));
 }
 
-/// Ends the current text and drops the waiting ones.
-pub fn stop() {
+/// Ends the owner's current text and drops its waiting ones; their `done` still runs.
+pub fn stop(owner: u32) {
     if SPEAKER.lock().unwrap().is_some() {
-        order(Order::Stop);
+        order(Order::Stop(owner));
     }
+}
+
+/// Takes the owner's texts out of the queue; the others keep their order.
+fn drop_owner(waiting: &mut VecDeque<Say>, owner: u32) -> VecDeque<Say> {
+    let (dropped, kept): (VecDeque<_>, VecDeque<_>) = std::mem::take(waiting).into_iter().partition(|s| s.owner == owner);
+    *waiting = kept;
+    dropped
+}
+
+/// True when the text being spoken has to end too.
+fn obey(o: Order, waiting: &mut VecDeque<Say>, current: Option<u32>) -> bool {
+    match o {
+        Order::Say(s) => waiting.push_back(s),
+        Order::Stop(owner) => {
+            drop_owner(waiting, owner).iter().for_each(|s| (s.done)());
+            return current == Some(owner);
+        }
+    }
+    false
 }
 
 pub fn voices() -> Vec<Voice> {
@@ -132,28 +159,26 @@ fn run(orders: &Receiver<Order>) -> Result<()> {
         // SAFETY: plain COM calls on objects of this thread.
         let voice: ISpVoice = unsafe { CoCreateInstance(&SpVoice, None, CLSCTX_ALL)? };
         let tokens = tokens()?;
-        let mut waiting = std::collections::VecDeque::new();
+        let mut waiting = VecDeque::new();
         loop {
-            let next = match waiting.pop_front() {
-                Some(s) => Order::Say(s),
-                None => match orders.recv() {
-                    Ok(o) => o,
-                    Err(_) => return Ok(()),
-                },
-            };
-            let Order::Say(s) = next else { continue };
+            if waiting.is_empty() {
+                let Ok(o) = orders.recv() else { return Ok(()) };
+                obey(o, &mut waiting, None);
+            }
+            // A stop that already came must not let its owner's next text start.
+            while let Ok(o) = orders.try_recv() {
+                obey(o, &mut waiting, None);
+            }
+            let Some(s) = waiting.pop_front() else { continue };
             if let Err(e) = say(&voice, &tokens, &s) {
                 eprintln!("speech: {e}");
             } else {
                 // SAFETY: as above.
                 while unsafe { voice.WaitUntilDone(50) }.is_ok() && !unsafe { finished(&voice) } {
-                    match orders.try_recv() {
-                        Ok(Order::Say(s)) => waiting.push_back(s),
-                        Ok(Order::Stop) => {
-                            waiting.clear();
+                    while let Ok(o) = orders.try_recv() {
+                        if obey(o, &mut waiting, Some(s.owner)) {
                             let _ = unsafe { voice.Speak(PCWSTR::null(), SPF_PURGEBEFORESPEAK.0 as u32, None) };
                         }
-                        Err(_) => {}
                     }
                 }
             }
@@ -176,8 +201,108 @@ fn say(voice: &ISpVoice, tokens: &[(Voice, ISpObjectToken)], s: &Say) -> Result<
         // -10..10 stands for a third to three times the speed.
         voice.SetRate((s.rate.max(0.1).ln() / 3f64.ln() * 10.0).round().clamp(-10.0, 10.0) as i32)?;
         voice.SetVolume((s.volume * 100.0).round().clamp(0.0, 100.0) as u16)?;
+        if !s.sound.is_empty() {
+            match play(voice, &s.sound, s.volume) {
+                Ok(true) => return Ok(()),
+                Ok(false) => eprintln!("speech: cannot play {}", s.sound),
+                Err(e) => eprintln!("speech: {}: {e}", s.sound),
+            }
+        }
         voice.Speak(&HSTRING::from(&s.text), (SPF_ASYNC.0 | SPF_IS_NOT_XML.0) as u32, None)
     }
+}
+
+/// The samples of a plain 8 or 16 bit file.
+struct Pcm {
+    format: WAVEFORMATEX,
+    data: Vec<u8>,
+}
+
+enum Wave {
+    Pcm(Pcm),
+    /// A .wav of another kind, which only SAPI can read.
+    Other,
+}
+
+/// None when the file is missing or no .wav.
+fn load(path: &str) -> Option<Wave> {
+    if !Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
+        return None;
+    }
+    parse(&std::fs::read(path).ok()?)
+}
+
+fn parse(file: &[u8]) -> Option<Wave> {
+    if file.get(..4)? != b"RIFF" || file.get(8..12)? != b"WAVE" {
+        return None;
+    }
+    let (mut at, mut format, mut data) = (12, None, None);
+    while let Some(head) = file.get(at..at + 8) {
+        let len = u32::from_le_bytes(head[4..].try_into().ok()?) as usize;
+        // A file cut short still plays what it has.
+        let body = &file[at + 8..(at + 8).saturating_add(len).min(file.len())];
+        match &head[..4] {
+            b"fmt " => format = Some(body),
+            b"data" => data = Some(body),
+            _ => {}
+        }
+        at = (at + 8).saturating_add(len).saturating_add(len & 1);
+    }
+    let (f, data) = (format?, data?);
+    let word = |i: usize| f.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let (tag, channels, bits) = (word(0)?, word(2)?, word(14)?);
+    let rate = u32::from_le_bytes(f.get(4..8)?.try_into().ok()?);
+    if tag != 1 || !matches!(bits, 8 | 16) || channels == 0 || rate == 0 {
+        return Some(Wave::Other);
+    }
+    let align = channels.checked_mul(bits / 8)?;
+    let format = WAVEFORMATEX {
+        wFormatTag: 1,
+        nChannels: channels,
+        nSamplesPerSec: rate,
+        nAvgBytesPerSec: rate.checked_mul(align.into())?,
+        nBlockAlign: align,
+        wBitsPerSample: bits,
+        cbSize: 0,
+    };
+    Some(Wave::Pcm(Pcm { format, data: data[..data.len() - data.len() % align as usize].to_vec() }))
+}
+
+/// SAPI's volume leaves recorded sound as it is, so the samples are scaled here.
+fn scale(data: &mut [u8], bits: u16, volume: f64) {
+    let volume = volume.clamp(0.0, 1.0);
+    if bits == 8 {
+        // Unsigned, with silence at 128.
+        data.iter_mut().for_each(|b| *b = (128.0 + (f64::from(*b) - 128.0) * volume).round() as u8);
+    } else {
+        for b in data.as_chunks_mut::<2>().0 {
+            let v = (f64::from(i16::from_le_bytes(*b)) * volume).round() as i16;
+            *b = v.to_le_bytes();
+        }
+    }
+}
+
+/// Starts the file on the voice; false when the text has to be spoken instead.
+fn play(voice: &ISpVoice, path: &str, volume: f64) -> Result<bool> {
+    // What `SetBaseStream` takes for a format given as WAVEFORMATEX.
+    const SPDFID_WAVEFORMATEX: GUID = GUID::from_u128(0xc31adbae_527f_4ff5_a230_f62bb61ff70c);
+    let Some(wave) = load(path) else { return Ok(false) };
+    // SAFETY: as in `run`; SAPI keeps the stream while it plays, and copies the path.
+    unsafe {
+        match wave {
+            Wave::Pcm(mut pcm) => {
+                scale(&mut pcm.data, pcm.format.wBitsPerSample, volume);
+                let Some(memory) = SHCreateMemStream(Some(&pcm.data)) else { return Ok(false) };
+                let stream: ISpStream = CoCreateInstance(&SpStream, None, CLSCTX_ALL)?;
+                stream.SetBaseStream(&memory, &SPDFID_WAVEFORMATEX, &pcm.format)?;
+                voice.SpeakStream(&stream, SPF_ASYNC.0 as u32, None)?;
+            }
+            // It cannot be made quieter, so only silence is obeyed.
+            Wave::Other if volume <= 0.0 => {}
+            Wave::Other => voice.Speak(&HSTRING::from(path), (SPF_ASYNC.0 | SPF_IS_FILENAME.0) as u32, None)?,
+        }
+    }
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -191,11 +316,120 @@ mod tests {
         assert_eq!(locale(""), "");
     }
 
+    /// Silent, and its `done` sends `name`.
+    fn say(owner: u32, name: &'static str, sound: &str, tx: &Sender<&'static str>) -> Say {
+        let tx = tx.clone();
+        let done = Box::new(move || {
+            let _ = tx.send(name);
+        });
+        Say { owner, text: "一二三四五".into(), sound: sound.into(), voice: String::new(), rate: 1.0, volume: 0.0, done }
+    }
+
+    fn next(rx: &Receiver<&'static str>) -> &'static str {
+        rx.recv_timeout(std::time::Duration::from_secs(30)).expect("spoken, failed or stopped")
+    }
+
+    /// A tenth of a second of a tone, in the temp folder.
+    fn tone(name: &str, bits: u16) -> std::path::PathBuf {
+        let data: Vec<u8> = (0..800).flat_map(|i| if bits == 8 { vec![128 + (i % 20) as u8] } else { ((i % 20) as i16 * 500).to_le_bytes().to_vec() }).collect();
+        let mut f = b"RIFF".to_vec();
+        f.extend((36 + data.len() as u32).to_le_bytes());
+        f.extend(b"WAVEfmt ");
+        f.extend(16u32.to_le_bytes());
+        for v in [1u16, 1] {
+            f.extend(v.to_le_bytes());
+        }
+        f.extend(8000u32.to_le_bytes());
+        f.extend((8000 * u32::from(bits / 8)).to_le_bytes());
+        for v in [bits / 8, bits] {
+            f.extend(v.to_le_bytes());
+        }
+        f.extend(b"data");
+        f.extend((data.len() as u32).to_le_bytes());
+        f.extend(data);
+        let path = std::env::temp_dir().join(format!("mogugi-{}-{name}.wav", std::process::id()));
+        std::fs::write(&path, f).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_stop_takes_only_its_owner_out_of_the_queue() {
+        let (tx, rx) = channel();
+        let mut waiting: VecDeque<Say> = [(1, "a"), (2, "b"), (1, "c"), (2, "d")].map(|(o, n)| say(o, n, "", &tx)).into();
+        assert!(!obey(Order::Stop(2), &mut waiting, Some(1)));
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["b", "d"]);
+        assert_eq!(waiting.iter().map(|s| s.owner).collect::<Vec<_>>(), [1, 1]);
+        assert!(obey(Order::Stop(1), &mut waiting, Some(1)));
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["a", "c"]);
+        assert!(waiting.is_empty());
+    }
+
+    #[test]
+    fn a_preview_stop_leaves_the_other_owner() {
+        let (tx, rx) = channel();
+        speak(say(11, "a1", "", &tx));
+        speak(say(11, "a2", "", &tx));
+        speak(say(12, "b1", "", &tx));
+        speak(say(12, "b2", "", &tx));
+        stop(12);
+        let mut got = [next(&rx), next(&rx), next(&rx), next(&rx)];
+        let at = |n| got.iter().position(|g| *g == n).unwrap();
+        assert!(at("a1") < at("a2"));
+        got.sort();
+        assert_eq!(got, ["a1", "a2", "b1", "b2"]);
+    }
+
+    #[test]
+    fn files_that_cannot_play_are_left_to_the_voice() {
+        let text = std::env::temp_dir().join(format!("mogugi-{}-text.wav", std::process::id()));
+        std::fs::write(&text, "not a sound").unwrap();
+        assert!(load(r"C:\no\such.wav").is_none());
+        assert!(load(text.to_str().unwrap()).is_none());
+        assert!(load(concat!(env!("CARGO_MANIFEST_DIR"), r"\Cargo.toml")).is_none());
+        let (tx, rx) = channel();
+        speak(say(21, "missing", r"C:\no\such.wav", &tx));
+        assert_eq!(next(&rx), "missing");
+        let _ = std::fs::remove_file(text);
+    }
+
+    #[test]
+    fn samples_follow_the_volume() {
+        let mut wide = [1000i16.to_le_bytes(), (-1000i16).to_le_bytes()].concat();
+        scale(&mut wide, 16, 0.5);
+        assert_eq!(wide, [500i16.to_le_bytes(), (-500i16).to_le_bytes()].concat());
+        let mut narrow = [128, 228, 28];
+        scale(&mut narrow, 8, 0.5);
+        assert_eq!(narrow, [128, 178, 78]);
+        scale(&mut narrow, 8, 0.0);
+        assert_eq!(narrow, [128, 128, 128]);
+    }
+
+    /// Silent: volume 0 makes every sample silence.
+    #[test]
+    fn a_wav_plays_to_its_end() {
+        for bits in [8, 16] {
+            let path = tone(&format!("tone{bits}"), bits);
+            let Some(Wave::Pcm(pcm)) = load(path.to_str().unwrap()) else { panic!("plain PCM") };
+            assert_eq!(pcm.data.len(), 800 * usize::from(bits / 8));
+            // Not through `speak`, which would hide a failure behind the text.
+            with_com(|| {
+                // SAFETY: plain COM calls on an object of this thread.
+                let voice: ISpVoice = unsafe { CoCreateInstance(&SpVoice, None, CLSCTX_ALL)? };
+                assert!(play(&voice, path.to_str().unwrap(), 0.0)?);
+                unsafe { voice.WaitUntilDone(10_000)? };
+                assert!(unsafe { finished(&voice) });
+                Ok(())
+            })
+            .expect("SAPI takes the samples");
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
     #[test]
     fn silent_text_ends() {
         let (tx, rx) = channel();
-        speak(Say { text: "一".into(), voice: String::new(), rate: 3.0, volume: 0.0, done: Box::new(move || { let _ = tx.send(()); }) });
-        rx.recv_timeout(std::time::Duration::from_secs(20)).expect("spoken or failed");
+        speak(say(31, "text", "", &tx));
+        assert_eq!(next(&rx), "text");
         for v in voices() {
             println!("{} {}", v.name, v.lang);
         }

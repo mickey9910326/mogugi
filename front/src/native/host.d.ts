@@ -24,8 +24,8 @@ interface NativeHost {
     fonts(): string;
     /** Names and languages of the installed voices, as JSON. */
     voices(): string;
-    /** Speaks after what is still being spoken; the message 'spoken' tells the end. */
-    speak(id: number, text: string, voice: string, rate: number, volume: number): void;
+    /** Speaks, or plays the .wav `sound`, after what is waiting; the message 'spoken' tells the end. */
+    speak(id: number, text: string, voice: string, rate: number, volume: number, sound: string): void;
     speakStop(): void;
 }
 declare const __host: NativeHost;

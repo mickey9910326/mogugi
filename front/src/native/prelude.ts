@@ -206,6 +206,8 @@ class NativeUtterance {
     voice?: { name: string };
     rate = 1;
     volume = 1;
+    /** Absolute path of a .wav played instead of the text; '' means none. */
+    sound = '';
     onend?: () => void;
     onerror?: () => void;
     constructor(public text: string) {}
@@ -218,7 +220,7 @@ g.speechSynthesis = {
     getVoices: () => (voices ??= JSON.parse(__host.voices())),
     speak(u: NativeUtterance) {
         speaking.set(++speechId, u);
-        __host.speak(speechId, u.text, u.voice?.name ?? '', u.rate, u.volume);
+        __host.speak(speechId, u.text, u.voice?.name ?? '', u.rate, u.volume, u.sound);
     },
     cancel() { speaking.clear(); __host.speakStop(); },
     addEventListener() {},
