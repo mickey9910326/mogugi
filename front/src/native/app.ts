@@ -36,7 +36,7 @@ export function start(): void {
             owner: session.value?.ownerName.value ?? '',
             replay: sourceBannerText(source.value), replaying: source.value?.Mode === 'replay',
             message: session.value?.messageBox.value ?? '',
-        })); // Also while hidden: the taskbar shows the window title.
+        }));
         watch(uiFont, f => emitDesktop('win:font', f), { immediate: true });
         watch(uiFontSize, px => emitDesktop('win:font-size', px), { immediate: true });
         const { items } = useToast();
