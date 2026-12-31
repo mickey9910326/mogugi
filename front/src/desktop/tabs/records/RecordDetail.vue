@@ -3,24 +3,17 @@ import { computed, ref, watch } from 'vue';
 import type { BattleRow } from '@/lib/battleFilter';
 import { arcanaIconUrl, arcanaTitle } from '@/lib/arcana';
 import { humanReadableNumber } from '@/lib/util';
-import { partyShare, sortedPlayers } from '@/lib/battleRecordsView';
+import { partyShare } from '@/lib/battleRecordsView';
 import ItemIcon from '../../ui/ItemIcon.vue';
 import DButton from '../../ui/DButton.vue';
 import DTextarea from '../../ui/DTextarea.vue';
-import { partyRewards } from './recordCells';
+import { detailLines } from './recordCells';
 
-// Expanded row: party table and the per-file note.
+// Expanded row: a line per player with damage and chests, and the per-file note.
 const props = defineProps<{ row: BattleRow; draft?: string }>();
 const emit = defineEmits<{ 'update:draft': [value: string]; save: [note: string]; copyGear: []; openGear: [] }>();
 
-const players = computed(() => sortedPlayers(props.row));
-const rewards = computed(() => partyRewards(props.row));
-const party = computed(() => rewards.value.party);
-const chests = computed(() => rewards.value.chests);
-const chestOf = (id: string) => rewards.value.chestOf(id);
-const roster = computed(() => rewards.value.roster);
-const total = computed(() => rewards.value.total);
-const byChest = computed(() => rewards.value.byChest);
+const detail = computed(() => detailLines(props.row));
 const saved = computed(() => props.row.note ?? '');
 const text = ref(props.draft ?? saved.value);
 watch(() => props.draft, v => { if (v !== undefined && v !== text.value) text.value = v; });
@@ -30,57 +23,42 @@ const dirty = computed(() => text.value !== saved.value);
 
 <template>
   <div class="detail">
-    <table v-if="row.players?.length" class="party">
+    <table v-if="detail.lines.length" class="party">
       <thead>
-        <tr><th>隊友</th><th>秘法</th><th class="r">傷害</th><th class="r">DPS</th><th class="r">活躍 DPS</th><th class="r">佔比</th></tr>
+        <tr>
+          <th>隊友</th>
+          <template v-if="row.players?.length">
+            <th>秘法</th><th class="r">傷害</th><th class="r">DPS</th><th class="r">活躍 DPS</th><th class="r">佔比</th>
+          </template>
+          <template v-if="row.rewards"><th class="chest">隊伍寶箱</th><th class="chest">{{ detail.ownTitle }}</th></template>
+        </tr>
       </thead>
       <tbody>
-        <tr v-for="pl in players" :key="pl.EntityId">
-          <td>{{ pl.Name }}</td>
-          <td>
-            <img v-if="pl.Arcana" width="18" height="18" :src="arcanaIconUrl(pl.Arcana)" :title="arcanaTitle(pl.Arcana)">
-            <template v-else>-</template>
-          </td>
-          <td class="r">{{ humanReadableNumber(pl.Damage) }}</td>
-          <td class="r">{{ humanReadableNumber(pl.Dps) }}</td>
-          <td class="r">{{ pl.ActiveDps ? humanReadableNumber(pl.ActiveDps) : '-' }}</td>
-          <td class="r">{{ partyShare(row, pl) }}</td>
+        <tr v-for="l in detail.lines" :key="l.key">
+          <td>{{ l.name }}</td>
+          <template v-if="l.player">
+            <td>
+              <img v-if="l.player.Arcana" width="18" height="18" :src="arcanaIconUrl(l.player.Arcana)" :title="arcanaTitle(l.player.Arcana)">
+              <template v-else>-</template>
+            </td>
+            <td class="r">{{ humanReadableNumber(l.player.Damage) }}</td>
+            <td class="r">{{ humanReadableNumber(l.player.Dps) }}</td>
+            <td class="r">{{ l.player.ActiveDps ? humanReadableNumber(l.player.ActiveDps) : '-' }}</td>
+            <td class="r">{{ partyShare(row, l.player) }}</td>
+          </template>
+          <td v-else-if="row.players?.length" colspan="5" />
+          <template v-if="row.rewards">
+            <td v-for="(items, i) in [l.party, l.own]" :key="i" class="chest">
+              <span v-if="items.length" class="items">
+                <ItemIcon v-for="(it, j) in items" :key="j" :item-class="it.ItemClass" :count="it.Count" :enchant="it.Enchant" />
+              </span>
+              <span v-else class="dim">{{ i === 1 && l.unseen ? '沒看到開箱' : '—' }}</span>
+            </td>
+          </template>
         </tr>
       </tbody>
     </table>
-    <span v-else-if="!row.rewards" class="dim">此紀錄沒有隊伍資料</span>
-    <template v-if="row.rewards">
-      <div class="blk">
-        <h4>隊伍寶箱</h4>
-        <div v-if="party?.Items.length" class="items">
-          <span v-for="(it, i) in party.Items" :key="i" class="it">
-            <ItemIcon :item-class="it.ItemClass" :count="it.Count" />
-            <span v-if="it.Winner" class="winner">{{ it.Winner }}</span>
-          </span>
-        </div>
-        <div v-else class="dim pad">沒有隊伍寶箱</div>
-      </div>
-      <div class="blk">
-        <template v-if="byChest">
-          <h4>個人寶箱 · {{ chests.length }} 個</h4>
-          <div v-for="(c, ci) in chests" :key="ci" class="line" data-chest-line>
-            <span class="who">{{ c.OwnerName || c.Owner }}</span>
-            <span class="items">
-              <ItemIcon v-for="(it, i) in c.Items" :key="i" :item-class="it.ItemClass" :count="it.Count" :enchant="it.Enchant" />
-            </span>
-          </div>
-        </template>
-        <h4 v-else>個人寶箱 · {{ chests.length }} / {{ total }} 人開了</h4>
-        <div v-for="p in roster" :key="p.EntityId" class="line">
-          <span class="who">{{ p.Name }}</span>
-          <span v-if="chestOf(p.EntityId)" class="items">
-            <ItemIcon v-for="(it, i) in chestOf(p.EntityId)!.Items" :key="i" :item-class="it.ItemClass" :count="it.Count" :enchant="it.Enchant" />
-          </span>
-          <span v-else class="dim">沒看到開箱</span>
-        </div>
-      </div>
-    </template>
-    <div v-else class="blk dim pad">沒有獎勵紀錄</div>
+    <div v-if="!row.rewards" class="dim">{{ row.players?.length ? '' : '此紀錄沒有隊伍資料，也' }}沒有獎勵紀錄</div>
     <div class="note">
       <DTextarea v-model="text" :rows="2" placeholder="筆記" aria-label="筆記" />
       <div class="buttons">
@@ -96,22 +74,16 @@ const dirty = computed(() => text.value !== saved.value);
 </template>
 
 <style scoped>
-.detail { display: flex; flex-wrap: wrap; gap: var(--space-5); padding: var(--space-3) var(--space-2); }
-.party { border-collapse: collapse; font-size: var(--fs-sm); }
+.detail { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-2); font-size: var(--fs-sm); }
+.party { border-collapse: collapse; }
 .party th, .party td { padding: var(--space-1) var(--space-4); text-align: left; }
+.party tbody tr + tr td { border-top: 1px solid var(--c-line); }
 .party th { color: var(--c-text-dim); font-weight: normal; }
 .party .r { text-align: right; }
+.party .chest { border-left: 1px solid var(--c-line); }
 .party img { vertical-align: middle; }
 .dim { color: var(--c-text-dim); }
-.blk { border: 1px solid var(--c-line); border-radius: 4px; background: var(--c-surface); min-width: 0; align-self: flex-start; }
-.blk h4 { margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--c-line); }
-.pad { padding: 6px 12px; font-size: var(--fs-sm); }
-.line { display: flex; align-items: center; gap: 12px; padding: 5px 12px; font-size: var(--fs-sm); }
-.who { width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.items { display: flex; align-items: center; gap: 9px; padding: 5px 12px; }
-.line .items { padding: 0; }
-.it { display: inline-flex; align-items: center; gap: 4px; }
-.winner { font-size: 12px; color: var(--c-text-dim); }
+.items { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 3px 0; }
 .buttons { display: flex; align-items: center; font-size: var(--fs-sm); flex-wrap: wrap; gap: var(--space-2); }
-.note { display: flex; flex-direction: column; gap: var(--space-2); min-width: 260px; flex: 1; max-width: 420px; }
+.note { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; max-width: 420px; }
 </style>

@@ -1,12 +1,12 @@
 import { computed } from 'vue';
 import { dungeonDisplayName, splitOwnerArcana, statKey, type BattlePlayer, type BattleRow, type RewardItem } from '@/lib/battleFilter';
-import { BATTLE_COL_LABELS, musicTitle, partyShare, sortedPlayers } from '@/lib/battleRecordsView';
+import { BATTLE_COL_LABELS, musicTitle, partyShare } from '@/lib/battleRecordsView';
 import { arcanaTitle } from '@/lib/arcana';
 import { rewardItemName } from '@/lib/itemName';
 import { rareDropsOf } from '@/lib/rareDrops';
 import { recordsItemFilter } from '@/lib/recordsItemFilter';
 import { formatDuration, humanReadableNumber } from '@/lib/util';
-import { dateView, dpsTitle, isBest, pageItems, partyRewards, startTime, typedDate } from '@/desktop/tabs/records/recordCells';
+import { dateView, detailLines, dpsTitle, isBest, pageItems, startTime, typedDate } from '@/desktop/tabs/records/recordCells';
 import { useRecordsTab } from '@/desktop/tabs/records/useRecordsTab';
 import { enchantNameMap, itemNameMap } from '@/store';
 import { at } from '../menus';
@@ -89,22 +89,20 @@ export const records: TabSetup = active => {
     }, o);
 
     const detailOf = (row: BattleRow) => {
-        const r = partyRewards(row);
+        const { lines, ownTitle } = detailLines(row);
         const draft = t.noteDraft.value[row.file];
         const saved = row.note ?? '';
         return {
             key: row.key, file: row.file, gear: !!row.gearAt,
-            players: sortedPlayers(row).map(p => ({
-                name: p.Name, arcana: p.Arcana, arcanaTip: p.Arcana ? arcanaTitle(p.Arcana) : '',
-                damage: humanReadableNumber(p.Damage), dps: humanReadableNumber(p.Dps), active: num(p.ActiveDps), share: partyShare(row, p),
+            damages: !!row.players?.length, rewards: !!row.rewards, ownTitle,
+            lines: lines.map(({ name, player: p, party, own, unseen }) => ({
+                name, party: party.map(icon), own: own.map(icon), unseen,
+                ...(p && {
+                    arcana: p.Arcana, arcanaTip: p.Arcana ? arcanaTitle(p.Arcana) : '',
+                    damage: humanReadableNumber(p.Damage), dps: humanReadableNumber(p.Dps), active: num(p.ActiveDps), share: partyShare(row, p),
+                }),
             })),
-            noParty: !row.players?.length && !row.rewards,
-            rewards: !!row.rewards,
-            party: (r.party?.Items ?? []).map(it => ({ ...icon(it), winner: it.Winner })),
-            chestTitle: r.byChest ? `個人寶箱 · ${r.chests.length} 個` : `個人寶箱 · ${r.chests.length} / ${r.total} 人開了`,
-            lines: r.byChest
-                ? r.chests.map(c => ({ who: c.OwnerName || c.Owner, opened: true, items: c.Items.map(icon) }))
-                : r.roster.map(p => ({ who: p.Name, opened: !!r.chestOf(p.EntityId), items: (r.chestOf(p.EntityId)?.Items ?? []).map(icon) })),
+            partyMost: Math.max(0, ...lines.map(l => l.party.length)), ownMost: Math.max(0, ...lines.map(l => l.own.length)),
             note: draft ?? saved, dirty: (draft ?? saved) !== saved,
         };
     };

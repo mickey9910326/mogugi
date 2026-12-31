@@ -2,7 +2,7 @@ import { TextEdit } from "std-widgets.slint";
 import { Act, Btn, IconBtn, Icon, Label, Dim, Empty, Pager, Spinner, GameIcon, TipArea, FilterSelect, DateField, DateVm, Field, Theme, Mdi, ListView, HeadCell, SheetState } from "../widgets.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct RecordIcon { id: int, count: string, tip: string, initial: string, winner: string }
+export struct RecordIcon { id: int, count: string, tip: string, initial: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct RecordLine {
     key: string, file: string, time: string, time-tip: string, dungeon: string, boss: string, duration: string, cleared: string,
@@ -12,13 +12,16 @@ export struct RecordLine {
     detail: int,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct DetailPlayer { name: string, arcana: int, arcana-tip: string, damage: string, dps: string, active: string, share: string }
-@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct ChestLine { who: string, opened: bool, items: [RecordIcon] }
+export struct DetailLine {
+    name: string, arcana: int, arcana-tip: string, damage: string, dps: string, active: string, share: string,
+    party: [RecordIcon], own: [RecordIcon], unseen: bool,
+}
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct DetailVm {
-    key: string, file: string, gear: bool, players: [DetailPlayer], no-party: bool, rewards: bool, party: [RecordIcon], chest-title: string,
-    lines: [ChestLine], note: string, dirty: bool,
+    key: string, file: string, gear: bool, damages: bool, rewards: bool, own-title: string, lines: [DetailLine],
+    // The most kinds of items one player got.
+    party-most: int, own-most: int,
+    note: string, dirty: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct RecordColumn { key: string, title: string, sortable: bool, sorted: bool, right: bool, width: float }
@@ -249,13 +252,6 @@ component Head inherits Text {
     overflow: elide;
 }
 
-component Box inherits Rectangle {
-    background: Theme.surface;
-    border-width: 1px;
-    border-color: Theme.line;
-    border-radius: 4px;
-}
-
 component Num inherits Label {
     in property <string> value;
     text: root.value == "-" ? "—" : root.value;
@@ -264,140 +260,106 @@ component Num inherits Label {
     horizontal-alignment: right;
 }
 
-/// The expanded part of a row: party table, chests and note, wrapping like the web's flex box.
+/// What one player got out of the chests, in as many lines as it takes.
+component Items inherits Rectangle {
+    in property <[RecordIcon]> items;
+    in property <int> per-line;
+    in property <string> none: "—";
+    if root.items.length == 0: Dim { x: 0; text: root.none; font-size: Theme.sm; }
+    for it[i] in root.items: Pic {
+        x: mod(i, root.per-line) * 32px;
+        y: 5px + floor(i / root.per-line) * 30px;
+        it: it;
+    }
+}
+
+/// The expanded part of a row: a line per player with damage and chests, and the note.
 component Detail inherits Rectangle {
     in property <DetailVm> d;
-    property <length> gap: 18px;
     property <length> room: root.width - 18px;
-    // Party chest items with their winners, in as many columns as fit.
-    property <length> cell-w: 143px;
-    property <int> per-line: max(1, floor((root.room - 18px) / root.cell-w));
+    // Without room for all, the chests matter more than these numbers, which the battle tab has too.
+    property <bool> narrow: root.d.rewards && root.room < 800px;
+    property <length> before: !root.d.damages ? 127px : root.narrow ? 376px : 558px;
+    property <length> chests: root.room - root.before - 48px;
+    property <int> own-per: max(3, min(root.d.own-most, floor((root.chests - 75px) / 32px)));
+    property <length> own-w: max(125px, root.own-per * 32px);
+    property <int> party-per: max(2, min(root.d.party-most, floor((root.chests - root.own-w) / 32px)));
+    property <length> party-w: max(75px, root.party-per * 32px);
+    property <length> table-w: root.before + (root.d.rewards ? 48px + root.party-w + root.own-w : 0px);
     background: Theme.surface;
+    height: all.preferred-height;
 
-    property <length> a-w: root.d.players.length > 0 ? 558px : root.d.no-party ? 162px : 0px;
-    property <length> a-h: root.d.players.length > 0 ? 25px * (root.d.players.length + 1) : root.d.no-party ? 25px : 0px;
-    property <length> b-w: b.preferred-width;
-    property <length> b-x: root.a-w == 0px || root.a-w + root.gap + root.b-w > root.room ? 0px : root.a-w + root.gap;
-    property <length> b-y: root.b-x == 0px && root.a-w > 0px ? root.a-h + root.gap : 0px;
-    property <length> b-row: root.b-x == 0px ? b.preferred-height : max(root.a-h, b.preferred-height);
-    property <length> c-w: root.d.rewards ? c.preferred-width : 0px;
-    property <bool> c-wrap: root.b-x + root.b-w + root.gap + root.c-w > root.room;
-    property <length> c-x: !root.d.rewards ? root.b-x : root.c-wrap ? 0px : root.b-x + root.b-w + root.gap;
-    property <length> c-y: root.c-wrap && root.d.rewards ? root.b-y + root.b-row + root.gap : root.b-y;
-    property <length> c-h: root.d.rewards ? c.preferred-height : 0px;
-    property <length> c-row: root.c-wrap && root.d.rewards ? root.c-h : max(root.b-row, root.c-h);
-    property <length> end: root.d.rewards ? root.c-x + root.c-w : root.b-x + root.b-w;
-    property <bool> n-wrap: root.end + root.gap + 300px > root.room;
-    property <length> n-x: root.n-wrap ? 0px : root.end + root.gap;
-    property <length> n-y: root.n-wrap ? root.c-y + root.c-row + root.gap : root.c-y;
-    height: max(root.n-y + 97px, max(root.c-y + root.c-row, root.a-h)) + 18px;
-
-    Rectangle {
+    all := VerticalLayout {
         x: 8px;
-        y: 8px;
+        y: 0;
         width: root.room;
-        if root.d.players.length > 0: VerticalLayout {
-            x: 0;
-            y: 0;
-            width: root.a-w;
-            height: root.a-h;
-            HorizontalLayout {
-                height: 25px;
-                spacing: 12px;
-                Head { width: 115px; text: "隊友"; }
-                Head { width: 37px; text: "秘法"; }
-                Head { width: 88px; text: "傷害"; horizontal-alignment: right; }
-                Head { width: 88px; text: "DPS"; horizontal-alignment: right; }
-                Head { width: 88px; text: "活躍 DPS"; horizontal-alignment: right; }
-                Head { width: 60px; text: "佔比"; horizontal-alignment: right; }
-            }
-            for p in root.d.players: HorizontalLayout {
-                height: 25px;
-                spacing: 12px;
-                Label { width: 115px; text: p.name; font-size: Theme.sm; }
-                Rectangle {
-                    width: 37px;
-                    if p.arcana == 0: Dim { x: 0; text: "—"; }
-                    if p.arcana != 0: Pic { x: 0; it: { id: p.arcana, tip: p.arcana-tip }; kind: "arcana"; }
-                }
-                Num { width: 88px; value: p.damage; }
-                Num { width: 88px; value: p.dps; }
-                Num { width: 88px; value: p.active; }
-                Num { width: 60px; value: p.share; }
-            }
-        }
-        if root.d.no-party: Dim { x: 0; y: 0; height: 25px; text: "此紀錄沒有隊伍資料"; }
-        b := Box {
-            x: root.b-x;
-            y: root.b-y;
-            width: self.preferred-width;
-            height: self.preferred-height;
-            VerticalLayout {
-                if !root.d.rewards: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Dim { text: "沒有獎勵紀錄"; overflow: clip; } }
-                if root.d.rewards: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Label { text: "隊伍寶箱"; font-weight: 600; overflow: clip; } }
-                if root.d.rewards: Rectangle { height: 1px; background: Theme.line; }
-                if root.d.rewards && root.d.party.length == 0: HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Dim { text: "沒有隊伍寶箱"; overflow: clip; } }
-                if root.d.rewards && root.d.party.length > 0: Rectangle {
-                    width: min(root.d.party.length, root.per-line) * root.cell-w + 18px;
-                    height: ceil(root.d.party.length / root.per-line) * 30px + 8px;
-                    for it[i] in root.d.party: HorizontalLayout {
-                        x: 12px + mod(i, root.per-line) * root.cell-w;
-                        y: 4px + floor(i / root.per-line) * 30px;
-                        width: root.cell-w - 8px;
-                        height: 30px;
-                        spacing: 4px;
-                        alignment: start;
-                        VerticalLayout { alignment: center; Pic { it: it; } }
-                        if it.winner != "": Label { font-size: Theme.sm; text: it.winner; max-width: root.cell-w - 37px; }
+        padding-top: 8px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        if root.d.lines.length > 0: HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: root.table-w;
+                VerticalLayout {
+                    HorizontalLayout {
+                        height: 25px;
+                        spacing: 12px;
+                        Head { width: 115px; text: "隊友"; }
+                        if root.d.damages: Head { width: 37px; text: "秘法"; }
+                        if root.d.damages: Head { width: 88px; text: "傷害"; horizontal-alignment: right; }
+                        if root.d.damages: Head { width: 88px; text: "DPS"; horizontal-alignment: right; }
+                        if root.d.damages && !root.narrow: Head { width: 88px; text: "活躍 DPS"; horizontal-alignment: right; }
+                        if root.d.damages && !root.narrow: Head { width: 70px; text: "佔比"; horizontal-alignment: right; }
+                        if root.d.rewards: Rectangle { width: root.party-w + 12px; Head { x: 12px; width: root.party-w; text: "隊伍寶箱"; } }
+                        if root.d.rewards: Rectangle { width: root.own-w + 12px; Head { x: 12px; width: root.own-w; text: root.d.own-title; } }
+                    }
+                    for l[n] in root.d.lines: Rectangle {
+                        height: !root.d.rewards ? 25px : 4px + 30px * max(1, max(ceil(l.party.length / root.party-per), ceil(l.own.length / root.own-per)));
+                        if root.d.rewards && n > 0: Rectangle { y: 0; height: 1px; background: Theme.line; }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Label { width: 115px; text: l.name; font-size: Theme.sm; }
+                            if root.d.damages: Rectangle {
+                                width: 37px;
+                                if l.arcana == 0 && l.damage != "": Dim { x: 0; text: "—"; }
+                                if l.arcana != 0: Pic { x: 0; it: { id: l.arcana, tip: l.arcana-tip }; kind: "arcana"; }
+                            }
+                            if root.d.damages: Num { width: 88px; value: l.damage; }
+                            if root.d.damages: Num { width: 88px; value: l.dps; }
+                            if root.d.damages && !root.narrow: Num { width: 88px; value: l.active; }
+                            if root.d.damages && !root.narrow: Num { width: 70px; value: l.share; }
+                            if root.d.rewards: Rectangle { width: root.party-w + 12px; Items { x: 12px; width: root.party-w; items: l.party; per-line: root.party-per; } }
+                            if root.d.rewards: Rectangle { width: root.own-w + 12px; Items { x: 12px; width: root.own-w; items: l.own; per-line: root.own-per; none: l.unseen ? "沒看到開箱" : "—"; } }
+                        }
                     }
                 }
+                if root.d.rewards: Rectangle { x: root.before; width: 1px; background: Theme.line; }
+                if root.d.rewards: Rectangle { x: root.before + root.party-w + 24px; width: 1px; background: Theme.line; }
             }
         }
-        c := Box {
-            visible: root.d.rewards;
-            x: root.c-x;
-            y: root.c-y;
-            width: self.preferred-width;
-            height: self.preferred-height;
+        if !root.d.rewards: Dim { text: (root.d.damages ? "" : "此紀錄沒有隊伍資料，也") + "沒有獎勵紀錄"; font-size: Theme.sm; }
+        HorizontalLayout {
+            alignment: start;
             VerticalLayout {
-                HorizontalLayout { padding: 6px; padding-left: 12px; padding-right: 12px; Label { text: root.d.chest-title; font-weight: 600; overflow: clip; } }
-                Rectangle { height: 1px; background: Theme.line; }
-                for l in root.d.lines: HorizontalLayout {
-                    height: 35px;
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    spacing: 12px;
-                    alignment: start;
-                    Label { width: 111px; text: l.who; font-size: Theme.sm; }
-                    if !l.opened: Dim { text: "沒看到開箱"; overflow: clip; }
-                    if l.opened: HorizontalLayout {
-                        spacing: 9px;
-                        for it in l.items: VerticalLayout { alignment: center; Pic { it: it; } }
-                    }
-                }
-            }
-        }
-        VerticalLayout {
-            x: root.n-x;
-            y: root.n-y;
-            width: min(485px, root.room - root.n-x);
-            height: 97px;
-            spacing: 4px;
-            note := TextEdit {
-                height: 65px;
-                wrap: word-wrap;
-                placeholder-text: "筆記";
-                accessible-label: "筆記";
-                text: root.d.note;
-                edited(t) => { Act.pair("records.draft", root.d.file, t); }
-            }
-            HorizontalLayout {
-                alignment: start;
+                width: min(485px, root.room);
+                height: 97px;
                 spacing: 4px;
-                Btn { small: true; text: "儲存筆記"; enabled: root.d.dirty; clicked => { Act.text("records.save", root.d.file); } }
-                if root.d.gear: Btn { small: true; text: "複製裝備代碼"; tip: "進場時的裝備"; clicked => { Act.text("records.copyGear", root.d.key); } }
-                if root.d.gear: Btn { small: true; text: "在網頁開啟裝備"; tip: "進場時的裝備"; clicked => { Act.text("records.openGear", root.d.key); } }
-                if !root.d.gear: Dim { text: "這場沒有存到裝備"; font-size: Theme.sm; overflow: clip; }
+                note := TextEdit {
+                    height: 65px;
+                    wrap: word-wrap;
+                    placeholder-text: "筆記";
+                    accessible-label: "筆記";
+                    text: root.d.note;
+                    edited(t) => { Act.pair("records.draft", root.d.file, t); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 4px;
+                    Btn { small: true; text: "儲存筆記"; enabled: root.d.dirty; clicked => { Act.text("records.save", root.d.file); } }
+                    if root.d.gear: Btn { small: true; text: "複製裝備代碼"; tip: "進場時的裝備"; clicked => { Act.text("records.copyGear", root.d.key); } }
+                    if root.d.gear: Btn { small: true; text: "在網頁開啟裝備"; tip: "進場時的裝備"; clicked => { Act.text("records.openGear", root.d.key); } }
+                    if !root.d.gear: Dim { text: "這場沒有存到裝備"; font-size: Theme.sm; overflow: clip; }
+                }
             }
         }
     }

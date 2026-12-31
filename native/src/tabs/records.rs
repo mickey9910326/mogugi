@@ -3,9 +3,8 @@ use crate::*;
 adopt! {
     RecordIcon {};
     RecordLine { arcana, chest, rare };
-    DetailPlayer {};
-    ChestLine { items };
-    DetailVm { players, party, lines };
+    DetailLine { party, own };
+    DetailVm { lines };
     RecordColumn {};
     RecordHead { columns };
     FilterOptions { items };

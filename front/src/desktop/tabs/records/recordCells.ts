@@ -1,5 +1,6 @@
 // What a record row and its expanded part say, shared by the web and the native view.
-import { formatStartedAt, shortStartedAt, type BattleRow, type PersonalStat } from '@/lib/battleFilter';
+import { formatStartedAt, shortStartedAt, type BattlePlayer, type BattleRow, type PersonalStat, type RewardItem } from '@/lib/battleFilter';
+import { sortedPlayers } from '@/lib/battleRecordsView';
 import { formatUnixLocal, humanReadableNumber } from '@/lib/util';
 
 export function startTime(row: BattleRow): { full: string; short: string } {
@@ -14,20 +15,59 @@ export function dpsTitle(row: BattleRow, stat?: PersonalStat): string {
     return `同BOSS歷史：最佳 ${humanReadableNumber(stat.best)} / 平均 ${humanReadableNumber(stat.avg)}（${stat.count} 場）`;
 }
 
-export function partyRewards(row: BattleRow) {
+export interface DetailLine {
+    key: string;
+    name: string;
+    /** Absent for someone who only shows up in the chests. */
+    player?: BattlePlayer;
+    party: RewardItem[];
+    own: RewardItem[];
+    /** Was in the party, but nobody saw this player open a chest. */
+    unseen: boolean;
+}
+
+/** Equal items as one, in the order they came. */
+function merged(items: RewardItem[]): RewardItem[] {
+    const out = new Map<string, RewardItem>();
+    for (const { ItemClass, Count, Enchant } of items) {
+        const key = `${ItemClass}|${Enchant ?? 0}`;
+        const seen = out.get(key);
+        if (seen) seen.Count += Count;
+        else out.set(key, { ItemClass, Count, Enchant });
+    }
+    return [...out.values()];
+}
+
+/** The expanded part of a fight: a line per player with what each got out of the chests. */
+export function detailLines(row: BattleRow): { lines: DetailLine[]; ownTitle: string } {
+    const players = sortedPlayers(row);
     const party = row.rewards?.PartyChest;
     const chests = row.rewards?.Chests ?? [];
     // Members are entity ids; fall back to everyone when the party list is missing.
-    const all = row.players ?? [];
-    const members = party?.Members ?? [];
-    const inParty = all.filter(p => members.includes(p.EntityId));
-    const roster = inParty.length ? inParty : all;
+    const inParty = players.filter(p => party?.Members?.includes(p.EntityId));
+    const roster = new Set((inParty.length ? inParty : players).map(p => p.EntityId));
+    const opened = new Set(chests.map(c => c.Owner));
+
+    const lines: DetailLine[] = players.map(p => ({
+        key: p.EntityId, name: p.Name, player: p, party: [], own: [],
+        unseen: !!row.rewards && roster.has(p.EntityId) && !opened.has(p.EntityId),
+    }));
+    const line = (found: DetailLine | undefined, key: string, name: string) => {
+        if (!found) lines.push(found = { key, name, party: [], own: [], unseen: false });
+        return found;
+    };
+    for (const c of chests) {
+        line(lines.find(l => l.key === c.Owner), c.Owner, c.OwnerName || c.Owner).own.push(...c.Items);
+    }
+    for (const it of party?.Items ?? []) {
+        const name = it.Winner || '得主不明';
+        line(lines.find(l => l.name === name), `?${name}`, name).party.push(it);
+    }
+    for (const l of lines) [l.party, l.own] = [merged(l.party), merged(l.own)];
     return {
-        party, chests, roster,
-        chestOf: (id: string) => chests.find(c => c.Owner === id),
-        total: row.partySize || roster.length,
-        // Rewards-only runs carry no party: list each chest under its opener.
-        byChest: !roster.length,
+        lines,
+        // Rewards-only runs carry no party to count against.
+        ownTitle: players.length ? `個人寶箱 · ${opened.size} / ${row.partySize || roster.size}` : `個人寶箱 · ${opened.size} 人`,
     };
 }
 
