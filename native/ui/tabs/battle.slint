@@ -243,9 +243,11 @@ component GroupLabel inherits Rectangle {
     in property <bool> own;
     in property <length> room;
     in property <bool> named: true;
+    /// How far the line reaches up, to join that of the row above.
+    in property <length> lead;
     property <color> tone: root.own ? Theme.accent : Theme.err;
     width: 12px;
-    Rectangle { x: 10px; width: 2px; border-radius: 1px; background: root.tone; }
+    Rectangle { x: 10px; y: -root.lead; width: 2px; height: parent.height + root.lead; border-radius: 1px; background: root.tone; }
     // BOSS reads upwards, 自身 stacks upright.
     if root.own && root.named: Text {
         x: -2px;
@@ -553,7 +555,7 @@ component CoverageStrip inherits HorizontalLayout {
             padding-top: p.first && i > 0 ? 6px : 0px;
             Rectangle {
                 width: Battle.left - 23px;
-                GroupLabel { x: 20px; own: p.own; room: 24px; named: p.first; }
+                GroupLabel { x: 20px; own: p.own; room: 24px; named: p.first; lead: p.first ? 0px : 4px; }
                 if p.first && !Battle.shot: PlusBtn { x: 2px; key: p.own ? "self/strip" : "boss/strip"; tip: p.own ? "加入自身僅覆蓋率 CC" : "加入 BOSS 僅覆蓋率 CC"; }
             }
             CellGrid {
