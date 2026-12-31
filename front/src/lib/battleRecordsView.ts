@@ -43,7 +43,8 @@ export function pipeline(battles: BattleRecord[], f: BattleFilters, sort: Battle
                     code: f.code ?? undefined,
                     player: f.player ?? undefined,
                     from: toLocalRFC3339(f.from ?? null),
-                    to: toLocalRFC3339(f.to ?? null),
+                    // The input stops at the minute, and that whole minute is included.
+                    to: toLocalRFC3339(f.to?.length === 16 ? `${f.to}:59` : f.to ?? null),
                     clientFrom: f.clientFrom || undefined,
                     clientTo: f.clientTo || undefined,
                 })),

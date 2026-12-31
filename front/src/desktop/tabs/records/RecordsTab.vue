@@ -11,6 +11,7 @@ import DDateTimeField from '../../ui/DDateTimeField.vue';
 import DSpinner from '../../ui/DSpinner.vue';
 import RecordRow from './RecordRow.vue';
 import RecordDetail from './RecordDetail.vue';
+import { statKey } from '@/lib/battleFilter';
 import { useRecordsTab } from './useRecordsTab';
 
 const {
@@ -77,7 +78,7 @@ defineExpose({ reload });
         @row-contextmenu="rowMenu"
       >
         <template v-for="c in columns.filter(c => c.key !== 'actions')" :key="c.key" #[`cell-${c.key}`]="{ row }">
-          <RecordRow :row="row" :col="c.key" :stat="stats.get(`${row.player}|${row.bossRace}`)" />
+          <RecordRow :row="row" :col="c.key" :stat="stats.get(statKey(row))" />
         </template>
         <template #cell-actions="{ row }">
           <span class="actions">

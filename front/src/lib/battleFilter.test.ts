@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     toLocalRFC3339, filterBattles, humanReadableBytes, distinctOptions,
-    formatStartedAt, shortStartedAt, dungeonDisplayName, sortBattles, personalStats,
+    formatStartedAt, shortStartedAt, dungeonDisplayName, sortBattles, personalStats, statKey,
     flattenBattles, filterByBossName, filterByCleared, orderPartyArcana, splitOwnerArcana,
     mergeBattleCols, moveBattleCol, DEFAULT_BATTLE_COLS, clientOptions, totalSizeBytes,
     type BattleRecord, type BattleRow, type BattlePlayer, type BattleColState, type BattleSortKey,
@@ -235,19 +235,27 @@ describe('personalStats', () => {
 
     it('groups best and average per player+boss, counting only cleared fights', () => {
         const m = personalStats(rows);
-        const g = m.get('毛|7603')!;
+        const g = m.get(statKey(rows[0]))!;
         expect(g.best).toBe(80);
         expect(g.bestFile).toBe('b#1');
         expect(g.avg).toBe(65);
         expect(g.count).toBe(2);
-        expect(m.get('毛|7602')!.best).toBe(10);
-        expect(m.get('圓|7603')!.best).toBe(99);
+        expect(m.get(statKey(rows[2]))!.best).toBe(10);
+        expect(m.get(statKey(rows[3]))!.best).toBe(99);
     });
 
     it('excludes wipes and un-flagged (old-file) fights even at higher DPS', () => {
         const m = personalStats(rows);
-        expect(m.get('毛|7603')!.best).not.toBe(300);
-        expect(m.get('毛|7603')!.best).not.toBe(999);
+        expect(m.get(statKey(rows[0]))!.best).not.toBe(300);
+        expect(m.get(statKey(rows[0]))!.best).not.toBe(999);
+    });
+
+    it('keeps practice runs apart from the real raid', () => {
+        const real = { key: 'r', player: '毛', code: 'brileith', bossRace: 7603, ownerDps: 50, cleared: true } as unknown as BattleRow;
+        const practice = { ...real, key: 'p', code: 'brileith_practice', ownerDps: 90 };
+        const m = personalStats([real, practice]);
+        expect(m.get(statKey(real))).toMatchObject({ best: 50, bestFile: 'r', count: 1 });
+        expect(m.get(statKey(practice))).toMatchObject({ best: 90, bestFile: 'p', count: 1 });
     });
 });
 

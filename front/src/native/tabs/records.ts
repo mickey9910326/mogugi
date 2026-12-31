@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import { dungeonDisplayName, splitOwnerArcana, type BattlePlayer, type BattleRow, type RewardItem } from '@/lib/battleFilter';
+import { dungeonDisplayName, splitOwnerArcana, statKey, type BattlePlayer, type BattleRow, type RewardItem } from '@/lib/battleFilter';
 import { BATTLE_COL_LABELS, musicTitle, partyShare, sortedPlayers } from '@/lib/battleRecordsView';
 import { arcanaTitle } from '@/lib/arcana';
 import { rewardItemName } from '@/lib/itemName';
@@ -38,7 +38,7 @@ export const records: TabSetup = active => {
         const time = startTime(row);
         const split = splitOwnerArcana(row.players ?? [], row.player);
         const own = split.owner || split.teammates.length;
-        const stat = t.stats.value.get(`${row.player}|${row.bossRace}`);
+        const stat = t.stats.value.get(statKey(row));
         return {
             key: row.key, file: row.file, time: time.short, timeTip: time.full,
             dungeon: dungeonDisplayName(row.code), boss: row.bossName || '-',

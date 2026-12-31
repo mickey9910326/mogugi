@@ -282,6 +282,12 @@ describe('RecordsTab', () => {
         (document.querySelectorAll('[data-page]')[2] as HTMLElement).click();
         await flushPromises();
         expect(bodyRows()).toHaveLength(1);
+        // A new order starts over from page 1, which has two rows.
+        document.querySelector<HTMLElement>('th[data-col="dps"]')!.click();
+        await flushPromises();
+        expect(bodyRows()).toHaveLength(2);
+        (document.querySelectorAll('[data-page]')[2] as HTMLElement).click();
+        await flushPromises();
         // Filter to 乙: one row, one page.
         bodyRows()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         await nextTick();

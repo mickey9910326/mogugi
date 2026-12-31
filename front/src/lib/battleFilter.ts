@@ -138,7 +138,10 @@ export function sortBattles(rows: BattleRow[], key: BattleSortKey, dir: 'asc' | 
 
 export type PersonalStat = { best: number; bestFile: string; avg: number; count: number };
 
-// personalStats: per player+boss history over the currently known records —
+/** Which history a fight belongs to; practice mode has the raid's bosses but its own records. */
+export const statKey = (r: BattleRow): string => `${r.player}|${r.code}|${r.bossRace}`;
+
+// personalStats: per player+dungeon+boss history over the currently known records —
 // backs the "personal best" badge and the DPS tooltip. Only cleared fights
 // count, so 木頭人 stages and pre-backfill files (cleared undefined) drop out.
 export function personalStats(rows: BattleRow[]): Map<string, PersonalStat> {
@@ -146,7 +149,7 @@ export function personalStats(rows: BattleRow[]): Map<string, PersonalStat> {
     const sums = new Map<string, number>();
     for (const r of rows) {
         if (!r.ownerDps || !r.bossRace || r.cleared !== true) continue;
-        const key = `${r.player}|${r.bossRace}`;
+        const key = statKey(r);
         const cur = m.get(key);
         if (!cur) {
             m.set(key, { best: r.ownerDps, bestFile: r.key, avg: 0, count: 1 });

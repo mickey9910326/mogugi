@@ -98,6 +98,11 @@ describe('pipeline date range', () => {
         expect(pipeline(list, { from: '2026-10-21T09:00' }, s).map(r => r.file)).toEqual(['b', 'c']);
         expect(pipeline(list, { to: '2026-10-21T09:00' }, s).map(r => r.file)).toEqual(['a', 'b']);
     });
+    it('the last minute counts in full', () => {
+        const late = at('z', tz('2026-10-21T23:59').replace('23:59:00', '23:59:45'));
+        expect(pipeline([late], { to: '2026-10-21T23:59' }, s).map(r => r.file)).toEqual(['z']);
+        expect(pipeline([late], { to: '2026-10-21T23:58' }, s)).toEqual([]);
+    });
 });
 
 describe('pipeline client range', () => {

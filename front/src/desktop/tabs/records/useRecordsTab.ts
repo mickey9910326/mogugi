@@ -135,7 +135,9 @@ export function useRecordsTab() {
     const sortBy = computed(() => [{ key: sort.value.key, order: sort.value.dir }]);
     function onSortBy(v: { key: string; order: 'asc' | 'desc' }[]) {
         const s = v[0];
-        if (s) sort.value = { key: s.key as BattleSortKey, dir: s.order };
+        if (!s) return;
+        sort.value = { key: s.key as BattleSortKey, dir: s.order };
+        page.value = 1;
     }
 
     // --- expand / notes ---
