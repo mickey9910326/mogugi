@@ -349,6 +349,33 @@ func TestDungeonAppearSeedsUnknownRoster(t *testing.T) {
 	}
 }
 
+// Started mid-party: another member leaving and coming back tells nothing
+// about the rest, whom the next updates or a dungeon must still seed.
+func TestMemberLeavingKeepsAnUnknownRosterOpen(t *testing.T) {
+	const me = 4503599630022047
+	p := newEventPublisherForTest(t)
+	p.ownerId = me
+	update := "4:18014458639025227 3:2 4:4503599632926878 6:second 1:1 3:35012"
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberLeft, me, 100, "4:4503599629756232"))
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberJoined, me, 110, memberWithBuffsSpec))
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberUpdate, me, 120, update))
+	p.lastRegion = 35040
+	p.applyEntityAppear(&packet.EntityInfo{Id: 4503599632926879, Name: "third", RaceId: 8002}, time.Unix(130, 0))
+	p.settlePartySeeds(time.Unix(133, 0))
+	got := takeParties(p)
+	if len(got) != 3 || len(got[2].Members) != 3 {
+		t.Fatalf("rosters = %+v", got)
+	}
+
+	// Leaving oneself does settle it: no party.
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberLeft, me, 140, "4:4503599630022047"))
+	p.handleParty(partyPacket(t, packet.OpcodePartyMemberUpdate, me, 141, update))
+	got = takeParties(p)
+	if len(got) != 1 || len(got[0].Members) != 0 {
+		t.Fatalf("after leaving = %+v", got)
+	}
+}
+
 // A queen's soul is a monster with a player race, named by its own id; each
 // run spawned two more "teammates".
 func TestMonstersOfPlayerRaceNeverJoin(t *testing.T) {
