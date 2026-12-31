@@ -71,24 +71,24 @@ export global Battle {
     /// What an open skill table needs; a narrower tab scrolls sideways.
     out property <length> table-w: root.players.extra == 0 ? 0px : root.players.extra * 1px + root.w-total + 2 * root.w-dps + root.w-share + 241px;
 
-    // The chart's fixed places (dpsTimelineOption.ts).
+    // The chart's fixed places: those of dpsTimelineOption.ts for this larger font (15 against 13 px).
     out property <length> left: 56px;
     out property <length> right: 8px;
     /// Height of the tab; a low window gives the chart less, the players more.
     in-out property <length> room: 1000px;
     out property <bool> low: !root.shot && root.room < 800px;
-    out property <length> plot-h: root.shot ? 190px : max(110px, min(190px, root.room * 0.19));
-    out property <length> lane-h: Cc.lane;
-    out property <length> lane-gap: 24px;
-    /// Keeps the lanes of 自身 apart from those of the BOSS.
-    out property <length> group-gap: root.chart.boss-lanes > 0 ? 8px : 0px;
+    out property <length> plot-h: root.shot ? 219px : max(110px, min(219px, root.room * 0.22));
+    out property <length> lane-h: Cc.pic;
+    /// A picture of the coverage rows.
+    out property <length> strip-pic: Cc.fit(16px);
+    out property <length> lane-gap: 32px;
     // The numeric columns of a player row.
     out property <length> w-time: 51px;
     out property <length> w-total: 74px;
     out property <length> w-dps: 69px;
     out property <length> w-share: 55px;
     /// A player and a skill.
-    out property <length> row: 26px;
+    out property <length> row: 30px;
 }
 
 component Toolbar inherits HorizontalLayout {
@@ -190,7 +190,7 @@ component TargetList inherits Rectangle {
     }
 }
 component BossBar inherits HorizontalLayout {
-    padding: Battle.low ? 2px : 6px;
+    padding: Battle.low ? 2px : 9px;
     padding-left: 12px;
     padding-right: 12px;
     spacing: 14px;
@@ -325,20 +325,21 @@ component Timeline inherits Rectangle {
     private property <length> pw: root.width - Battle.left - Battle.right;
     private property <float> w: self.pw / 1px;
     private property <int> per-row: max(1, floor((self.pw - self.legend-x - 90px) / 110px));
-    // The legend starts behind the title and ends before the buttons.
-    private property <length> legend-x: 122px;
+    // The legend has its own line under the title; in a low window it follows the title.
+    private property <length> legend-x: Battle.low ? 122px : 5px;
+    private property <length> legend-y: Battle.low ? 2px : 23px;
     private property <int> legend-count: Battle.chart.lines.length + (Battle.chart.has-red ? 1 : 0);
-    private property <length> plot-top: 21px + 18px * max(1, ceil(self.legend-count / self.per-row));
+    private property <length> plot-top: self.legend-y + 19px + 18px * max(1, ceil(self.legend-count / self.per-row));
     private property <length> lanes-top: self.plot-top + Battle.plot-h + Battle.lane-gap;
     private property <int> lane-count: Battle.chart.lanes.length;
     private property <bool> own-row: Battle.chart.self-plus && Battle.chart.self-lanes == 0;
-    private property <length> own-top: self.lanes-top + Battle.chart.boss-lanes * Battle.lane-h + Battle.group-gap;
+    private property <length> own-top: self.lanes-top + Battle.chart.boss-lanes * Battle.lane-h;
     private property <length> lanes-bottom: Battle.chart.self-lanes > 0 ? self.own-top + Battle.chart.self-lanes * Battle.lane-h
         : self.lanes-top + self.lane-count * Battle.lane-h;
     private property <float> from: Battle.zoom.from;
     private property <float> to: Battle.zoom.to;
     private property <bool> boxing;
-    height: self.lanes-bottom + (self.own-row ? Battle.group-gap + Battle.lane-h : 0px) + 8px;
+    height: self.lanes-bottom + (self.own-row ? Battle.lane-h : 0px) + 8px;
     vertical-stretch: 0;
     pure function lane-y(i: int) -> length { return i < Battle.chart.boss-lanes ? root.lanes-top + i * Battle.lane-h : root.own-top + (i - Battle.chart.boss-lanes) * Battle.lane-h; }
     function ms(x: length) -> float { return root.from + (x / root.pw) * (root.to - root.from); }
@@ -356,7 +357,7 @@ component Timeline inherits Rectangle {
     }
     for l[i] in Battle.chart.lines: LegendItem {
         x: Battle.left + root.legend-x + mod(i, root.per-row) * 110px;
-        y: 2px + floor(i / root.per-row) * 18px;
+        y: root.legend-y + floor(i / root.per-row) * 18px;
         width: 105px;
         height: 18px;
         name: l.name;
@@ -366,7 +367,7 @@ component Timeline inherits Rectangle {
     if Battle.chart.has-red: LegendItem {
         property <int> i: Battle.chart.lines.length;
         x: Battle.left + root.legend-x + mod(self.i, root.per-row) * 110px;
-        y: 2px + floor(self.i / root.per-row) * 18px;
+        y: root.legend-y + floor(self.i / root.per-row) * 18px;
         width: 69px;
         height: 18px;
         name: "無敵";
@@ -550,20 +551,18 @@ component CoverageStrip inherits HorizontalLayout {
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
-        spacing: 3px;
-        for p[i] in Battle.coverage.parts: HorizontalLayout {
-            padding-top: p.first && i > 0 ? 6px : 0px;
+        for p in Battle.coverage.parts: HorizontalLayout {
             Rectangle {
                 width: Battle.left - 23px;
-                GroupLabel { x: 20px; own: p.own; room: 24px; named: p.first; lead: p.first ? 0px : 4px; }
+                GroupLabel { x: 20px; own: p.own; room: 24px; named: p.first; }
                 if p.first && !Battle.shot: PlusBtn { x: 2px; key: p.own ? "self/strip" : "boss/strip"; tip: p.own ? "加入自身僅覆蓋率 CC" : "加入 BOSS 僅覆蓋率 CC"; }
             }
             CellGrid {
                 horizontal-stretch: 1;
                 cells: p.cells;
-                cell-w: 78px;
-                cell-h: Cc.pic + 3px;
-                icon: Cc.pic;
+                cell-w: 72px;
+                cell-h: Battle.strip-pic + 4px;
+                icon: Battle.strip-pic;
                 sortable: true;
                 moved(a, b) => { Act.move("battle.ccMove", p.own ? "self" : "boss", p.cells[a].id, p.cells[b].id); }
                 menu(i, x, y) => { Act.at("battle.ccMenu", (p.own ? "self/" : "boss/") + p.cells[i].id, x, y); }
@@ -575,6 +574,8 @@ component CoverageStrip inherits HorizontalLayout {
         VerticalLayout {
             padding: 4px;
             padding-left: 8px;
+            alignment: center;
+            spacing: 2px;
             Dim { text: "破防保最高"; font-size: Theme.xs; }
             CellGrid { width: 176px; cells: Battle.coverage.box; cell-w: 86px; cell-h: Cc.pic + 3px; icon: Cc.pic; }
         }
@@ -643,8 +644,8 @@ component PlayerHead inherits HorizontalLayout {
     }
     if !root.p.editing: Label { width: 106px; text: root.p.name; font-weight: 600; }
     if !root.p.editing: HorizontalLayout {
-        padding-top: 1px;
-        padding-bottom: 1px;
+        padding-top: (Battle.row - 23px) / 2;
+        padding-bottom: self.padding-top;
         visible: !Battle.shot;
         SmallBtn { glyph: Mdi.pencil; tip: "改名"; clicked => { Act.text("battle.rename", root.p.id); } }
         SmallBtn { glyph: Mdi.dice-5; tip: "隨機別名"; clicked => { Act.text("battle.randomName", root.p.id); } }
@@ -792,7 +793,7 @@ component SkillTable inherits VerticalLayout {
 component PlayerView inherits VerticalLayout {
     in property <PlayerRowVm> p;
     in property <bool> narrow;
-    padding-bottom: root.p.open ? 6px : 0px;
+    padding-bottom: 5px;
     Rectangle {
         background: hit.has-hover ? Theme.surface-2 : Theme.surface;
         border-top-left-radius: Theme.radius;
@@ -809,7 +810,7 @@ component PlayerView inherits VerticalLayout {
         PlayerHead { p: root.p; narrow: root.narrow; }
     }
     Rectangle {
-        height: 3px;
+        height: 6px;
         background: Theme.surface-2;
         Rectangle { x: 0; width: parent.width * min(1, root.p.fill); background: (root.p.series >= 0 ? Theme.series[root.p.series] : Theme.rgb(root.p.tone)).with-alpha(60%); }
     }
@@ -839,7 +840,7 @@ component RewardsView inherits Rectangle {
         Rectangle {
             TouchArea { mouse-cursor: pointer; clicked => { Act.run("battle.rewards"); } }
             HorizontalLayout {
-                padding: 4px;
+                padding: 5px;
                 padding-left: 6px;
                 spacing: 8px;
                 alignment: start;
