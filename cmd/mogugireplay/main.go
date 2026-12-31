@@ -102,6 +102,8 @@ func run(args []string, out, errOut io.Writer) int {
 	srv, err := app.StartServer(ctx, app.ServerOptions{
 		Replay: &app.ReplayFile{Path: a.Path, Realtime: a.Realtime},
 		Port:   a.Port,
+
+		WebAlways: true,
 	})
 	if err != nil {
 		fmt.Fprintf(errOut, "啟動失敗：%v\n", err)

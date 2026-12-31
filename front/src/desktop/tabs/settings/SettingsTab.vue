@@ -75,7 +75,7 @@ const {
         :options="[{ value: 'desktop', label: '否' }, { value: 'web', label: '是' }]"
         @update:model-value="switchDps"
       />
-      <div class="hint" data-dps-hint>是：另外在瀏覽器顯示 DPS，主視窗照常可用。立即生效。</div>
+      <div class="hint" data-dps-hint>是：另外在瀏覽器顯示 DPS，主視窗照常可用。否：瀏覽器與區網的裝置都打不開網頁版。立即生效。</div>
       <div v-if="switchError" class="err">{{ switchError }}</div>
 
       <div class="opt">

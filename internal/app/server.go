@@ -24,6 +24,7 @@ type ServerOptions struct {
 	AllowLan      bool        // listen on 0.0.0.0 instead of 127.0.0.1
 	ProbeExisting bool        // refuse to start beside a running mogugi
 	Port          int         // >0 pins this run's port (no auto-port, not persisted)
+	WebAlways     bool        // serve browsers whatever the setting: this run has no window
 	// OnServeError is called when the HTTP server dies unexpectedly; nil
 	// keeps the console behaviour (log and exit).
 	OnServeError func(error)
@@ -143,8 +144,12 @@ func StartServer(ctx context.Context, opt ServerOptions) (*Server, error) {
 	}
 
 	logger.Printf("Server listening on port %d", port)
+	var handler http.Handler = srv.Mux
+	if !opt.WebAlways {
+		handler = webGate(handler)
+	}
 	go func() {
-		if err := http.Serve(ln, srv.Mux); err != nil && ctx.Err() == nil {
+		if err := http.Serve(ln, handler); err != nil && ctx.Err() == nil {
 			if opt.OnServeError != nil {
 				logger.Printf("HTTP server stopped: %v", err)
 				opt.OnServeError(err)

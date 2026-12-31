@@ -201,14 +201,14 @@ export component SettingsTab inherits Rectangle {
                                 picked(i) => { Act.int("settings.web", i); }
                             }
                         }
-                        Hint { text: "是：另外在瀏覽器顯示 DPS，主視窗照常可用。立即生效。"; }
+                        Hint { text: "是：另外在瀏覽器顯示 DPS，主視窗照常可用。否：瀏覽器與區網的裝置都打不開網頁版。立即生效。"; }
                         if root.vm.switch-error != "": Problem { text: root.vm.switch-error; }
                         Option { text: "啟動時自動開啟瀏覽器"; hint: "下次啟動生效。"; checked: root.vm.auto-browser; toggled(v) => { Act.flag("settings.autoBrowser", v); } }
                         Name { text: "網頁版 URL"; }
                         UrlRow {
                             url: root.vm.url;
                             menu(x, y) => { Act.at("settings.urlMenu", "", x, y); }
-                            Btn { text: "開啟"; clicked => { Act.run("settings.open"); } }
+                            Btn { text: "開啟"; enabled: root.vm.web == 1; clicked => { Act.run("settings.open"); } }
                             Btn { text: root.vm.url-copied ? "已複製" : "複製"; clicked => { Act.run("settings.copyUrl"); } }
                         }
                         Option { text: "允許區網連線"; hint: "允許同一區網的其他裝置連到網頁版。重新啟動後生效。"; checked: root.vm.allow-lan; toggled(v) => { Act.flag("settings.allowLan", v); } }

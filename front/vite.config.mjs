@@ -48,25 +48,29 @@ export default defineConfig({
     server: {
         port: 8031,
         proxy: {
+            // x-mogugi-ui: development works with the web page off in the settings.
             '/ws': {
                 target: targetUrl,
                 changeOrigin: true,
+                headers: { 'x-mogugi-ui': '1' },
                 ws: true,
             },
             '/api': {
                 target: targetUrl,
                 changeOrigin: true,
                 // The login start only accepts the server's own origin.
-                headers: { origin: targetUrl },
+                headers: { origin: targetUrl, 'x-mogugi-ui': '1' },
             },
             // Game data lives in the Go server's gamedata/ dir; arcana icons stay in public/.
             '/db/': {
                 target: targetUrl,
                 changeOrigin: true,
+                headers: { 'x-mogugi-ui': '1' },
             },
             '^/icons/(skill|cc|item|title|astro_\\w+|trait_card)/': {
                 target: targetUrl,
                 changeOrigin: true,
+                headers: { 'x-mogugi-ui': '1' },
             },
         },
     },

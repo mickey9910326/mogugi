@@ -228,13 +228,16 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, tx: Sender<Msg>, out: Rc<dyn Fn(Out)>) ->
     c.globals().set("__host", host)
 }
 
+/// Tells the server this is the window: browsers are turned away while the web page is off.
+const UI_HEADER: &str = "x-mogugi-ui";
+
 /// The server turns away requests without an origin.
 fn origin(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
 fn request(port: u16, method: &str, path: &str, headers: &str, body: &str) -> Result<(u16, String), Box<dyn std::error::Error>> {
-    let mut b = ureq::http::Request::builder().method(method).uri(format!("{}{path}", origin(port))).header("Origin", origin(port));
+    let mut b = ureq::http::Request::builder().method(method).uri(format!("{}{path}", origin(port))).header("Origin", origin(port)).header(UI_HEADER, "1");
     for (k, v) in serde_json::from_str::<HashMap<String, String>>(headers)? {
         b = b.header(k, v);
     }
@@ -254,6 +257,7 @@ fn follow_socket(
 ) -> Result<(), tungstenite::Error> {
     let mut req = url.into_client_request()?;
     req.headers_mut().insert("Origin", HeaderValue::from_str(&origin(port)).expect("ASCII origin"));
+    req.headers_mut().insert(UI_HEADER, HeaderValue::from_static("1"));
     let (mut ws, _) = tungstenite::connect(req)?;
     if let tungstenite::stream::MaybeTlsStream::Plain(s) = ws.get_ref() {
         // A closed socket is noticed at the next event or timeout.
