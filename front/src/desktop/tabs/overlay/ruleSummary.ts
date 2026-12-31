@@ -15,7 +15,8 @@ export function ruleSummary(rule: AlertRule, nameOf: (ccId: number) => string): 
     const cond = conds ? `，${conds} 時` : '';
     const how = (rule.text && rule.voice ? '文字＋語音' : rule.text ? '文字' : rule.voice ? '語音' : '不提醒')
         + (rule.text && rule.loud ? '（醒目）' : '');
-    return `${TARGET_LABEL[rule.target]} ${when}${cond}：${how}`;
+    const where = rule.dungeonOnly ? '' : '（副本外也提醒）';
+    return `${TARGET_LABEL[rule.target]} ${when}${cond}：${how}${where}`;
 }
 
 /** Comma-separated seconds -> distinct positive integers, largest first. */

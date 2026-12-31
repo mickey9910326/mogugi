@@ -16,7 +16,7 @@ adopt! {
     OsChip {};
     OsItem { watch, arcana, mate };
     OsBlock { look, items };
-    OsSection { who, blocks };
+    OsSection { who, blocks, burst };
     OsPick {};
     OsPicker { views, sources, items };
     OsCc {};
@@ -33,6 +33,10 @@ adopt! {
 pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
     if channel == "overlay.file" {
         file(ui, json);
+        return true;
+    }
+    if channel == "overlay.soundAsk" {
+        sound(ui, json);
         return true;
     }
     views!(ui, channel, json;
@@ -77,6 +81,35 @@ fn file(ui: &MainWindow, json: &str) {
                 act.invoke_run("ovset.fileBig".into());
             } else {
                 act.invoke_text("ovset.fileText".into(), text.into());
+            }
+        });
+    });
+}
+
+/// A .wav for the rule or the mechanic `target`; `n` counts the requests.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SoundAsk {
+    n: u32,
+    target: String,
+}
+
+fn sound(ui: &MainWindow, json: &str) {
+    let ask: SoundAsk = serde_json::from_str(json).unwrap_or_default();
+    if ask.n == 0 {
+        return;
+    }
+    let ui = ui.as_weak();
+    std::thread::spawn(move || {
+        let dialog = dialog::Ask { title: "選擇音檔", types: &["音檔", "*.wav"], extension: "wav" };
+        let Some(path) = dialog.open() else { return };
+        let big = std::fs::metadata(&path).is_ok_and(|m| m.len() > crate::speech::MAX_WAV);
+        let _ = ui.upgrade_in_event_loop(move |ui| {
+            let act = ui.global::<Act>();
+            if big {
+                act.invoke_text("ovset.soundBig".into(), ask.target.into());
+            } else {
+                act.invoke_pair("ovset.soundPicked".into(), ask.target.into(), path.into());
             }
         });
     });

@@ -17,6 +17,9 @@ import { useCcSettings } from '@/desktop/tabs/overlay/useCcSettings';
 import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCooldownSettings';
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
 import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
+import {
+    SAFE_ROOM, setSafeRoom, setSafeRoomSeconds, setSound, soundName, useFrameSwitch,
+} from '@/desktop/tabs/overlay/useMechanicsSettings';
 import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
 import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
 import { useShareImport } from '@/desktop/tabs/overlay/useShareImport';
@@ -45,6 +48,7 @@ const PAGES: { id: Page; label: string }[] = [
     { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
+const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
 const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
@@ -52,6 +56,7 @@ const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIn
 export const overlay: TabSetup = active => {
     const { state, setLocked, setHotkey, restartElevated, setHidden, setVisibleHotkey } = useOverlayState();
     const o = { active, every: 0 };
+    const { frameOn, setFrame } = useFrameSwitch();
     const menu = useContextMenu();
 
     // --- the open page; its logic lives only while it is shown, like the Vue page under v-if ---
@@ -199,6 +204,8 @@ export const overlay: TabSetup = active => {
         };
         return {
             title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
+            frameOn: section === 'burst' && frameOn('burst'),
+            burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({ ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled })),
             blocks: blocks.map(f => ({
                 id: f.id, title: f.title, summary: f.summary, open: f.open, main: f.kind === 'section',
                 look: f.open ? lookView(f, section, blocks[0].title) : undefined, items: items(f),
@@ -343,6 +350,12 @@ export const overlay: TabSetup = active => {
         tracked: [], targetCCIds: [], defaults: [], catalogue: Object.keys(condNameMap.value).map(Number),
         search: ccQuery.value, nameOf: id => ccName(condNameMap.value, id),
     }) : null));
+    // A file that was refused, shown under the sound row that asked for it.
+    const soundError = ref({ target: '', text: '' });
+    const soundView = (target: string, path: string) =>
+        ({ soundName: soundName(path), soundError: soundError.value.target === target ? soundError.value.text : '' });
+    const soundAsk = ref({ n: 0, target: '' });
+    publish('overlay.soundAsk', () => soundAsk.value, o);
     publish('overlay.alerts', () => {
         const c = ctx.value.alerts;
         if (!c) return null;
@@ -359,10 +372,14 @@ export const overlay: TabSetup = active => {
                 textMessage: r.textMessage, voiceMessage: r.voiceMessage, sentence: defaultSentence(r),
                 textHint: `可用 ${placeholders(r)}；留空用預設句`, voiceHint: `可用 ${placeholders(r)}`,
                 keep: `${r.textKeep}`, condFails: r.dismiss.condFails, ccEnds: r.dismiss.ccEnds, replaced: r.dismiss.replaced,
+                dungeonOnly: r.dungeonOnly, ...soundView(r.id, r.sound),
             };
         };
         const f = found.value;
+        const room = s.mechanics.safeRoom;
         return {
+            frameOn: frameOn('alerts'), fieldOn: frameOn('field'), timersOn: frameOn('timers'),
+            safeRoom: { enabled: room.enabled, from: `${room.from}`, voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) },
             opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
             sizes: labels(ALERT_SIZES), size: indexOf(ALERT_SIZES, s.alerts.fontSize),
             // The first entry is the default voice: the list shows it as the empty choice.
@@ -391,7 +408,7 @@ export const overlay: TabSetup = active => {
             case 'enabled': patch({ enabled: on }); break;
             case 'edit': c.editing.value = c.editing.value === id ? null : id; ccPick.value = ''; break;
             case 'remove': c.removeRule(id); break;
-            case 'preview': c.preview(r.voiceMessage || r.textMessage, r.ccId, r.kind); break;
+            case 'preview': c.preview(r.voiceMessage || r.textMessage, r.ccId, r.kind, r.sound); break;
             case 'kind': patch(kindPatch(r, KINDS[i].value)); break;
             case 'target': patch({ target: TARGETS[i].value }); break;
             case 'cc': ccPick.value = ccPick.value === `${id}/${i}` ? '' : `${id}/${i}`; ccQuery.value = ''; break;
@@ -404,6 +421,7 @@ export const overlay: TabSetup = active => {
             case 'join': patch({ join: JOINS[i].value }); break;
             case 'text': patch({ text: on }); break;
             case 'voice': patch({ voice: on }); break;
+            case 'dungeonOnly': patch({ dungeonOnly: on }); break;
             case 'loud': patch({ loud: on }); break;
             case 'textMessage': patch({ textMessage: value }); break;
             case 'voiceMessage': patch({ voiceMessage: value }); break;
@@ -490,6 +508,8 @@ export const overlay: TabSetup = active => {
             else if (name === 'column') ctx.value.dps?.set(x => { x.columns[key as keyof typeof x.columns] = on; });
             else if (name === 'top') ctx.value.dps?.set(x => { x.top[key as keyof typeof x.top] = on; });
             else if (name === 'muted') setVoice(x => { x.muted = on; });
+            else if (name === 'frame') setFrame(key, on);
+            else if (name === 'safeRoom') setSafeRoom(r => { r[key as 'enabled' | 'voice'] = on; });
         },
         slide: ([target, v]: [string, string]) => {
             const n = Number(v);
@@ -555,6 +575,22 @@ export const overlay: TabSetup = active => {
             if (v) setVoice(x => { x.voiceName = v.value; });
         },
         tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
+        safeRoomSeconds: ([key, v]: [string, string]) => setSafeRoomSeconds(key as 'from' | 'lead', v),
+        trySafeRoom: () => {
+            const { lead, sound } = overlaySettings.value.mechanics.safeRoom;
+            ctx.value.alerts?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
+        },
+        // The window shows the dialog and answers with soundPicked or soundBig.
+        soundPick: (target: string) => {
+            soundError.value = { target: '', text: '' };
+            soundAsk.value = { n: soundAsk.value.n + 1, target };
+        },
+        soundClear: (target: string) => { soundError.value = { target: '', text: '' }; setSound(target, ''); },
+        soundPicked: ([target, path]: [string, string]) => {
+            if (/\.wav$/i.test(path)) setSound(target, path);
+            else soundError.value = { target, text: '只支援 .wav' };
+        },
+        soundBig: (target: string) => { soundError.value = { target, text: '檔案超過 10 MB，請選小一點的音檔' }; },
         addRule: () => ctx.value.alerts?.addRule(),
         restoreRules: () => ctx.value.alerts?.restoreDefaults(),
         rule: ([id, change]: [string, string]) => rulePatch(id, ...split(change)),

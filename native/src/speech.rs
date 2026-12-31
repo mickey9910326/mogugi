@@ -224,9 +224,16 @@ enum Wave {
     Other,
 }
 
-/// None when the file is missing or no .wav.
+/// The settings page refuses larger files too.
+pub const MAX_WAV: u64 = 10 * 1024 * 1024;
+
+/// None when the file is missing, too large or no .wav.
 fn load(path: &str) -> Option<Wave> {
     if !Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
+        return None;
+    }
+    // A 32-bit process: a huge file must not be read whole.
+    if std::fs::metadata(path).ok()?.len() > MAX_WAV {
         return None;
     }
     parse(&std::fs::read(path).ok()?)

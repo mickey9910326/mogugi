@@ -12,7 +12,9 @@ import { setVoice, useAlertsSettings } from './useAlertsSettings';
 import { useCooldownSettings } from './useCooldownSettings';
 import { useDpsSettings } from './useDpsSettings';
 import { resetBg, resetColors, set, setScale, setTenths } from './useGeneralSettings';
+import { SAFE_ROOM, setSafeRoomSeconds, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
 import { useMemberFilter } from './useMemberFilter';
+import { ruleSummary } from './ruleSummary';
 
 beforeEach(resetSettings);
 
@@ -147,6 +149,39 @@ describe('隊友', () => {
     });
 });
 
+describe('機制與外框', () => {
+    it('a frame switch keeps the rest of the layout', () => {
+        const at = { enabled: false, anchor: 'tl' as const, x: 1, y: 2, width: 3, maxRows: 4 };
+        setLayouts({ alerts: at });
+        const f = use(useFrameSwitch);
+        expect(f.frameOn('alerts')).toBe(false);
+        f.setFrame('alerts', true);
+        expect(desktop.setLayout).toHaveBeenLastCalledWith('alerts', { ...at, enabled: true });
+    });
+
+    it('the safe room seconds are whole and limited; an empty field changes nothing', () => {
+        setSafeRoomSeconds('from', '99');
+        setSafeRoomSeconds('lead', '7.4');
+        setSafeRoomSeconds('lead', '');
+        expect(settings.value.mechanics.safeRoom).toMatchObject({ from: 60, lead: 7 });
+    });
+
+    it('a sound belongs to a rule or to the safe room', () => {
+        setSound('d-def', 'C:\\a\\b.wav');
+        setSound(SAFE_ROOM, 'D:/c.wav');
+        expect(settings.value.rules.find(r => r.id === 'd-def')!.sound).toBe('C:\\a\\b.wav');
+        expect(soundName(settings.value.mechanics.safeRoom.sound)).toBe('c.wav');
+        setSound('d-def', '');
+        expect(settings.value.rules.find(r => r.id === 'd-def')!.sound).toBe('');
+    });
+
+    it('the summary says when a rule also alerts outside dungeons', () => {
+        const [first] = settings.value.rules;
+        expect(ruleSummary(first, String)).not.toContain('副本外');
+        expect(ruleSummary({ ...first, dungeonOnly: false }, String)).toMatch(/（副本外也提醒）$/);
+    });
+});
+
 describe('提醒', () => {
     let w: VueWrapper | null = null;
     let spoken: string[] = [];
@@ -209,5 +244,15 @@ describe('提醒', () => {
         p.preview('文{秒}', 680);
         p.preview('', 680);
         expect(spoken).toEqual(['文15', '測試 戰場的序曲 剩 15 秒']);
+    });
+
+    it('試聽 plays the sound of a rule', () => {
+        const sounds: unknown[] = [];
+        vi.stubGlobal('speechSynthesis', {
+            getVoices: () => [], speak: (u: { sound?: string }) => { sounds.push(u.sound); },
+            cancel: () => {}, addEventListener: () => {}, removeEventListener: () => {},
+        });
+        page().preview('', 680, 'countdown', 'C:/a.wav');
+        expect(sounds).toEqual(['C:/a.wav']);
     });
 });

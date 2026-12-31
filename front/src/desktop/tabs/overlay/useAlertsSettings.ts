@@ -66,9 +66,10 @@ export function useAlertsSettings() {
         { value: '', title: '預設（中文）' },
         ...voices.value.map(v => ({ value: v.name, title: `${v.name} (${v.lang})` })),
     ]);
-    const preview = (message: string, ccId: number, kind: AlertKind = 'countdown') => {
+    const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '') => {
         queue.cancel();
-        queue.say(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), overlaySettings.value.voice);
+        const text = fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind);
+        queue.say(text, overlaySettings.value.voice, sound ? { sound } : {});
     };
     return { nameOf, rules, editing, addRule, missingDefaults, restoreDefaults, patchRule, removeRule, voiceItems, preview };
 }
