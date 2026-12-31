@@ -2,7 +2,7 @@ import { isDesktop } from './runtimeEnv';
 import { emitDesktop, onDesktopEvent } from './desktopBridge';
 import { EV } from './chartProtocol';
 
-// Desktop chart windows talk over Wails events; browser tabs over a BroadcastChannel.
+// The native app carries chart messages as host events; browser tabs use a BroadcastChannel.
 let bc: BroadcastChannel | undefined;
 
 // Hub -> chart events carry the sending hub's id (one per page load); a chart

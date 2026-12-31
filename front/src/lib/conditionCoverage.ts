@@ -1,4 +1,5 @@
 import type { EntityCondition, EntityConditionState } from '@/eventActor';
+import { stepsOf } from './conditionIndex';
 
 export type CCCoverageResult = {
     totalSec: number;
@@ -13,13 +14,13 @@ export type CCCoverageResult = {
 export function clipToWindow(
     history: EntityConditionState[], windowStart: number, windowEnd: number,
 ): EntityConditionState[] {
-    let seedList: EntityCondition[] = [];
+    let seed: EntityConditionState | undefined;
     const withinWindow: EntityConditionState[] = [];
     for (const state of history) {
-        if (state.At <= windowStart) seedList = state.List;
+        if (state.At <= windowStart) seed = state;
         else if (state.At <= windowEnd) withinWindow.push(state);
     }
-    return [{ At: windowStart, List: seedList }, ...withinWindow];
+    return [{ At: windowStart, List: seed?.List ?? [] }, ...withinWindow];
 }
 
 /**
@@ -34,7 +35,16 @@ export function computeCCCoverage(
     startAt: number,
     endAt: number,
 ): CCCoverageResult {
-    return computeCCCoverageBy(history, c => ccIds.includes(c.CCId), startAt, endAt);
+    const totalSec = Math.max(0, endAt - startAt);
+    let onSec = 0;
+    if (totalSec === 0) return { totalSec, onSec };
+    const steps = stepsOf(history, ccIds);
+    for (let i = 0; i < steps.length; i++) {
+        if (!steps[i].cond) continue;
+        const to = Math.min(endAt, i + 1 < steps.length ? steps[i + 1].At : endAt);
+        onSec += Math.max(0, to - Math.max(startAt, steps[i].At));
+    }
+    return { totalSec, onSec };
 }
 
 /** Same as above but with an arbitrary per-condition predicate (e.g. attacker filter). */

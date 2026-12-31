@@ -35,7 +35,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDown));
 </script>
 
 <template>
-  <div v-if="kind" ref="wrap" class="update" :class="`k-${kind}`" data-update data-nodrag>
+  <div v-if="kind" ref="wrap" class="update" :class="`k-${kind}`" data-update>
     <span class="msg" data-update-msg :title="kind === 'error' ? s?.error : undefined">
       <template v-if="kind === 'available'">{{ title }}</template>
       <template v-else-if="kind === 'downloading'">

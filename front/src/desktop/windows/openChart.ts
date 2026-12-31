@@ -26,7 +26,7 @@ export function chartId(spec: ChartSpec): string {
 export function openChart(spec: ChartSpec, title: string): void {
     const id = chartId(spec);
     const p = { id, kind: spec.kind, title, spec: JSON.stringify(spec) };
-    // The browser opens the same chart.html URL as desktop; the id as window name keeps one tab per spec.
+    // The native app takes the event; in a browser the id as window name keeps one tab per spec.
     if (isDesktop()) void emitDesktop(EV.open, p);
     else window.open('/chart.html?' + new URLSearchParams({ ...p, hub: chartHubId }).toString(), id);
 }

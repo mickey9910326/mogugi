@@ -1,3 +1,4 @@
+import { toRaw } from 'vue';
 import type { EntityConditionState } from '@/eventActor';
 import { activeSeconds, type Span } from './activeDps';
 import type { ResolveAttacker } from './conditionTimeline';
@@ -9,34 +10,45 @@ export const MERGE_GAP_SEC = 0.05;
 /** One continuous span of a status; by is the applier name, '' when unknown. */
 export interface StatusSeg { a: number; b: number; by: string }
 
-export function segmentsOf(
-    history: EntityConditionState[],
-    ccId: number,
-    resolve: ResolveAttacker,
-    endSec: number,
-): StatusSeg[] {
-    // Aliases (913 for 912 …) count as the id they merge into, like the battle tab.
-    const want = canonCC(ccId);
-    const raw: StatusSeg[] = [];
-    let open: StatusSeg | null = null;
-    for (const state of history) {
-        const c = state.List.find(x => canonCC(x.CCId) === want);
-        if (c && !open) {
-            open = { a: state.At, b: endSec, by: c.AttackerId ? resolve(c.AttackerId).name : '' };
-        } else if (!c && open) {
-            open.b = state.At;
-            raw.push(open);
-            open = null;
+/** The spans of every status in one pass over the history, by the id it counts as. */
+export function allSegments(history: EntityConditionState[], resolve: ResolveAttacker, endSec: number): Map<number, StatusSeg[]> {
+    const out = new Map<number, StatusSeg[]>();
+    const open = new Map<number, StatusSeg>();
+    const names = new Map<string, string>();
+    const nameOf = (id: string) => {
+        if (!names.has(id)) names.set(id, resolve(id).name);
+        return names.get(id)!;
+    };
+    const close = (id: number, s: StatusSeg) => {
+        const list = out.get(id);
+        const last = list?.[list.length - 1];
+        if (last && s.a - last.b <= MERGE_GAP_SEC) last.b = Math.max(last.b, s.b);
+        else if (list) list.push(s);
+        else out.set(id, [s]);
+    };
+    // The states are plain records; read through a reactive proxy, a long history takes seconds.
+    for (const { At, List } of toRaw(history).map(x => toRaw(x))) {
+        const now = new Set<number>();
+        for (const c of toRaw(List)) {
+            // Aliases (913 for 912 …) count as the id they merge into, like the battle tab.
+            const id = canonCC(c.CCId);
+            if (now.has(id)) continue;
+            now.add(id);
+            if (!open.has(id)) open.set(id, { a: At, b: endSec, by: c.AttackerId ? nameOf(c.AttackerId) : '' });
+        }
+        for (const [id, s] of open) {
+            if (now.has(id)) continue;
+            s.b = At;
+            close(id, s);
+            open.delete(id);
         }
     }
-    if (open) raw.push(open);
-    const out: StatusSeg[] = [];
-    for (const s of raw) {
-        const last = out[out.length - 1];
-        if (last && s.a - last.b <= MERGE_GAP_SEC) last.b = Math.max(last.b, s.b);
-        else out.push({ ...s });
-    }
+    for (const [id, s] of open) close(id, s);
     return out;
+}
+
+export function segmentsOf(history: EntityConditionState[], ccId: number, resolve: ResolveAttacker, endSec: number): StatusSeg[] {
+    return allSegments(history, resolve, endSec).get(canonCC(ccId)) ?? [];
 }
 
 function clip(segs: StatusSeg[], win: Span): StatusSeg[] {

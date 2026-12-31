@@ -1,7 +1,7 @@
 // gearCode.ts — the character's raw gear as a copyable `mogugi-gear:2:` code (pure; no Vue).
-import type { extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerDolls, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
+import type { comboCardStep, extraSetItem, magicCircle, ownerAstrology, ownerCondition, ownerDolls, ownerEquipmentItem, ownerExtraSet, ownerExtraSets, ownerMagicCircles, ownerPanel, ownerPet, ownerProfile } from '@/protocols';
 import type { FarmRecord } from './characterInfo';
-import { CONDITION_KEYS, EXTRA_ITEM_UNUSED, FARM_KEYS, META_RULE, PETS_MAX, trimItemMeta, trimMeta } from '@/vendor/gear/keys.js';
+import { EXTRA_ITEM_UNUSED, META_RULE, PETS_MAX, trimFarmText, trimItemMeta, trimStateParams } from '@/vendor/gear/keys.js';
 import { packRanks } from '@/vendor/gear/ranks.js';
 import { SWITCHED } from '@/vendor/gear/stardust.js';
 import { deflateToBase64Url } from './deflateText';
@@ -29,6 +29,8 @@ export interface GearInput {
     /** Of the whole account. */
     pets?: ownerPet[] | null;
     dolls?: ownerDolls | null;
+    /** Of the card in use; empty when none is. */
+    comboCard?: comboCardStep[] | null;
     version: string;
     now: Date;
 }
@@ -84,10 +86,9 @@ export function gearStardust(stardust: ownerProfile['stardust'], equipment: owne
     };
 }
 
-/** Most conditions are only looked up by id. */
-function gearCondition({ id, params }: ownerCondition) {
-    const keys = CONDITION_KEYS[id];
-    return { id, params: keys ? trimMeta(params, keys) : '' };
+/** All of them: the buffs of the moment are in the numbers of the panel, and a reader can only take out what it is told. */
+function gearCondition({ id, params, temp }: ownerCondition) {
+    return { id, params: trimStateParams(params), ...(temp && { temp }) };
 }
 
 /** The game does not send later changes of the sets, so they carry the time of the login. */
@@ -113,6 +114,8 @@ const isFilled = (s: ownerExtraSet) =>
 export const codeSets = (extra: ownerExtraSets | null | undefined) =>
     (extra?.sets ?? []).filter(s => s.index === extra!.active || isFilled(s));
 
+const gearEgo = ({ type, options, level }: NonNullable<ownerProfile['egoWeapons']>[number]) => ({ type, options, ...(level && { level }) });
+
 /** The format is described in the vendored keys.js. */
 function gearExtraSets(extra: ownerExtraSets, egoWeapons: ownerProfile['egoWeapons']) {
     const cells = (items: extraSetItem[]) =>
@@ -120,7 +123,7 @@ function gearExtraSets(extra: ownerExtraSets, egoWeapons: ownerProfile['egoWeapo
     const sets = codeSets(extra).map(({ index, swap, items, titles, echoSwap, echoStones }) => {
         const egos = items.flatMap(({ slot, eid }) => (egoWeapons ?? [])
             .filter(w => w.eid === eid)
-            .map(({ type, options }) => ({ slot, type, options })));
+            .map(w => ({ slot, ...gearEgo(w) })));
         return {
             index,
             ...(swap !== undefined && { swap }),
@@ -161,7 +164,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     gear.panel = i.panel;
     gear.profile = i.profile && profile;
     gear.items = i.equipment.map(gearItem);
-    if (i.farm?.recorded) gear.farm = i.farm.items.map(f => ({ facility: f.facilityId, text: trimMeta(f.metadata, FARM_KEYS) }));
+    if (i.farm?.recorded) gear.farm = i.farm.items.map(f => ({ facility: f.facilityId, text: trimFarmText(f.metadata) }));
     if (ogham) gear.ogham = ogham;
     // Totems arrive with the snapshot, so without a profile they are unread.
     if (i.profile && i.totems) gear.totems = i.totems.map(gearItem);
@@ -171,7 +174,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     if (egoWeapons) {
         gear.egoWeapons = i.equipment.flatMap(({ pocket, eid }) => egoWeapons
             .filter(w => w.eid === eid)
-            .map(({ type, options }) => ({ pocket, type, options })));
+            .map(w => ({ pocket, ...gearEgo(w) })));
     }
     if (i.extraSets?.sets.length) gear.extraSets = gearExtraSets(i.extraSets, egoWeapons ?? null);
     if (blessing != null) gear.blessing = blessing;
@@ -181,6 +184,7 @@ export function buildGear(i: GearInput): Record<string, unknown> {
     if (astrology) gear.astrology = astrology;
     if (i.pets && petsFit(i.pets)) gear.pets = i.pets.map(gearPet);
     if (i.dolls) gear.dolls = { owned: i.dolls.owned, active: i.dolls.active };
+    if (i.comboCard) gear.comboCard = i.comboCard.map(({ skill, bonus }) => ({ skill, bonus }));
     return gear;
 }
 

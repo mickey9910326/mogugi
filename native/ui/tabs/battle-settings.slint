@@ -1,0 +1,338 @@
+import { Act, Btn, Cell, CellGrid, Check, ConfirmBtn, Dialog, Dim, Field, GameIcons, Icon, Label, Mdi, Panel, ScrollView, SectionTitle, Segmented, SortList, SortRow, Theme } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetView { open: bool, tab: int, list: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetGeneral {
+    guides: [string], guide: int, ruler: bool, invincible: bool, ticks: bool, auto: bool,
+    bosses: [SortRow], changed: bool, hidden: [SortRow], races: [string],
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetOffer { seen-only: bool, more: string, cells: [Cell], rows: [SortRow] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetCcGroup { key: string, own: bool, rows: [SortRow], chart: [Cell], cover: [Cell], offer: SetOffer }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetColumns { limit: string, pets: bool, rows: [SortRow] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetOwner { key: string, label: string, icon: int, count: int, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SetSkillCc { nav: [SetOwner], boss: [SortRow], own: [SortRow], add-own: bool, offer: SetOffer }
+
+export global BattleSet {
+    in property <SetView> view;
+    in property <SetGeneral> general;
+    in property <[SetCcGroup]> groups;
+    in property <SetColumns> columns;
+    in property <SetSkillCc> skill-cc;
+    in property <bool> reset;
+}
+
+component Setting inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> hint;
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Label { text: root.name; }
+        Dim { text: root.hint; }
+    }
+    VerticalLayout { alignment: center; @children }
+}
+
+/// A list with its own scrolling.
+component Scroller inherits Rectangle {
+    background: Theme.bg-deep;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+    clip: true;
+    view := ScrollView {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        content-width: self.visible-width;
+        VerticalLayout { width: view.visible-width; alignment: start; @children }
+    }
+}
+
+component RaceList inherits VerticalLayout {
+    in property <[SortRow]> rows;
+    in property <string> empty;
+    callback removed(string);
+    spacing: 4px;
+    if root.rows.length == 0 && root.empty != "": Dim { text: root.empty; }
+    if root.rows.length > 0: SortList { rows: root.rows; sortable: false; removable: true; removed(k) => { root.removed(k); } }
+}
+
+component RacePicker inherits Rectangle {
+    property <[string]> options: BattleSet.general.races;
+    callback picked(int);
+    height: 32px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.bg-deep;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 4px;
+        Dim { text: "搜尋種族（中文或 RaceID）"; horizontal-stretch: 1; }
+        Icon { glyph: Mdi.menu-down; color: Theme.dim; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { Act.text("battleSet.raceQuery", ""); popup.show(); } }
+    popup := PopupWindow {
+        y: root.height + 2px;
+        width: root.width;
+        height: 300px;
+        close-policy: close-on-click-outside;
+        Panel {
+            background: Theme.surface-2;
+            VerticalLayout {
+                padding: 4px;
+                spacing: 4px;
+                Field {
+                    placeholder: "搜尋種族（中文或 RaceID），打 RaceID 按 Enter 直接加入";
+                    init => { self.grab(); }
+                    edited(t) => { Act.text("battleSet.raceQuery", t); }
+                    entered => { if (root.options.length > 0) { root.picked(0); popup.close(); } }
+                }
+                Scroller {
+                    vertical-stretch: 1;
+                    for o[i] in root.options: Rectangle {
+                        height: 30px;
+                        background: hit.has-hover ? Theme.line : transparent;
+                        Label { x: 6px; width: parent.width - 12px; text: o; }
+                        hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); popup.close(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component General inherits VerticalLayout {
+    spacing: 8px;
+    SectionTitle { text: "DPS 圖表"; }
+    Setting {
+        name: "血量虛線間隔";
+        hint: "BOSS 血量每降這麼多畫一條虛線，貫穿狀態時間軸";
+        Segmented { options: BattleSet.general.guides; index: BattleSet.general.guide; picked(i) => { Act.int("battleSet.guide", i); } }
+    }
+    Setting { name: "血量刻度"; hint: "圖上方標出 BOSS 血量每 5% 的時間點"; Check { checked: BattleSet.general.ruler; toggled(v) => { Act.flag("battleSet.ruler", v); } } }
+    Setting { name: "無敵區"; hint: "BOSS 無敵的時段鋪上淡紅底"; Check { checked: BattleSet.general.invincible; toggled(v) => { Act.flag("battleSet.invincible", v); } } }
+    Setting { name: "狀態列施放標記"; hint: "狀態列上的白色短線：每次施放或刷新該 CC"; Check { checked: BattleSet.general.ticks; toggled(v) => { Act.flag("battleSet.ticks", v); } } }
+    SectionTitle { text: "自動選擇 BOSS 目標"; }
+    HorizontalLayout { alignment: start; Check { text: "在戰鬥分頁自動選擇最新出現的 BOSS"; checked: BattleSet.general.auto; toggled(v) => { Act.flag("battleSet.auto", v); } } }
+    SectionTitle { text: "BOSS 清單"; note: "只影響自動選擇 BOSS 與只看 BOSS"; }
+    RaceList { rows: BattleSet.general.bosses; removed(k) => { Act.text("battleSet.bossRemove", k); } }
+    HorizontalLayout {
+        spacing: 8px;
+        RacePicker { horizontal-stretch: 1; picked(i) => { Act.int("battleSet.bossAdd", i); } }
+        if BattleSet.general.changed: Btn { text: "恢復預設"; clicked => { Act.run("battleSet.bossReset"); } }
+    }
+    SectionTitle { text: "隱藏怪物"; note: "不列入目標清單；目標選單按眼睛圖示也會加到這裡"; }
+    RaceList { rows: BattleSet.general.hidden; empty: "目前沒有隱藏怪物"; removed(k) => { Act.text("battleSet.hideRemove", k); } }
+    RacePicker { picked(i) => { Act.int("battleSet.hideAdd", i); } }
+}
+
+/// CCs that can be added, as icons or as named rows.
+component Offer inherits Scroller {
+    in property <SetOffer> offer;
+    callback picked(string);
+    callback menu(string, length, length);
+    if root.offer.cells.length == 0: Dim { height: 30px; text: "沒有更多可新增的狀態"; }
+    if !BattleSet.view.list && root.offer.cells.length > 0: CellGrid {
+        cells: root.offer.cells;
+        clickable: true;
+        picked(i) => { root.picked(root.offer.cells[i].id); }
+        menu(i, x, y) => { root.menu(root.offer.cells[i].id, x, y); }
+    }
+    if BattleSet.view.list && root.offer.rows.length > 0: SortList {
+        rows: root.offer.rows;
+        icon-kind: "cc";
+        sortable: false;
+        pickable: true;
+        picked(k) => { root.picked(k); }
+        menu(k, x, y) => { root.menu(k, x, y); }
+    }
+    if root.offer.more != "": Dim { height: 25px; text: root.offer.more; }
+}
+
+component Lane inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> key;
+    in property <[Cell]> cells;
+    spacing: 8px;
+    Dim { width: 69px; text: root.name; }
+    if root.cells.length == 0: Dim { height: 30px; text: "無"; horizontal-stretch: 1; }
+    if root.cells.length > 0: CellGrid {
+        horizontal-stretch: 1;
+        cells: root.cells;
+        sortable: true;
+        moved(a, b) => { Act.move("battleSet.ccSortPart", root.key, a, b); }
+        menu(i, x, y) => { Act.at("battleSet.ccMenu", root.key + "/" + root.cells[i].id, x, y); }
+    }
+}
+
+component CcGroup inherits VerticalLayout {
+    in property <SetCcGroup> g;
+    spacing: 6px;
+    Label { text: root.g.own ? "自身（拖曳排序）" : "BOSS（拖曳排序）"; font-weight: 600; }
+    if BattleSet.view.list: Scroller {
+        height: 196px;
+        SortList {
+            rows: root.g.rows;
+            icon-kind: "cc";
+            removable: true;
+            extra: Mdi.chart-timeline-variant;
+            extra-tip: "只算覆蓋率，點擊上圖";
+            extra-tip-lit: "上圖並算覆蓋率，點擊從圖上隱藏";
+            moved(a, b) => { Act.move("battleSet.ccSort", root.g.key, a, b); }
+            removed(k) => { Act.pair("battleSet.ccRemove", root.g.key, k); }
+            extra-clicked(k) => { Act.pair("battleSet.ccChart", root.g.key, k); }
+        }
+    }
+    if !BattleSet.view.list: Lane { name: "時間軸"; key: root.g.key + "/chart"; cells: root.g.chart; }
+    if !BattleSet.view.list: Lane { name: "僅覆蓋率"; key: root.g.key + "/cover"; cells: root.g.cover; }
+    HorizontalLayout {
+        Label { text: root.g.own ? "新增自身狀態" : "新增狀態"; font-weight: 600; horizontal-stretch: 1; }
+        Check { text: "只顯示出現過"; checked: root.g.offer.seen-only; toggled(v) => { Act.pair("battleSet.ccSeen", root.g.key, v ? "true" : "false"); } }
+    }
+    Field { clearable: true; placeholder: root.g.own ? "搜尋自身 CC（名稱或編號）" : "搜尋 CC（名稱或編號）"; edited(t) => { Act.pair("battleSet.ccSearch", root.g.key, t); } }
+    Offer {
+        height: 115px;
+        offer: root.g.offer;
+        picked(id) => { Act.pair("battleSet.ccAdd", root.g.key, id); }
+        menu(id, x, y) => { Act.at("battleSet.ccMenu", root.g.key + "/" + id, x, y); }
+    }
+}
+
+component ModeSwitch inherits Segmented {
+    options: ["圖示", "清單"];
+    index: BattleSet.view.list ? 1 : 0;
+    picked(i) => { Act.int("battleSet.mode", i); }
+}
+
+component DpsCc inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        ModeSwitch {}
+        Rectangle { horizontal-stretch: 1; }
+        ConfirmBtn { small: true; ask: "重設"; sure: "確認重設"; fire => { Act.run("battleSet.ccReset"); } }
+    }
+    if !BattleSet.view.list: Dim { text: "右鍵圖示開啟選單；拖曳圖示調整順序。"; }
+    for g in BattleSet.groups: CcGroup { g: g; }
+}
+
+component Columns inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        Label { text: "技能表欄位"; font-weight: 600; horizontal-stretch: 1; }
+        ConfirmBtn { small: true; ask: "重設"; sure: "確認重設"; fire => { Act.run("battleSet.columnsReset"); } }
+    }
+    Setting { name: "技能列數"; hint: "0 表示不限制"; Field { width: 92px; number: true; value: BattleSet.columns.limit; committed(t) => { Act.text("battleSet.limit", t); } } }
+    Setting { name: "顯示寵物技能"; hint: "人偶一律計入，不受影響"; Check { checked: BattleSet.columns.pets; toggled(v) => { Act.flag("battleSet.pets", v); } } }
+    SectionTitle { text: "欄位"; note: "拖曳排序"; }
+    Scroller {
+        height: 346px;
+        SortList {
+            rows: BattleSet.columns.rows;
+            checkable: true;
+            toggled(k) => { Act.text("battleSet.column", k); }
+            moved(a, b) => { Act.move("battleSet.columnSort", "", a, b); }
+        }
+    }
+    Dim { text: "命中次數、總傷害、DPS、佔比一律顯示。"; }
+}
+
+component SkillCcList inherits VerticalLayout {
+    in property <string> name;
+    in property <string> key;
+    in property <[SortRow]> rows;
+    horizontal-stretch: 1;
+    spacing: 4px;
+    HorizontalLayout {
+        Label { text: root.name; font-weight: 600; horizontal-stretch: 1; }
+        ConfirmBtn { small: true; ask: "重設"; sure: "確認重設"; fire => { Act.text("battleSet.skillReset", root.key); } }
+    }
+    Scroller {
+        vertical-stretch: 1;
+        SortList {
+            rows: root.rows;
+            icon-kind: "cc";
+            removable: true;
+            moved(a, b) => { Act.move("battleSet.skillSort", root.key, a, b); }
+            removed(k) => { Act.pair("battleSet.skillRemove", root.key, k); }
+        }
+    }
+}
+
+component SkillCc inherits HorizontalLayout {
+    spacing: 10px;
+    VerticalLayout {
+        width: 150px;
+        alignment: start;
+        for n in BattleSet.skill-cc.nav: Rectangle {
+            height: 30px;
+            border-radius: Theme.radius;
+            background: n.on ? Theme.surface-2 : hit.has-hover ? Theme.line : transparent;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+                if n.icon > 0: VerticalLayout { alignment: center; Image { source: GameIcons.get("arcana", n.icon); width: 16px; height: 16px; } }
+                Label { text: n.label; horizontal-stretch: 1; color: n.on ? Theme.accent : Theme.text; }
+                Dim { text: n.count; }
+            }
+            hit := TouchArea { mouse-cursor: pointer; clicked => { Act.text("battleSet.owner", n.key); } }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 231px;
+            spacing: 10px;
+            SkillCcList { name: "BOSS"; key: "boss"; rows: BattleSet.skill-cc.boss; }
+            SkillCcList { name: "自身"; key: "self"; rows: BattleSet.skill-cc.own; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: "新增狀態"; font-weight: 600; overflow: clip; }
+            Dim { text: "加到："; overflow: clip; }
+            Segmented { options: ["BOSS", "自身"]; index: BattleSet.skill-cc.add-own ? 1 : 0; picked(i) => { Act.int("battleSet.skillTo", i); } }
+            Rectangle { horizontal-stretch: 1; }
+            ModeSwitch {}
+            VerticalLayout { alignment: center; Check { text: "只顯示這場出現過"; checked: BattleSet.skill-cc.offer.seen-only; toggled(v) => { Act.flag("battleSet.skillSeen", v); } } }
+        }
+        Field { clearable: true; placeholder: "搜尋 CC（名稱或編號）"; edited(t) => { Act.text("battleSet.skillSearch", t); } }
+        Offer { vertical-stretch: 1; offer: BattleSet.skill-cc.offer; picked(id) => { Act.text("battleSet.skillAdd", id); } }
+    }
+}
+
+export component BattleSettings inherits Dialog {
+    title: "傷害分析設定";
+    box-width: 877px;
+    property <length> room: self.max-box-height - 138px;
+    closed => { Act.run("battleSet.close"); }
+    HorizontalLayout {
+        Segmented { options: ["一般", "DPS 圖表 CC", "技能表欄位", "技能表 CC"]; index: BattleSet.view.tab; picked(i) => { Act.int("battleSet.tab", i); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if BattleSet.view.tab == 3: SkillCc { height: min(646px, root.room); }
+    if BattleSet.view.tab != 3: Rectangle {
+        height: min(page.preferred-height, root.room);
+        scroll := ScrollView {
+            content-width: self.visible-width;
+            content-height: page.preferred-height;
+            page := VerticalLayout {
+                width: scroll.visible-width;
+                padding-right: 6px;
+                alignment: start;
+                if BattleSet.view.tab == 0: General {}
+                if BattleSet.view.tab == 1: DpsCc {}
+                if BattleSet.view.tab == 2: Columns {}
+            }
+        }
+    }
+}

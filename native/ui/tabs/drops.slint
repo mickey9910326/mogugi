@@ -1,0 +1,156 @@
+import { Act, IconBtn, Label, Dim, Spinner, GameIcon, TipArea, FilterSelect, DateField, DateVm, Theme, Mdi, ListView, Icon, HeadCell, SheetState } from "../widgets.slint";
+import { FilterOptions } from "records.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct DropLineVm { id: int, name: string, source: string, count: string, per-run: string, share: float, mine: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct DropsBar { picked: [int], since: DateVm, loading: bool, sheet: string, error: string, empty: string, runs: int, party: int, chests: int }
+
+export global Drops {
+    in property <[FilterOptions]> options;
+    in property <DropsBar> bar;
+    in property <[DropLineVm]> lines;
+    // Kept while the tab is closed.
+    in-out property <length> scroll;
+}
+
+component Tile inherits Rectangle {
+    in property <int> value;
+    in property <string> text;
+    min-width: 173px;
+    horizontal-stretch: 0;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 4px;
+    VerticalLayout {
+        padding: 8px;
+        padding-left: 14px;
+        padding-right: 14px;
+        Text { text: root.value; color: Theme.number; font-size: 25px; font-family: Theme.num-font; }
+        Dim { text: root.text; font-size: Theme.xs; }
+    }
+}
+
+export component DropsTab inherits VerticalLayout {
+    function picked(which: int) -> int { return which < Drops.bar.picked.length ? Drops.bar.picked[which] : -1; }
+    property <bool> wide: self.width > 808px;
+    // The pickers shrink so that the reload button stays in a narrow window.
+    property <float> fit: min(1, (self.width - 260px) / 531px);
+    padding: Theme.page;
+    spacing: Theme.gap;
+    // The list has no height to scroll in before its first layout.
+    restore := Timer {
+        property <bool> done;
+        interval: 30ms;
+        triggered => { self.running = false; list.content-y = Drops.scroll; self.done = true; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: stretch;
+        FilterSelect {
+            width: 196px * root.fit; placeholder: "副本";
+            options: Drops.options[0].items; index: root.picked(0);
+            picked(i) => { Act.range("drops.pick", 0, i); }
+        }
+        FilterSelect {
+            width: 185px * root.fit; placeholder: "BOSS 名稱";
+            options: Drops.options[1].items; index: root.picked(1);
+            picked(i) => { Act.range("drops.pick", 1, i); }
+        }
+        FilterSelect {
+            width: 150px * root.fit; placeholder: "來源：全部";
+            options: Drops.options[2].items; index: root.picked(2);
+            picked(i) => { Act.range("drops.pick", 2, i); }
+        }
+        DateField { width: 166px; placeholder: "日期從"; value: Drops.bar.since; edited(t) => { Act.text("drops.date", t); } }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            IconBtn { glyph: Mdi.refresh; tip: "重新整理"; enabled: !Drops.bar.loading; clicked => { Act.run("drops.reload"); } }
+        }
+    }
+    if Drops.bar.sheet == "": HorizontalLayout {
+        spacing: Theme.gap;
+        alignment: start;
+        Tile { value: Drops.bar.runs; text: "場次"; }
+        Tile { value: Drops.bar.party; text: "有隊伍寶箱的場次"; }
+        Tile { value: Drops.bar.chests; text: "看到的個人寶箱"; }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        VerticalLayout {
+            if Drops.bar.sheet == "" && Drops.lines.length > 0: Rectangle {
+                height: Theme.head;
+                HorizontalLayout {
+                    width: list.visible-width;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 24px;
+                    HeadCell { text: "物品"; horizontal-stretch: 1; min-width: 138px; }
+                    HeadCell { text: "來源"; width: 65px; }
+                    HeadCell { text: "出現次數"; width: 65px; right: true; }
+                    HeadCell { text: "每場平均"; width: 65px; right: true; }
+                    if root.wide: HeadCell { text: "分布"; width: 249px; }
+                    HeadCell { text: "你拿到"; width: 55px; right: true; }
+                    Rectangle { width: 18px; }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            }
+            list := ListView {
+                vertical-stretch: 1;
+                visible: Drops.bar.sheet == "" && Drops.lines.length > 0;
+                property <length> at: self.content-y;
+                changed at => { if (restore.done) { Drops.scroll = self.at; } }
+                for l[i] in Drops.lines: line := TouchArea {
+                    height: Theme.list-row;
+                    mouse-cursor: pointer;
+                    clicked => { Act.int("drops.line", i); }
+                    Rectangle { background: parent.has-hover ? Theme.surface-2 : transparent; }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 24px;
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 138px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 23px;
+                                    height: 23px;
+                                    background: Theme.surface-2;
+                                    border-width: 1px;
+                                    border-color: Theme.line;
+                                    border-radius: 4px;
+                                    GameIcon { kind: "item"; id: l.id; }
+                                }
+                            }
+                            Label { text: l.name; horizontal-stretch: 1; }
+                        }
+                        Label { text: l.source; width: 65px; }
+                        Label { text: l.count; width: 65px; horizontal-alignment: right; color: Theme.number; }
+                        Label { text: l.per-run; width: 65px; horizontal-alignment: right; }
+                        if root.wide: Rectangle {
+                            width: 249px;
+                            Rectangle { x: 0; width: l.share * 200px; height: 6px; border-radius: 3px; background: Theme.share; }
+                        }
+                        Label { text: l.mine; width: 55px; horizontal-alignment: right; color: l.mine == "0" ? Theme.dim : Theme.text; }
+                        // Says the line can be clicked.
+                        Icon { width: 18px; glyph: Mdi.chevron-right; color: line.has-hover ? Theme.text : Theme.dim; }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                }
+            }
+        }
+        if Drops.bar.sheet != "" || Drops.lines.length == 0: SheetState {
+            state: Drops.bar.sheet == "" ? "empty" : Drops.bar.sheet;
+            text: Drops.bar.sheet == "error" ? Drops.bar.error : Drops.bar.empty;
+        }
+    }
+    if Drops.bar.sheet == "": Text {
+        text: "點一列物品，跳到紀錄分頁，只列出開到這件的場次。出現次數：隊伍寶箱算件數，個人寶箱算開到的人次（隊友的也算）。";
+        color: Theme.dim; font-size: Theme.xs; wrap: word-wrap;
+    }
+}

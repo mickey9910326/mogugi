@@ -1,0 +1,215 @@
+import { Theme, GameIcons, Act, Btn, Check, Label, Dim, Panel } from "widgets.slint";
+
+// serde: the shapes of front/src/native/overlayDraw.ts. Everything is in window px and already placed.
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvRect { x: length, y: length, w: length, h: length, color: int, alpha: float, radius: length, border: length, line: int }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvText {
+    x: length, y: length, w: length, h: length, text: string, size: length, bold: bool, mono: bool, color: int, alpha: float,
+    center: bool, elide: bool, shadow: bool, pulse: int,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvTile {
+    x: length, y: length, px: length, kind: string, id: int, alpha: float, gone: bool, sweep: string, border: int, glow: bool,
+    sec: string, secw: length, badge: int, ink: int, unit: float,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvPath { d: string, color: int, alpha: float, width: length }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvLayer { paths: [OvPath], rects: [OvRect], tiles: [OvTile], texts: [OvText] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvEdit { layers: [OvLayer], hotkey: string, members: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvCell { on: bool, disabled: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OvMember { name: string, id: string, cells: [OvCell] }
+
+component TileView {
+    in property <OvTile> t;
+    private property <float> k: root.t.unit;
+    private property <length> px: root.t.px;
+    x: root.t.x;
+    y: root.t.y;
+    width: root.px;
+    height: root.px;
+    opacity: root.t.alpha;
+    if root.t.glow: Rectangle {
+        x: -4px * root.k; y: self.x; width: root.px - 2 * self.x; height: self.width;
+        border-radius: 7px * root.k; background: Theme.rgb(root.t.border).with-alpha(0.15);
+    }
+    if root.t.glow: Rectangle {
+        x: -2px * root.k; y: self.x; width: root.px - 2 * self.x; height: self.width;
+        border-radius: 5px * root.k; background: Theme.rgb(root.t.border).with-alpha(0.3);
+    }
+    Image {
+        x: 2px * root.k; y: self.x; width: root.px - 2 * self.x; height: self.width;
+        source: GameIcons.get(root.t.kind, root.t.id);
+        image-fit: contain;
+    }
+    if root.t.gone: Rectangle { x: 2px * root.k; y: self.x; width: root.px - 2 * self.x; height: self.width; background: #0009; }
+    if root.t.sweep != "": Path {
+        x: 2px * root.k; y: self.x; width: root.px - 2 * self.x; height: self.width;
+        viewbox-width: 100; viewbox-height: 100;
+        commands: root.t.sweep;
+        fill: #000000b3;
+    }
+    if root.t.glow: Rectangle { border-width: max(1px, 2px * root.k); border-color: Theme.rgb(root.t.border); border-radius: 3px * root.k; }
+    if root.t.sec != "": Rectangle {
+        width: root.t.secw * root.k;
+        height: 14px * root.k;
+        x: root.px - self.width - 2px * root.k;
+        y: root.px - self.height - 2px * root.k;
+        background: root.t.badge >= 0 ? Theme.rgb(root.t.badge) : #000000a6;
+        Text {
+            width: 100%; height: 100%;
+            text: root.t.sec;
+            font-family: Theme.num-font; font-weight: 700; font-size: 12px * root.k;
+            color: Theme.rgb(root.t.ink);
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+}
+
+component TextView {
+    in property <OvText> t;
+    /// A loud alert grows for a moment, three times.
+    property <duration> since;
+    property <bool> pulsing;
+    property <float> grow: !root.pulsing || animation-tick() - root.since > 1500ms ? 1
+        : 1.25 - 0.25 * ease(mod(animation-tick() - root.since, 500ms) / 500ms);
+    pure function ease(p: float) -> float { return 1 - (1 - p) * (1 - p); }
+    function start() { if (root.t.pulse > 0) { root.since = animation-tick(); root.pulsing = true; } else { root.pulsing = false; } }
+    init => { start(); }
+    property <int> pulse: root.t.pulse;
+    changed pulse => { start(); }
+    Timer { interval: 1600ms; running: root.pulsing; triggered => { root.pulsing = false; } }
+    x: root.t.x;
+    y: root.t.y;
+    width: root.t.w;
+    height: root.t.h;
+    opacity: root.t.alpha;
+    for dark in root.t.shadow ? [true, false] : [false]: Text {
+        x: dark ? 1px : 0px;
+        y: dark ? 1px : 0px;
+        width: root.width;
+        height: root.height;
+        text: root.t.text;
+        color: dark ? #000000cc : Theme.rgb(root.t.color);
+        font-family: root.t.mono ? Theme.num-font : Theme.font;
+        font-weight: root.t.bold ? 700 : 400;
+        font-size: root.t.size * root.grow;
+        horizontal-alignment: root.t.center ? center : left;
+        vertical-alignment: center;
+        overflow: root.t.elide ? elide : clip;
+    }
+}
+
+component LayerView {
+    in property <OvLayer> layer;
+    for p in root.layer.rects: Rectangle {
+        x: p.x; y: p.y; width: p.w; height: p.h;
+        border-radius: p.radius;
+        background: Theme.rgb(p.color).with-alpha(p.alpha);
+        border-width: p.border;
+        border-color: Theme.rgb(p.line);
+    }
+    for p in root.layer.paths: Path {
+        x: 0; y: 0; width: root.width; height: root.height;
+        fit: preserve;
+        commands: p.d;
+        stroke: Theme.rgb(p.color).with-alpha(p.alpha);
+        stroke-width: p.width;
+    }
+    for t in root.layer.tiles: TileView { t: t; }
+    for t in root.layer.texts: TextView { t: t; }
+}
+
+component OverlayBase inherits Window {
+    title: "mogugi overlay";
+    icon: @image-url("assets/tray.png");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+}
+
+/// Some frames of the locked overlay; clicks go through to the game.
+export component OverlayWindow inherits OverlayBase {
+    in property <OvLayer> layer;
+    LayerView { width: root.width; height: root.height; layer: root.layer; }
+}
+
+export global OverlayInput {
+    callback down(x: length, y: length, button: int);
+    callback move(x: length, y: length, alt: bool);
+    callback up(x: length, y: length);
+}
+
+/// The whole overlay while its layout is edited.
+export component OverlayEditor inherits OverlayBase {
+    in property <OvEdit> edit;
+    in property <[OvMember]> members;
+    in property <string> cursor;
+    for l in root.edit.layers: LayerView { width: root.width; height: root.height; layer: l; }
+    area := TouchArea {
+        property <bool> moved-since;
+        property <bool> alt;
+        function flush() {
+            if (self.moved-since) { self.moved-since = false; OverlayInput.move(self.mouse-x, self.mouse-y, self.alt); }
+        }
+        mouse-cursor: root.cursor == "pointer" ? pointer : root.cursor == "grab" ? grab : root.cursor == "grabbing" ? grabbing
+            : root.cursor == "ew-resize" ? ew-resize : default;
+        pointer-event(e) => {
+            self.alt = e.modifiers.alt;
+            if (e.kind == PointerEventKind.move) { self.moved-since = true; }
+            else if (e.kind == PointerEventKind.down) {
+                OverlayInput.down(self.mouse-x, self.mouse-y, e.button == PointerEventButton.left ? 0 : 2);
+            } else if (e.kind == PointerEventKind.up) { self.flush(); OverlayInput.up(self.mouse-x, self.mouse-y); }
+            else { Act.run("overlay.cancel"); }
+        }
+        // A mouse reports far more often than the scripts can follow.
+        Timer { interval: 16ms; running: area.moved-since; triggered => { area.flush(); } }
+    }
+    if root.edit.members: Panel {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 72px;
+        width: 340px;
+        height: rows.preferred-height;
+        background: Theme.surface;
+        TouchArea { }
+        rows := VerticalLayout {
+            padding: 10px;
+            spacing: 4px;
+            HorizontalLayout {
+                Dim { text: "角色"; horizontal-stretch: 1; }
+                for c in ["整體", "隊伍CC", "冷卻"]: Dim { text: c; width: 60px; horizontal-alignment: center; }
+            }
+            for m in root.members: HorizontalLayout {
+                height: 24px;
+                Label { text: m.name; horizontal-stretch: 1; }
+                for c[i] in m.cells: Rectangle {
+                    width: 60px;
+                    Check {
+                        x: (parent.width - self.width) / 2;
+                        width: 20px;
+                        enabled: !c.disabled;
+                        checked: c.on;
+                        toggled(v) => { Act.pair("overlay.member", m.id, i); }
+                    }
+                }
+            }
+            if root.members.length == 0: Dim { text: "沒有隊伍"; }
+        }
+    }
+    HorizontalLayout {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 10px;
+        Btn { primary: true; height: 36px; text: "鎖定（" + root.edit.hotkey + "）"; clicked => { Act.run("overlay.lock"); } }
+        Btn { height: 36px; text: "重設版面"; clicked => { Act.run("overlay.reset"); } }
+        Btn { height: 36px; text: "隊友"; clicked => { Act.run("overlay.members"); } }
+    }
+}

@@ -1,22 +1,24 @@
 ﻿# Dev build script — fast iterate-and-test loop.
 #
-# Builds the frontend, copies it into internal/app/static/ for go:embed,
-# and builds the backend into bin/mogugi.exe.
+# Builds the web page into internal/app/static/ and the native UI into
+# internal/shell/ui/, both for go:embed, then the backend into bin/mogugi.exe.
 #
 # Does NOT touch version files or produce dist/ artifacts; for that, use
 # release.ps1.
 #
 # Usage:
-#   .\build.ps1                # full rebuild (frontend + backend)
-#   .\build.ps1 -BackendOnly   # skip frontend build (Go-only changes)
-#   .\build.ps1 -FrontendOnly  # skip Go build (front-only changes)
+#   .\build.ps1                # full rebuild (web page + native UI + backend)
+#   .\build.ps1 -BackendOnly   # Go only, with the page and the UI built last
+#   .\build.ps1 -FrontendOnly  # web page and game data only
+#   .\build.ps1 -UIOnly        # native UI and backend, without the web page
 #   .\build.ps1 -Install       # run `npm install` before building
-#   .\build.ps1 -Test          # also run the Go tests and build cmd/dilmetertest
+#   .\build.ps1 -Test          # also run the Go and Rust tests and build cmd/dilmetertest
 #   .\build.ps1 -Replay        # also build cmd/mogugireplay
 
 param(
     [switch]$BackendOnly,
     [switch]$FrontendOnly,
+    [switch]$UIOnly,
     [switch]$Install,
     [switch]$Test,
     [switch]$Replay
@@ -38,7 +40,7 @@ try {
 }
 
 # ── Frontend ────────────────────────────────────────────────────────────────
-if (-not $BackendOnly) {
+if (-not $BackendOnly -and -not $UIOnly) {
     Write-Host "`n[frontend] building..." -ForegroundColor Yellow
     Push-Location front
 
@@ -77,6 +79,13 @@ if (-not $BackendOnly) {
         if (-not (Test-Path $f)) { Write-Host "missing $f after the frontend build" -ForegroundColor Red; exit 1 }
     }
     Write-Host "  bin/gamedata/ ready" -ForegroundColor Green
+}
+
+# ── Native UI ───────────────────────────────────────────────────────────────
+if (-not $BackendOnly -and -not $FrontendOnly) {
+    Write-Host "`n[ui] building..." -ForegroundColor Yellow
+    . (Join-Path $PSScriptRoot 'ui-lib.ps1')
+    Build-NativeUI -Test:$Test
 }
 
 # ── Tests (opt-in) ──────────────────────────────────────────────────────────

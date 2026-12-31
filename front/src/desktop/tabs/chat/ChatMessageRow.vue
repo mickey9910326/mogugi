@@ -2,19 +2,14 @@
 import { computed } from 'vue';
 import { displayName, displayText, kindTone, type ChatRow } from '@/lib/chatDisplay';
 import ChatKindBadge from './ChatKindBadge.vue';
+import { badgeTitle, splitMatches, timeText } from './messageText';
 
 const props = defineProps<{ row: ChatRow; q?: string; flash?: boolean; hit?: boolean; date?: string }>();
 const emit = defineEmits<{ name: [from: string] }>();
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const time = computed(() => {
-    const d = new Date(props.row.e.AtMs);
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-});
+const time = computed(() => timeText(props.row.e.AtMs));
 const name = computed(() => displayName(props.row));
 const text = computed(() => displayText(props.row));
-const isUnknown = computed(() => props.row.kind.id === 'other.unknown');
-const badgeTitle = computed(() => (isUnknown.value ? `${props.row.e.Opcode} ${props.row.e.Type}` : props.row.kind.label));
 
 const tone = computed(() => kindTone(props.row.kind));
 
@@ -24,22 +19,7 @@ function onName() {
     if (props.row.e.From && !selecting()) emit('name', props.row.e.From);
 }
 
-// Case-insensitive split so the matched part can be marked without v-html.
-const parts = computed(() => {
-    const q = props.q?.trim();
-    if (!q) return [{ t: text.value, m: false }];
-    const out: { t: string; m: boolean }[] = [];
-    const lower = text.value.toLowerCase();
-    const needle = q.toLowerCase();
-    let i = 0;
-    for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, i)) {
-        if (at > i) out.push({ t: text.value.slice(i, at), m: false });
-        out.push({ t: text.value.slice(at, at + needle.length), m: true });
-        i = at + needle.length;
-    }
-    if (i < text.value.length) out.push({ t: text.value.slice(i), m: false });
-    return out;
-});
+const parts = computed(() => splitMatches(text.value, props.q));
 </script>
 
 <template>
@@ -48,7 +28,7 @@ const parts = computed(() => {
   >
     <span v-if="date" class="dt" data-hit-date>{{ date }}</span>
     <span class="t">{{ time }}</span>
-    <ChatKindBadge :kind="row.kind" :title="badgeTitle" compact />
+    <ChatKindBadge :kind="row.kind" :title="badgeTitle(row)" compact />
     <span
       class="n" :class="[`c-${tone}`, { none: !row.e.From }]" :title="name"
       @click.stop="onName"

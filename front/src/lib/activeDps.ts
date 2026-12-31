@@ -1,4 +1,5 @@
 import type { EntityConditionState } from '../eventActor';
+import { stepsOf } from './conditionIndex';
 
 // Synthetic condition for the 0x7533 boss-invincible flag.
 export const BOSS_INVINCIBLE_CC_ID = 91000;
@@ -14,18 +15,16 @@ export interface CcToggle { At: number; CCId: number; on: boolean }
 
 /** Diff consecutive condition lists into on/off toggles for the given CCs. */
 export function togglesFromHistory(history: EntityConditionState[], ccIds: readonly number[]): CcToggle[] {
-    const out: CcToggle[] = [];
-    let prev = new Set<number>();
-    for (const state of history) {
-        const cur = new Set<number>();
-        for (const c of state.List) {
-            if (ccIds.includes(c.CCId)) cur.add(c.CCId);
+    const rows: (CcToggle & { i: number })[] = [];
+    for (const id of new Set(ccIds)) {
+        let was = false;
+        for (const { i, At, cond } of stepsOf(history, [id])) {
+            if (was !== !!cond) rows.push({ i, At, CCId: id, on: !!cond });
+            was = !!cond;
         }
-        for (const id of cur) if (!prev.has(id)) out.push({ At: state.At, CCId: id, on: true });
-        for (const id of prev) if (!cur.has(id)) out.push({ At: state.At, CCId: id, on: false });
-        prev = cur;
     }
-    return out;
+    rows.sort((a, b) => a.i - b.i || +b.on - +a.on || a.CCId - b.CCId);
+    return rows.map(({ At, CCId, on }) => ({ At, CCId, on }));
 }
 
 function mergeSpans(spans: Span[]): Span[] {

@@ -2,14 +2,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils';
 
-vi.mock('@wailsio/runtime', () => ({
-    Window: {
-        Minimise: vi.fn(), ToggleMaximise: vi.fn(), Close: vi.fn(),
-        IsMaximised: vi.fn(async () => false),
-    },
-    Events: { On: vi.fn(), Emit: vi.fn() },
-    Browser: { OpenURL: vi.fn() },
-}));
 
 const sessionMock = vi.hoisted(() => ({
     createBackendSession: vi.fn(),

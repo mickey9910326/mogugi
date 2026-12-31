@@ -54,7 +54,7 @@ describe('CharactersTab', () => {
         const rows = Array.from(document.querySelectorAll('[data-equip]'));
         expect(rows.map(r => r.querySelector('.eq-slot')!.textContent)).toEqual(['臉型', '髮型', '欄位 15']);
         expect(rows.map(r => r.querySelector('.eq-name')!.textContent)).toEqual(['臉', '髮', '謎']);
-        expect(document.querySelector('.body-ratio')!.textContent).toBe('h: 1.00 w: 1.00 u: 1.00 l: 1.00');
+        expect(document.querySelector('.body-ratio')!.textContent).toBe('身高 1.00　體重 1.00　上身 1.00　下身 1.00');
         expect(document.querySelector('.hd')!.textContent).toContain('人類');
         expect(document.querySelector('.hd')!.textContent).toContain('公會甲');
     });

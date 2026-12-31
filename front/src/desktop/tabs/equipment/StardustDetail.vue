@@ -1,20 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { splitEffect } from '@/lib/effectText';
 import type { GearStardust } from '@/lib/gearCode';
 import type { GearData } from '@/vendor/gear/data.js';
-import { SWITCHED, gradeDamage, supportList } from '@/vendor/gear/stardust.js';
+import { gradeDamage } from '@/vendor/gear/stardust.js';
 import StatLines from './StatLines.vue';
+import { useStardust } from './useStardust';
 
 // The stardust of the character, which its item does not tell. Nothing of it changes a stat.
 const props = defineProps<{ stardust: GearStardust; data: GearData }>();
-
-const effects = computed(() => supportList(props.stardust, props.data).map(e => {
-    const { enabled } = props.stardust;
-    const off = !!enabled && SWITCHED.includes(e.id) && !enabled.includes(e.id);
-    const parts = (e.text ?? '').split('、').filter(Boolean).map(text => ({ text, line: splitEffect(text) }));
-    return { ...e, parts, off, state: enabled && SWITCHED.includes(e.id) ? `・${off ? '未啟用' : '啟用'}` : '' };
-}));
+const { effects } = useStardust(props);
 </script>
 
 <template>

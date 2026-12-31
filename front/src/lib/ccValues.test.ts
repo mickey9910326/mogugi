@@ -49,6 +49,11 @@ describe('ccValueSummaries', () => {
         expect(s.get(912)!.coveragePct).toBeCloseTo(80);
     });
 
+    it('counts aliases that were already in force before the range once', () => {
+        const a = cc(913, {}), b = cc(912, {});
+        expect(ccValueSummaries([st(1, a), st(3, b, a)], 20, 30).get(912)!.coveragePct).toBeCloseTo(100);
+    });
+
     it('is empty for an empty range', () => {
         expect(ccValueSummaries(history, 30, 30).size).toBe(0);
     });

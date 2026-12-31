@@ -17,7 +17,7 @@ function dmg(SkillId: number, At: number, TargetId = 'T'): EntityDamage {
     return {
         Id: 'P', At, TargetId, SkillId, Damage: 100, IsCritical: false, IsDelayed: false,
         Conditions: [], TargetConditions: [], PetId: '',
-    };
+    } as unknown as EntityDamage;
 }
 const state = (At: number, ids: number[]): EntityConditionState =>
     ({ At, List: ids.map(CCId => ({ CCId })) } as unknown as EntityConditionState);

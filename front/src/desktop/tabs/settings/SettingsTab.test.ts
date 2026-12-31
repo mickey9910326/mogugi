@@ -3,26 +3,18 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils';
 
-const emitDesktop = vi.fn();
-vi.mock('@/lib/desktopBridge', () => ({ emitDesktop: (...a: unknown[]) => emitDesktop(...a) }));
-const openURL = vi.fn();
-vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: (u: string) => openURL(u) } }));
 vi.mock('@/lib/runtimeEnv', () => ({ isDesktop: () => true }));
 const getConfig = vi.fn();
 const putConfig = vi.fn();
-const openConfigFile = vi.fn();
-const revealConfigFile = vi.fn();
 vi.mock('@/lib/configApi', async importOriginal => ({
     ...(await importOriginal<typeof import('@/lib/configApi')>()),
     getConfig: () => getConfig(), putConfig: (b: unknown) => putConfig(b),
-    openConfigFile: () => openConfigFile(), revealConfigFile: () => revealConfigFile(),
 }));
-const openLogsDir = vi.fn();
 const getLogUsage = vi.fn();
 const clearLogs = vi.fn();
 const packLogs = vi.fn();
 vi.mock('@/lib/logsApi', () => ({
-    openLogsDir: () => openLogsDir(), getLogUsage: () => getLogUsage(),
+    getLogUsage: () => getLogUsage(),
     clearLogs: (k: string) => clearLogs(k), packLogs: () => packLogs(),
 }));
 
@@ -173,13 +165,11 @@ describe('SettingsTab memory limit', () => {
 });
 
 describe('SettingsTab web UI block', () => {
-    it('shows the url, opens and copies it', async () => {
+    it('shows the url and copies it', async () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
         vi.stubGlobal('navigator', { clipboard: { writeText } });
         await mountTab();
         expect(q('[data-url]').textContent).toContain('http://127.0.0.1:8031/');
-        q('[data-open]').click();
-        expect(emitDesktop).toHaveBeenCalledWith('control:open-browser');
         q('[data-copy-url]').click(); await flushPromises();
         expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:8031/');
     });
@@ -195,16 +185,18 @@ describe('SettingsTab web UI block', () => {
 });
 
 describe('SettingsTab Npcap diagnostics', () => {
-    it('opens the Npcap link through the Wails runtime', async () => {
+    it('opens the Npcap link in a new tab', async () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
         await mountTab();
         q('[data-npcap]').click(); await flushPromises();
-        expect(openURL).toHaveBeenCalledWith('https://npcap.com');
+        expect(open).toHaveBeenCalledWith('https://npcap.com', '_blank', 'noopener');
+        open.mockRestore();
     });
     it('renders the four capture checks from the store', async () => {
         await mountTab();
         const rows = Array.from(document.querySelectorAll('[data-check]')).map(r => [r.textContent!.trim(), r.getAttribute('data-ok')]);
         expect(rows).toEqual([
-            ['後端已連線', 'true'], ['Npcap 已安裝', 'true'], ['偵測到遊戲連線', 'false'], ['正在擷取封包', 'false'],
+            ['後端已連線', 'true'], ['Npcap 已安裝', 'true'], ['尚未偵測到遊戲連線', 'false'], ['未在擷取封包', 'false'],
         ]);
     });
 });
@@ -213,13 +205,6 @@ describe('SettingsTab restructure', () => {
     it('no longer shows the current port', async () => {
         await mountTab();
         expect(document.body.textContent).not.toContain('目前使用 port');
-    });
-    it('config row buttons call the open and reveal endpoints', async () => {
-        await mountTab();
-        q('[aria-label="開啟設定檔"]').click(); await flushPromises();
-        expect(openConfigFile).toHaveBeenCalledTimes(1);
-        q('[aria-label="開啟設定檔資料夾"]').click(); await flushPromises();
-        expect(revealConfigFile).toHaveBeenCalledTimes(1);
     });
     it('web UI block holds the five items; LAN hint when allowLan is off', async () => {
         await mountTab();
@@ -256,11 +241,6 @@ describe('SettingsTab restructure', () => {
 
 describe('SettingsTab LOG block', () => {
     const clearBtn = (k: string) => q<HTMLButtonElement>(`[data-clear-${k}]`);
-    it('opens the log folder', async () => {
-        await mountTab();
-        q('[data-open-logs]').click(); await flushPromises();
-        expect(openLogsDir).toHaveBeenCalledTimes(1);
-    });
     it('shows both usages via humanReadableBytes', async () => {
         await mountTab();
         expect(q('[data-log-usage]').textContent).toContain('2.00 KB');

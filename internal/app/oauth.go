@@ -156,12 +156,9 @@ func listenCallback() (net.Listener, int, error) {
 	return nil, 0, fmt.Errorf("all callback ports are in use")
 }
 
-// fromOwnFrontend reports whether r comes from the desktop window or a page
-// this server serves. A named Host other than localhost may be DNS rebinding.
+// fromOwnFrontend reports whether r comes from the window or a page this
+// server serves. A named Host other than localhost may be DNS rebinding.
 func fromOwnFrontend(r *http.Request) bool {
-	if fromDesktopWindow(r) {
-		return true
-	}
 	u, err := url.Parse(r.Header.Get("Origin"))
 	if err != nil || u.Scheme != "http" || u.Host == "" || !strings.EqualFold(u.Host, r.Host) {
 		return false

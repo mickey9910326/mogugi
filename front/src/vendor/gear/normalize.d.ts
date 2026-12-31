@@ -39,6 +39,8 @@ export interface GearPanel {
     staminaMax?: number;
     magicAttackMod?: number;
     dualWield?: boolean;
+    /** 0 = weapon set I, 1 = II. */
+    weaponSet?: number;
     limits?: Record<string, number>;
     parts?: {
         str?: GearPart;
@@ -82,7 +84,9 @@ export interface Gear {
     farm?: { facility: number; text: string }[];
     ogham?: { kind: number; level: number; slot: number; options: number[] }[];
     skillRanks?: Record<string, number>;
-    egoWeapons?: { pocket: number; type: number; options: string }[];
+    egoWeapons?: { pocket: number; type: number; options: string; level?: number }[];
+    /** The steps of the card in use; [] = none in use. */
+    comboCard?: { skill: number; bonus: number }[];
     extraSets?: GearExtraSets;
     /** The formats of the two are in keys.js. */
     astrology?: { active?: number; charts?: (number[][] | null)[]; deck?: number[]; cardLevels?: number[] };
@@ -97,7 +101,7 @@ export interface GearExtraSets {
     sets: {
         index: number;
         items: { slot: number; item: GearItem }[];
-        egoWeapons?: { slot: number; type: number; options: string }[];
+        egoWeapons?: { slot: number; type: number; options: string; level?: number }[];
         /** Slots whose item could not be read. */
         unread?: number[];
     }[];

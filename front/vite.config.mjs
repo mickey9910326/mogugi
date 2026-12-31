@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import checker from 'vite-plugin-checker';
@@ -87,9 +86,7 @@ export default defineConfig({
         rollupOptions: {
             input: {
                 main: path.resolve(__dirname, 'index.html'),
-                desktop: path.resolve(__dirname, 'desktop.html'),
                 chart: path.resolve(__dirname, 'chart.html'),
-                overlay: path.resolve(__dirname, 'overlay.html'),
             },
         },
     },

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strconv"
 	"testing"
@@ -111,6 +112,11 @@ func cond(id uint32, params string) packet.OwnerCondition {
 	return packet.OwnerCondition{Id: id, Params: params}
 }
 
+// temporary is a condition with an end.
+func temporary(id uint32, params string) packet.OwnerCondition {
+	return packet.OwnerCondition{Id: id, Params: params, Temp: true}
+}
+
 func TestOwnerConditions_SnapshotThenAddReplaceRemove(t *testing.T) {
 	p, timers := condPublisher()
 	p.setOwnerConditions([]packet.OwnerCondition{{Id: 9, Params: "B:4:1;", Expiry: never}, {Id: 2, Expiry: 0}}, time.Now().Unix())
@@ -163,14 +169,15 @@ func TestOwnerConditions_Ignored(t *testing.T) {
 
 func TestOwnerConditions_UnchangedAndBurst(t *testing.T) {
 	p, timers := condPublisher()
-	p.setOwnerConditions([]packet.OwnerCondition{{Id: 5, Params: "A:4:1;", Expiry: never}}, time.Now().Unix())
+	first := mabiAt(time.Now().Add(time.Hour))
+	p.setOwnerConditions([]packet.OwnerCondition{{Id: 5, Params: "A:4:1;", Expiry: first}}, time.Now().Unix())
 
-	p.handlePacket(condAdd(condOwner, 5, never, "A:4:1;"))
+	p.handlePacket(condAdd(condOwner, 5, first, "A:4:1;"))
 	if timers.armed != 0 {
 		t.Fatal("an unchanged re-add armed the timer")
 	}
 	// A later expiry does not show in the event.
-	p.handlePacket(condAdd(condOwner, 5, mabiAt(time.Now().Add(time.Hour)), "A:4:1;"))
+	p.handlePacket(condAdd(condOwner, 5, mabiAt(time.Now().Add(2*time.Hour)), "A:4:1;"))
 	timers.fire()
 	if n := len(conditionEvents(p)); n != 1 {
 		t.Fatalf("got %d events, want only the snapshot's", n)
@@ -189,7 +196,7 @@ func TestOwnerConditions_UnchangedAndBurst(t *testing.T) {
 	if n := len(conditionEvents(p)); n != 2 {
 		t.Fatalf("got %d events, want one for the burst", n)
 	}
-	if got, want := lastConditions(t, p), conds(cond(5, "A:4:1;"), cond(6, "")); !reflect.DeepEqual(got, want) {
+	if got, want := lastConditions(t, p), conds(temporary(5, "A:4:1;"), cond(6, "")); !reflect.DeepEqual(got, want) {
 		t.Errorf("final = %+v, want %+v", got, want)
 	}
 	if n := len(ownerProfileEvents(p)); n != 0 {
@@ -201,7 +208,7 @@ func TestOwnerConditions_Expiry(t *testing.T) {
 	p, timers := condPublisher()
 	past, future := mabiAt(time.Now().Add(-time.Hour)), mabiAt(time.Now().Add(time.Hour))
 	p.setOwnerConditions([]packet.OwnerCondition{{Id: 1, Expiry: past}, {Id: 2, Expiry: future}, {Id: 3, Expiry: never}}, time.Now().Unix())
-	if got, want := lastConditions(t, p), conds(cond(2, ""), cond(3, "")); !reflect.DeepEqual(got, want) {
+	if got, want := lastConditions(t, p), conds(temporary(2, ""), cond(3, "")); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	// An expired one that comes back is sent again.
@@ -210,6 +217,49 @@ func TestOwnerConditions_Expiry(t *testing.T) {
 	if n := len(lastConditions(t, p)); n != 3 {
 		t.Errorf("got %d conditions, want 3", n)
 	}
+}
+
+func TestOwnerConditions_TempInJSON(t *testing.T) {
+	got, err := json.Marshal(conds(cond(1, ""), temporary(2, "A:4:1;")))
+	if want := `[{"id":1,"params":""},{"id":2,"params":"A:4:1;","temp":true}]`; err != nil || string(got) != want {
+		t.Errorf("got %s, %v, want %s", got, err, want)
+	}
+}
+
+// 戰吼 is no condition of the game, but it raises the attack like one.
+func TestOwnerConditions_Bardsong(t *testing.T) {
+	const bard = 5
+	at := time.Now()
+	roar := temporary(bardsongCCId, "")
+	p, timers := condPublisher()
+	expect := func(step string, want ...packet.OwnerCondition) {
+		t.Helper()
+		timers.fire()
+		if got := lastConditions(t, p); !reflect.DeepEqual(got, conds(want...)) {
+			t.Fatalf("%s = %+v, want %+v", step, got, want)
+		}
+	}
+
+	p.handlePacket(bardsongPulseAt(at, bard, 7, condOwner))
+	if timers.armed != 0 {
+		t.Fatal("a pulse before the snapshot armed the timer")
+	}
+	p.setOwnerConditions([]packet.OwnerCondition{{Id: 9, Expiry: never}}, at.Unix())
+	expect("snapshot during it", cond(9, ""), roar)
+
+	armed := timers.armed
+	p.handlePacket(bardsongPulseAt(at.Add(time.Second), bard, 7, condOwner))
+	p.handlePacket(bardsongPulseAt(at.Add(time.Second), bard, 7, condOwner+1))
+	p.handlePacket(bardsongPulseAt(at.Add(2*time.Second), bard, 0, condOwner+1))
+	if timers.armed != armed {
+		t.Fatal("a refresh, or that of another player, armed the timer")
+	}
+	p.handlePacket(bardsongPulseAt(at.Add(2*time.Second), bard, 0, condOwner))
+	expect("stopped", cond(9, ""))
+	p.handlePacket(bardsongPulseAt(at.Add(3*time.Second), bard, 7, condOwner))
+	expect("started", cond(9, ""), roar)
+	p.handlePacket(bardsongPulseAt(at.Add(50*time.Second), bard, 1))
+	expect("expired", cond(9, ""))
 }
 
 func TestOwnerConditions_ReplayExpiryUsesPacketTime(t *testing.T) {

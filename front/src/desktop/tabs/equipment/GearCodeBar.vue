@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { LONG_CODE, encodeGear, gearPageUrl, type GearInput } from '@/lib/gearCode';
+import { LONG_CODE, gearPageUrl, type GearInput } from '@/lib/gearCode';
 import { openExternal } from '@/lib/openExternal';
 import DButton from '../../ui/DButton.vue';
 import DTextField from '../../ui/DTextField.vue';
+import { useGearCode } from './useGearCode';
 
 const props = defineProps<{
     input: Omit<GearInput, 'version' | 'now'>;
@@ -11,33 +11,7 @@ const props = defineProps<{
     lacking: string[];
 }>();
 const emit = defineEmits<{ copy: [text: string] }>();
-const code = ref('');
-
-// Current life, mana and stamina move all through combat, and a new code drops
-// the user's text selection, so they do not count as a change.
-const panelKey = () => props.input.panel
-    && JSON.stringify({ ...props.input.panel, life: 0, mana: 0, stamina: 0 });
-
-let latest = 0;
-// Field by field: freezing the page must not re-stamp an unchanged code.
-watch([
-    () => props.input.equipment, () => props.input.totems, () => JSON.stringify(props.input.magicCircles), panelKey,
-    () => props.input.profile, () => props.input.farm, () => props.input.name,
-    () => props.input.conditions, () => props.input.extraSets,
-    () => JSON.stringify(props.input.astrology), () => JSON.stringify(props.input.pets),
-], async () => {
-    const mine = ++latest;
-    let next = '';
-    // Before the snapshot an encode would claim "no equipment" for unread data.
-    if (props.input.profile) {
-        try {
-            next = await encodeGear({ ...props.input, version: __APP_VERSION__, now: new Date() });
-        } catch (e) {
-            console.warn('equipment: gear code failed', e);
-        }
-    }
-    if (mine === latest) code.value = next;
-}, { immediate: true });
+const { code } = useGearCode(props);
 </script>
 
 <template>

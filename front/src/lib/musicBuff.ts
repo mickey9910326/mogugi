@@ -1,13 +1,12 @@
-import type { EntityCondition, EntityConditionState } from '@/eventActor';
+import type { EntityConditionState } from '@/eventActor';
 import { clipToWindow, computeCCCoverage } from '@/lib/conditionCoverage';
+import { stepsOf } from '@/lib/conditionIndex';
 
 /** 戰場的序曲 (680) and 活潑板 (192) are mutually exclusive — at most one is active at a time. */
 export const MUSIC_CC_IDS = [680, 192] as const;
 
 // The headline magnitude key differs per song; see the spec's table.
 const HEADLINE_KEY: Record<number, string> = { 680: 'MCMBAMIN', 192: 'LSMA' };
-
-const isMusicCond = (c: EntityCondition): boolean => (MUSIC_CC_IDS as readonly number[]).includes(c.CCId);
 
 export type MusicBuffCell =
   | { kind: 'absent' }
@@ -32,7 +31,7 @@ export function deriveMusicBuffCell(
     // Owns both window edges (spec 5): clip trailing entries past windowEnd,
     // and seed windowStart with whatever state was already in force there,
     // so a pre-window on/off or song change never leaks into the result.
-    const windowed = clipToWindow(history, windowStart, windowEnd);
+    const steps = stepsOf(clipToWindow(history, windowStart, windowEnd), MUSIC_CC_IDS);
 
     // Every windowed state that carries a music CC, with its headline value parsed.
     // Unparseable values are dropped per spec note 3 — they can't anchor first/lastPct.
@@ -40,12 +39,12 @@ export function deriveMusicBuffCell(
     // extends the run; a gap (music off) or a value/song change starts a new
     // one — the display prints each run with the span it was in force.
     type Run = { ccId: number; pct: number; range: [number, number] };
-    const endOf = (i: number) => (i + 1 < windowed.length ? windowed[i + 1].At : windowEnd);
+    const endOf = (i: number) => (i + 1 < steps.length ? steps[i + 1].At : windowEnd);
     const runs: Run[] = [];
     let open: Run | null = null;
-    for (let i = 0; i < windowed.length; i++) {
-        const state = windowed[i];
-        const cond = state.List.find(isMusicCond);
+    for (let i = 0; i < steps.length; i++) {
+        const state = steps[i];
+        const cond = state.cond;
         if (!cond) {
             if (open) open.range[1] = state.At;
             open = null;
@@ -76,7 +75,7 @@ export function deriveMusicBuffCell(
     const first = runs[0];
     const last = runs[runs.length - 1];
     const songChanged = new Set(runs.map(r => r.ccId)).size > 1;
-    const isOn = windowed[windowed.length - 1].List.some(isMusicCond);
+    const isOn = !!steps[steps.length - 1].cond;
 
     const windowSec = Math.max(0, windowEnd - windowStart);
     // windowSec > 0 guarantees the numerator (on-time within the window) can't

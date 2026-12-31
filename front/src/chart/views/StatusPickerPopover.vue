@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import StatusIcon from './StatusIcon.vue';
-
-export interface PickerItem { key: string; ccId: number; name: string; icon: string; note: string; tip?: string; used?: boolean }
-export interface PickerSection { key: string; label?: string; items: PickerItem[] }
+import { filterSections, type PickerItem, type PickerSection } from './pickerTypes';
 
 const props = defineProps<{ anchor: HTMLElement | null; sections: PickerSection[]; emptyText: string; caption?: string }>();
 const emit = defineEmits<{ pick: [section: string, item: PickerItem]; close: [] }>();
@@ -15,10 +13,7 @@ const input = ref<HTMLInputElement>();
 const query = ref('');
 const style = ref<Record<string, string>>({});
 
-const needle = computed(() => query.value.trim().toLowerCase());
-const shown = computed(() => props.sections
-    .map(s => ({ ...s, items: needle.value ? s.items.filter(i => i.name.toLowerCase().includes(needle.value) || String(i.ccId).includes(needle.value)) : s.items }))
-    .filter(s => s.items.length));
+const shown = computed(() => filterSections(props.sections, query.value));
 const hasAny = computed(() => props.sections.some(s => s.items.length));
 
 // Fixed position by the anchor, clamped to the viewport; flips above when there is no room below.

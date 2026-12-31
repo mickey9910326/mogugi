@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/mickey9910326/mogugi/lib/event"
@@ -172,6 +173,18 @@ func (c *SourceController) startNdjson(path, base string, opt ReplayOptions, gen
 	return nil
 }
 
+// pacedAt is when an event is due, counted from the first one that says so.
+// Only the recording for tools/bench has it: {"Ms":<n>, before the EventId.
+func pacedAt(line []byte) (time.Duration, bool) {
+	rest, ok := bytes.CutPrefix(line, []byte(`{"Ms":`))
+	if !ok {
+		return 0, false
+	}
+	digits, _, _ := bytes.Cut(rest, []byte(","))
+	ms, err := strconv.Atoi(string(digits))
+	return time.Duration(ms) * time.Millisecond, err == nil
+}
+
 // feedNdjson reads events and hands them to the publisher in batches,
 // pausing whenever a client queue is half full so the WS fan-out never
 // drops a slow client.
@@ -181,6 +194,7 @@ func (c *SourceController) feedNdjson(ctx context.Context, gen int, r io.Reader,
 	batch := make([]event.IEvent, 0, _maxPendingEvents)
 	bad, known := 0, 0
 	metaSeen := false
+	var paceStart time.Time
 	var readErr error
 
 	progress := func() {
@@ -246,6 +260,22 @@ func (c *SourceController) feedNdjson(ctx context.Context, gen int, r io.Reader,
 			if !metaSeen && bytes.HasPrefix(line, []byte(`{"Kind":"meta"`)) {
 				metaSeen = true
 				c.applyMeta(ctx, gen, line)
+			}
+			if at, ok := pacedAt(line); ok {
+				if paceStart.IsZero() {
+					paceStart = time.Now()
+				}
+				if d := time.Until(paceStart.Add(at)); d > 0 {
+					if len(batch) > 0 && !send() {
+						return
+					}
+					c.pub.flushNow()
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(d):
+					}
+				}
 			}
 			e, derr := decodeNdjsonEvent(line)
 			switch {

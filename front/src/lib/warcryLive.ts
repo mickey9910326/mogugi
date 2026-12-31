@@ -42,7 +42,7 @@ export function warcryConditions(
         const until = r.endAt ?? r.last + BARDSONG_PULSE_SEC + (singing ? NEXT_PULSE_SEC : 0);
         if (until <= now) continue;
         out.set(id, {
-            Id: '', At: r.start, CCId: BARDSONG_CC_ID, DisableAt: until, AttackerId: r.performer, Params: {},
+            At: r.start, CCId: BARDSONG_CC_ID, DisableAt: until, AttackerId: r.performer, Params: {},
             // Keeps the alert's cast key (DisableAt - Shifted) fixed for the whole run.
             Shifted: until - (r.start + BARDSONG_PULSE_SEC),
         });

@@ -404,7 +404,7 @@ describe('casts', () => {
     });
     it('carries the attacker id, empty when absent', () => {
         const c = castsOf(enable(1, 1, 50, '77'), enable(2, 2, 50));
-        expect(c).toEqual([
+        expect(c).toMatchObject([
             { CCId: 1, At: 1, AttackerId: '77' },
             { CCId: 2, At: 2, AttackerId: '' },
         ]);
@@ -711,22 +711,7 @@ describe('max life and appear time', () => {
     });
 });
 
-describe('damage index', () => {
-    it('replays prior damages to a late-appearing entity via the index', () => {
-        const dc = new DamageCollectorManager();
-        const mgr = new ActorManager(dc);
-        const A = '4503599630022001', C = '4503599630022002', B = '4767482418117001', D = '4767482418117002';
-        mgr.onEvent(damage(A, 1, 100, B));
-        mgr.onEvent(damage(C, 1, 50, B));
-        mgr.onEvent(damage(A, 1, 7, D));
-        // Placeholders never replay, and a non-PC appear wipes take-damage; use a PC and drop B's placeholder.
-        delete mgr.entityMap[B];
-        mgr.onEvent(appear({ Id: B, RaceId: 10002, Name: 'real' }));
-
-        expect(mgr.entityMap[B].totalTakeDamage).toBe(150);
-        expect(mgr.entityMap[B].takeDamages).toHaveLength(2);
-    });
-
+describe('entity appear', () => {
     it('entity appear cost does not grow with total damage count', () => {
         const dc = new DamageCollectorManager();
         const mgr = new ActorManager(dc);
@@ -775,7 +760,6 @@ describe('ActorManager.evictBefore', () => {
         feedAll(m2, battleB);
         // P1 only appeared in A: give the fresh manager the same entity.
         m2.onEvent(ap(P1, 10002, 100));
-        expect(m1.damages).toEqual(m2.damages);
         expect(snap(m1, dc1).ents.P2).toEqual(snap(m2, dc2).ents.P2);
         expect(snap(m1, dc1).ents.M2).toEqual(snap(m2, dc2).ents.M2);
         expect(snap(m1, dc1).group).toEqual(snap(m2, dc2).group);
@@ -986,5 +970,33 @@ describe('ActorManager party roster', () => {
         expect(m.partyHistory).toHaveLength(1);
         m.reset();
         expect(m.partyHistory).toHaveLength(0);
+    });
+});
+
+describe('currentOnly', () => {
+    const enable = (At: number, CCId: number): protocols.eventCharacterConditionEnable =>
+        ({ EventId: protocols.eventIdCharacterConditionEnable, At, Id: MOB_ID, CCId, DisableAt: At + 60, AttackerId: PC_ID, Params: {} });
+    const feed = (currentOnly: boolean) => {
+        const { dc, mgr } = setup();
+        mgr.currentOnly = currentOnly;
+        for (let i = 0; i < 20; i++) {
+            mgr.onEvent(enable(1784805901 + i, 100 + i));
+            mgr.onEvent({ EventId: protocols.eventIdEntityLife, At: 1784805901 + i, Id: MOB_ID, Life: 1000 - i } as protocols.eventEntityLife);
+            mgr.onEvent({ ...damage(PC_ID, 58101, 10), At: 1784805901 + i });
+        }
+        mgr.onEvent({ EventId: protocols.eventIdCharacterConditionDisable, At: 1784805930, Id: MOB_ID, CCId: 100 } as protocols.eventCharacterConditionDisable);
+        return { dc, mob: mgr.entityMap[MOB_ID] };
+    };
+
+    it('shows the same present without the past', () => {
+        const full = feed(false), now = feed(true);
+        expect(now.mob.conditionMap).toEqual(full.mob.conditionMap);
+        expect(now.mob.conditionHistory.at(-1)!.List).toEqual(full.mob.conditionHistory.at(-1)!.List);
+        expect(now.mob.lifeAt(null)).toBe(full.mob.lifeAt(null));
+        expect(now.mob.totalTakeDamage).toBe(full.mob.totalTakeDamage);
+        expect(now.mob.casts).toEqual(full.mob.casts);
+        expect(now.dc.damages.map(d => [d.Id, d.At, d.Damage])).toEqual(full.dc.damages.map(d => [d.Id, d.At, d.Damage]));
+        expect([now.mob.conditionHistory.length, now.mob.lifeHistory.length, now.mob.takeDamages.length]).toEqual([1, 1, 0]);
+        expect(now.dc.damages[5].TargetConditions).toEqual([]);
     });
 });

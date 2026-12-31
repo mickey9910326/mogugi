@@ -1,0 +1,1054 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Mdi } from "icons.slint";
+
+/// Pictures of the game, read from icons.sqlite when first shown.
+/// kind: skill, cc, item, arcana, astro or trait.
+export global GameIcons {
+    pure callback get(kind: string, id: int) -> image;
+    /// The same, drawn for a square of `px` screen pixels.
+    pure callback sized(kind: string, id: int, px: int) -> image;
+}
+
+/// CC pictures are 16 pixels wide: they get the size asked for, or a whole multiple of 16 screen pixels where one is close.
+export global Cc {
+    /// One screen pixel; only a window can tell.
+    in-out property <length> dot: 1px;
+    out property <length> pic: self.fit(18px);
+    /// On the time axis, where every line counts.
+    out property <length> lane: self.fit(16px);
+    pure function whole(want: length) -> length { return max(1, round(want / (16 * self.dot))) * 16 * self.dot; }
+    pure function fit(want: length) -> length { return abs(self.whole(want) - want) <= want * 0.1 ? self.whole(want) : want; }
+}
+
+/// Runs an action of the scripts (onAction in front/src/native/view.ts). The
+/// variants only differ in the argument they carry.
+export global Act {
+    callback run(name: string);
+    callback text(name: string, v: string);
+    callback int(name: string, v: int);
+    callback flag(name: string, v: bool);
+    /// [a, b]
+    callback pair(name: string, a: string, b: string);
+    /// { key, x, y }, for menus and boxes that open at the pointer.
+    callback at(name: string, key: string, x: length, y: length);
+    /// [from, to]
+    callback range(name: string, from: float, to: float);
+    /// { key, from, to }
+    callback move(name: string, key: string, from: int, to: int);
+}
+
+/// Works out drawings from the packed numbers of a chart view (native/src/plot.rs).
+export struct Tick { x: float, text: string, big: bool }
+export global Plot {
+    /// A line through "x y x y …", as path commands.
+    pure callback line(points: string, w: float, h: float, from: float, to: float, top: float) -> string;
+    /// Boxes for "x 1 x 0 …" switches, or with `pairs` for "from to from to …".
+    pure callback bars(points: string, pairs: bool, w: float, h: float, from: float, to: float) -> string;
+    /// Dashes along the height y, for "from to from to …".
+    pure callback dashes(points: string, w: float, y: float, from: float, to: float) -> string;
+    /// Upright lines at "x x x …".
+    pure callback marks(xs: string, w: float, h: float, from: float, to: float) -> string;
+    pure callback clock(w: float, from: float, to: float) -> [Tick];
+    /// Boss HP marks "ms percent …"; a mark without room for its number has no text.
+    pure callback ruler(points: string, w: float, from: float, to: float) -> [Tick];
+}
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct TipVm { key: string, text: string }
+
+/// One tooltip for the whole window; a TipArea fills it, the window draws it.
+export global Tips {
+    in-out property <string> text;
+    /// A text the scripts work out on demand (tipSource in front/src/native/tips.ts).
+    in-out property <string> key;
+    in property <TipVm> answer;
+    out property <string> shown: root.key == "" ? root.text : root.answer.key == root.key ? root.answer.text : "";
+    in-out property <length> x;
+    in-out property <length> y;
+}
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: Theme.md;
+    vertical-alignment: center;
+    overflow: elide;
+}
+export component Dim inherits Label { color: Theme.dim; font-size: Theme.sm; }
+
+/// An mdi icon: `Icon { glyph: Mdi.close; }`, or `Mdi.char("mdi-close")`.
+export component Icon inherits Text {
+    in property <string> glyph;
+    text: root.glyph;
+    font-family: Mdi.font;
+    font-size: 18px;
+    color: Theme.text;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+export component GameIcon inherits Image {
+    in property <string> kind: "skill";
+    in property <int> id;
+    // CC pictures are 16 pixels wide; the renderer's scaling makes their pixels uneven.
+    source: root.id <= 0 ? GameIcons.get("", 0)
+        : root.kind == "cc" ? GameIcons.sized(root.kind, root.id, round(root.width / 1phx)) : GameIcons.get(root.kind, root.id);
+    width: 23px;
+    height: self.width;
+    image-fit: contain;
+}
+
+/// Shows `tip` near the pointer; put it over (or around) what it explains.
+/// `tip-key` asks the scripts for the text instead.
+export component TipArea inherits TouchArea {
+    in property <string> tip;
+    in property <string> tip-key;
+    property <bool> mine;
+    function refresh() {
+        Tips.text = root.tip;
+        Tips.key = root.tip-key;
+        if (root.tip-key != "") { Act.text("tip.ask", root.tip-key); }
+    }
+    changed has-hover => {
+        if (self.has-hover && (root.tip != "" || root.tip-key != "")) {
+            root.refresh();
+            Tips.x = self.absolute-position.x + self.mouse-x;
+            Tips.y = self.absolute-position.y + self.height;
+            root.mine = true;
+        } else if (root.mine) {
+            Tips.text = "";
+            Tips.key = "";
+            root.mine = false;
+        }
+    }
+    // Gone until the pointer comes back: a click often removes what it was about, unseen by has-hover.
+    changed pressed => { if (self.pressed && root.mine) { Tips.text = ""; Tips.key = ""; root.mine = false; } }
+    changed tip => { if (root.mine) { root.refresh(); } }
+    changed tip-key => {
+        if (self.has-hover && !self.pressed && root.tip-key != "") { root.mine = true; }
+        if (root.mine) { root.refresh(); }
+    }
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    /// An mdi character before the text.
+    in property <string> glyph;
+    in property <string> tip;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> small;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+    out property <length> pointer-x: area.absolute-position.x + area.mouse-x;
+    out property <length> pointer-y: area.absolute-position.y + area.mouse-y;
+    height: root.small ? 28px : 32px;
+    vertical-stretch: 0;
+    horizontal-stretch: 0;
+    min-width: root.text == "" ? self.height : 0px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    // Dark text on a faded accent cannot be read.
+    property <bool> filled: root.primary && root.enabled;
+    border-color: focus.has-focus ? Theme.accent : root.filled ? Theme.accent : root.danger ? Theme.err : root.active ? Theme.accent : Theme.line;
+    background: root.filled ? (area.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
+        : area.has-hover && root.enabled ? Theme.line : Theme.surface-2;
+    opacity: root.enabled ? 1 : 0.45;
+    property <color> ink: root.filled ? #16181d : root.danger ? Theme.err : root.active ? Theme.accent : Theme.text;
+    accessible-role: button;
+    accessible-label: root.text == "" ? root.tip : root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: root.text == "" ? 4px : 10px;
+        padding-right: self.padding-left;
+        spacing: 5px;
+        alignment: center;
+        if root.glyph != "": Icon { glyph: root.glyph; color: root.ink; font-size: root.small ? 16px : 18px; }
+        if root.text != "": Label { text: root.text; color: root.ink; font-size: root.small ? Theme.sm : Theme.md; overflow: clip; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    area := TipArea {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A frameless icon button.
+/// Acts on the second click within 3 seconds.
+export component ConfirmBtn inherits Btn {
+    in property <string> ask;
+    in property <string> sure;
+    callback fire;
+    property <bool> armed;
+    text: root.armed ? root.sure : root.ask;
+    danger: root.armed;
+    clicked => { if (root.armed) { root.armed = false; root.fire(); } else { root.armed = true; } }
+    Timer { interval: 3s; running: root.armed; triggered => { root.armed = false; } }
+}
+
+export component IconBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <string> tip;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <length> size: 18px;
+    in property <color> ink: Theme.dim;
+    callback clicked;
+    out property <length> pointer-x: area.absolute-position.x + area.mouse-x;
+    out property <length> pointer-y: area.absolute-position.y + area.mouse-y;
+    width: root.size + 8px;
+    height: root.size + 8px;
+    border-radius: Theme.radius;
+    background: area.has-hover && root.enabled ? Theme.line : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-action-default => { root.clicked(); }
+    Icon { glyph: root.glyph; font-size: root.size; color: root.active ? Theme.accent : root.ink; }
+    area := TipArea {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Check inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    /// The wanted new state; `checked` follows the view model.
+    callback toggled(bool);
+    spacing: 5px;
+    height: 28px;
+    horizontal-stretch: 0;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    area := TipArea {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+        HorizontalLayout {
+            spacing: 5px;
+            Icon {
+                glyph: root.checked ? Mdi.checkbox-marked : Mdi.checkbox-blank-outline;
+                color: root.checked ? Theme.accent : Theme.dim;
+                font-size: 19px;
+            }
+            if root.text != "": Label { text: root.text; overflow: clip; }
+        }
+    }
+}
+
+/// A one-line text box. `value` is the stored text; editing reports through `edited`.
+export component Field inherits Rectangle {
+    in property <string> value;
+    in property <string> placeholder;
+    in property <bool> number;
+    in property <bool> enabled: true;
+    in property <bool> clearable;
+    in property <bool> invalid;
+    /// Every keystroke.
+    callback edited(string);
+    /// Return, or leaving the box.
+    callback committed(string);
+    /// Escape; the box has its stored text again.
+    callback cancelled;
+    callback entered;
+    public function grab() { input.focus(); input.select-all(); }
+    height: 32px;
+    min-width: 69px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.invalid ? Theme.err : input.has-focus ? Theme.accent : Theme.line;
+    background: Theme.bg-deep;
+    clip: true;
+    opacity: root.enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 4px;
+        Rectangle {
+            clip: true;
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                text: root.value;
+                enabled: root.enabled;
+                single-line: true;
+                color: Theme.text;
+                font-size: Theme.md;
+                vertical-alignment: center;
+                input-type: root.number ? decimal : text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: #16181d;
+                edited => { root.edited(self.text); }
+                accepted => { root.committed(self.text); root.entered(); }
+                key-pressed(e) => {
+                    if (e.text != Key.Escape) { return reject; }
+                    self.text = root.value;
+                    root.cancelled();
+                    accept
+                }
+                changed has-focus => { if (!self.has-focus) { root.committed(self.text); self.text = root.value; } }
+            }
+            if input.text == "" && root.placeholder != "": Dim { x: 0; text: root.placeholder; }
+        }
+        if root.clearable && input.text != "": Rectangle {
+            width: 18px;
+            Icon { glyph: Mdi.close; font-size: 15px; color: Theme.dim; }
+            TouchArea { mouse-cursor: pointer; clicked => { input.text = ""; root.edited(""); root.committed(""); } }
+        }
+    }
+    // The user's typing breaks the binding above, so a new stored text is put in by hand.
+    changed value => { if (!input.has-focus || root.value == "") { input.text = root.value; } }
+}
+
+export struct Option { label: string, note: string, glyph: string, icon-kind: string, icon: int, marked: bool }
+
+/// A drop-down list, with a search box when `search` is set (the view model filters).
+export component Select inherits Rectangle {
+    in property <[Option]> options;
+    in property <int> index: -1;
+    in property <string> label: root.index >= 0 && root.index < root.options.length ? root.options[root.index].label : root.placeholder;
+    in property <string> placeholder;
+    in property <bool> search;
+    in property <bool> enabled: true;
+    /// Keeps the list open and shows a tick on marked options.
+    in property <bool> multiple;
+    in property <length> list-width: max(root.width, 185px);
+    callback picked(int);
+    callback searched(string);
+    height: 32px;
+    min-width: 92px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: area.has-hover && root.enabled ? Theme.line : Theme.surface-2;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 4px;
+        if root.index >= 0 && root.index < root.options.length && root.options[root.index].icon-kind != "": VerticalLayout {
+            alignment: center;
+            GameIcon { kind: root.options[root.index].icon-kind; id: root.options[root.index].icon; width: 18px; }
+        }
+        Label { text: root.label; horizontal-stretch: 1; }
+        Icon { glyph: Mdi.menu-down; color: Theme.dim; }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.searched(""); popup.show(); }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: root.list-width;
+        height: list-box.preferred-height;
+        close-policy: close-on-click-outside;
+        list-box := Rectangle {
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            VerticalLayout {
+                padding: 3px;
+                spacing: 3px;
+                if root.search: Field {
+                    placeholder: "搜尋";
+                    init => { self.grab(); }
+                    edited(t) => { root.searched(t); }
+                }
+                ListView {
+                    height: min(max(root.options.length, 1) * 30px, 369px);
+                    for o[i] in root.options: Rectangle {
+                        height: 30px;
+                        border-radius: Theme.radius;
+                        background: row.has-hover ? Theme.line : i == root.index ? Theme.surface : transparent;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 6px;
+                            if root.multiple: Icon {
+                                glyph: o.marked ? Mdi.checkbox-marked : Mdi.checkbox-blank-outline;
+                                color: o.marked ? Theme.accent : Theme.dim;
+                            }
+                            if o.glyph != "": Icon { glyph: Mdi.char(o.glyph); color: Theme.dim; }
+                            if o.icon-kind != "": VerticalLayout { alignment: center; GameIcon { kind: o.icon-kind; id: o.icon; width: 20px; } }
+                            Label { text: o.label; horizontal-stretch: 1; color: i == root.index ? Theme.accent : Theme.text; }
+                            if o.note != "": Dim { text: o.note; }
+                        }
+                        row := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.picked(i); if (!root.multiple) { popup.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A row of mutually exclusive choices.
+export component Segmented inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> index;
+    callback picked(int);
+    horizontal-stretch: 0;
+    for o[i] in root.options: Rectangle {
+        height: 32px;
+        border-width: 1px;
+        border-color: i == root.index ? Theme.accent : Theme.line;
+        background: i == root.index ? Theme.surface-2 : hit.has-hover ? Theme.line : Theme.surface;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Label { text: o; color: i == root.index ? Theme.accent : Theme.text; overflow: clip; }
+        }
+        hit := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+    }
+}
+
+export component Panel inherits Rectangle {
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+}
+
+/// A section title with a thin line, as in the settings.
+export component SectionTitle inherits VerticalLayout {
+    in property <string> text;
+    in property <string> note;
+    padding-top: 8px;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: root.text; font-size: Theme.lg; font-weight: 600; overflow: clip; }
+        Dim { text: root.note; horizontal-stretch: 1; }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+}
+
+/// One line of notice: kind is info, warn or error.
+export component Alert inherits Rectangle {
+    in property <string> kind: "info";
+    in property <string> text;
+    property <color> tone: root.kind == "error" ? Theme.err : root.kind == "warn" ? Theme.warn : Theme.share;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: root.tone;
+    background: root.tone.with-alpha(12%);
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+        VerticalLayout { alignment: start; Icon { glyph: root.kind == "info" ? Mdi.information-outline : Mdi.alert-circle-outline; color: root.tone; } }
+        Text { text: root.text; color: Theme.text; font-size: Theme.md; wrap: word-wrap; horizontal-stretch: 1; }
+        @children
+    }
+}
+
+/// A box over the window; put it last in the tab, under `if open`.
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <length> box-width: 554px;
+    in property <length> max-box-height: root.height - 55px;
+    callback closed;
+    background: #000000a0;
+    // Eats clicks and the wheel, so nothing behind reacts.
+    TouchArea { scroll-event(e) => { accept } }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => { if (e.text == Key.Escape) { root.closed(); return accept; } reject }
+    }
+    Rectangle {
+        width: min(root.box-width, root.width - 28px);
+        height: min(content.preferred-height, root.max-box-height);
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: 5px;
+        clip: true;
+        TouchArea {}
+        content := VerticalLayout {
+            HorizontalLayout {
+                height: 46px;
+                padding-left: 14px;
+                padding-right: 8px;
+                Label { text: root.title; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; IconBtn { glyph: Mdi.close; tip: "關閉"; clicked => { root.closed(); } } }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                vertical-stretch: 1;
+                @children
+            }
+        }
+    }
+}
+
+export component Spinner inherits Rectangle {
+    width: 32px;
+    height: 32px;
+    Path {
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.accent;
+        stroke-width: 3px;
+        property <float> turn: mod(animation-tick(), 1s) / 1s;
+        MoveTo { x: 50 + 42 * sin(parent.turn * 360deg); y: 50 - 42 * cos(parent.turn * 360deg); }
+        ArcTo { x: 50 - 42 * cos(parent.turn * 360deg); y: 50 - 42 * sin(parent.turn * 360deg); radius-x: 42; radius-y: 42; large-arc: true; sweep: true; }
+    }
+}
+
+/// What a list shows while it has nothing.
+export component Empty inherits VerticalLayout {
+    in property <string> text;
+    in property <string> glyph: Mdi.information-outline;
+    alignment: center;
+    spacing: 6px;
+    Icon { glyph: root.glyph; font-size: 32px; color: Theme.dim; }
+    Text { text: root.text; color: Theme.dim; font-size: Theme.md; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+/// What a tab shows instead of its content: `state` is loading, error or empty.
+export component SheetState inherits VerticalLayout {
+    in property <string> state;
+    in property <string> text;
+    in property <string> glyph: Mdi.information-outline;
+    alignment: center;
+    vertical-stretch: 1;
+    if root.state == "loading": HorizontalLayout { alignment: center; Spinner {} }
+    if root.state == "error": HorizontalLayout { padding: Theme.page; Alert { kind: "error"; text: root.text; horizontal-stretch: 1; } }
+    if root.state == "empty": Empty { text: root.text; glyph: root.glyph; }
+}
+
+/// A column title; `sorted` marks the column the lines are in order of.
+export component HeadCell inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> right;
+    in property <bool> sortable;
+    in property <bool> sorted;
+    /// With whether shift was held.
+    callback clicked(bool);
+    height: Theme.head;
+    HorizontalLayout {
+        Label {
+            text: root.text;
+            horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            font-size: Theme.sm;
+            color: root.sorted ? Theme.accent : root.sortable && area.has-hover ? Theme.text : Theme.dim;
+        }
+    }
+    area := TipArea {
+        tip: root.tip;
+        mouse-cursor: root.sortable ? pointer : default;
+        pointer-event(e) => {
+            if (root.sortable && e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover) {
+                root.clicked(e.modifiers.shift);
+            }
+        }
+    }
+}
+
+/// Page numbers; 0 in `pages` stands for the pages left out.
+export component Pager inherits HorizontalLayout {
+    in property <[int]> pages;
+    in property <int> page;
+    in property <int> page-count;
+    callback picked(int);
+    alignment: center;
+    spacing: 4px;
+    height: Theme.row;
+    if root.pages.length > 0: IconBtn { glyph: Mdi.chevron-left; tip: "上一頁"; size: 21px; enabled: root.page > 1; clicked => { root.picked(root.page - 1); } }
+    for p in root.pages: Rectangle {
+        min-width: 30px;
+        border-radius: Theme.radius;
+        background: p == root.page ? Theme.accent : p != 0 && hit.has-hover ? Theme.surface-2 : transparent;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            Label { text: p == 0 ? "…" : p; color: p == root.page ? Theme.bg-deep : p == 0 ? Theme.dim : Theme.text; horizontal-alignment: center; overflow: clip; }
+        }
+        hit := TouchArea { enabled: p != 0; mouse-cursor: p != 0 ? pointer : default; clicked => { root.picked(p); } }
+    }
+    if root.pages.length > 0: IconBtn { glyph: Mdi.chevron-right; tip: "下一頁"; size: 21px; enabled: root.page < root.page-count; clicked => { root.picked(root.page + 1); } }
+}
+
+/// One cell of a CellGrid.
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct Cell { id: int, text: string, tone: string, tip: string, tip-key: string, marked: bool }
+
+/// Icons in rows, each with an optional text; they can be picked, sorted by
+/// dragging, and have a menu.
+export component CellGrid inherits Rectangle {
+    in property <[Cell]> cells;
+    in property <string> kind: "cc";
+    in property <length> cell-w: 30px;
+    in property <length> cell-h: 30px;
+    in property <length> icon: 20px;
+    in property <bool> sortable;
+    in property <bool> clickable;
+    out property <int> columns: max(1, floor(root.width / root.cell-w));
+    callback picked(index: int, x: length, y: length);
+    callback menu(index: int, x: length, y: length);
+    callback moved(from: int, to: int);
+    property <int> dragging: -1;
+    property <int> over: -1;
+    height: max(1, ceil(root.cells.length / root.columns)) * root.cell-h;
+    vertical-stretch: 0;
+    for c[i] in root.cells: Rectangle {
+        x: mod(i, root.columns) * root.cell-w;
+        y: floor(i / root.columns) * root.cell-h;
+        width: root.cell-w;
+        height: root.cell-h;
+        border-radius: 2px;
+        border-width: root.dragging >= 0 && root.over == i && root.dragging != i ? 2px : c.marked || (hit.has-hover && (root.clickable || root.sortable)) ? 1px : 0px;
+        border-color: Theme.accent;
+        opacity: root.dragging == i ? 0.4 : 1;
+        pic := GameIcon { x: c.text == "" ? (parent.width - self.width) / 2 : 1px; kind: root.kind; id: c.id; width: root.icon; }
+        // The game has no picture for many conditions; the number tells them apart.
+        if pic.source.width == 0 && c.text == "" && c.id > 0: Text { text: c.id; color: Theme.dim; font-size: 10px; }
+        if c.text != "": Label {
+            x: root.icon + 5px;
+            width: parent.width - self.x;
+            height: parent.height;
+            text: c.text;
+            color: Theme.tone(c.tone);
+            font-size: Theme.xs;
+            font-weight: 600;
+        }
+        hit := TipArea {
+            tip: c.tip;
+            tip-key: c.tip-key;
+            mouse-cursor: root.clickable || root.sortable ? pointer : default;
+            moved => {
+                if (root.sortable && self.pressed && (root.dragging >= 0 || abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 5px)) {
+                    root.dragging = i;
+                    root.over = max(0, min(root.cells.length - 1,
+                        floor((parent.y + self.mouse-y) / root.cell-h) * root.columns + max(0, min(root.columns - 1, floor((parent.x + self.mouse-x) / root.cell-w)))));
+                }
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.dragging >= 0) {
+                    if (root.over != root.dragging) { root.moved(root.dragging, root.over); }
+                    root.dragging = -1;
+                    root.over = -1;
+                } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover) {
+                    root.picked(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                } else if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    root.menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+    }
+}
+
+export { Mdi, Theme, ScrollView, ListView }
+
+/// A drop-down filter of plain texts: `picked(-1)` clears it.
+export component FilterSelect inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index: -1;
+    in property <string> placeholder;
+    callback picked(int);
+    property <bool> chosen: root.index >= 0 && root.index < root.options.length;
+    height: 32px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.bg-deep;
+    accessible-role: combobox;
+    accessible-label: root.chosen ? root.options[root.index] : root.placeholder;
+    Label {
+        x: 8px;
+        width: root.width - (root.chosen ? 55px : 37px);
+        text: root.chosen ? root.options[root.index] : root.placeholder;
+        color: root.chosen ? Theme.text : Theme.dim;
+    }
+    Icon { x: root.width - 25px; width: 21px; glyph: Mdi.menu-down; color: Theme.dim; }
+    TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
+    if root.chosen: Rectangle {
+        x: root.width - 46px;
+        width: 21px;
+        Icon { glyph: Mdi.close; font-size: 15px; color: Theme.dim; }
+        TouchArea { mouse-cursor: pointer; clicked => { root.picked(-1); } }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: max(root.width, 185px);
+        height: list-box.preferred-height;
+        close-policy: close-on-click-outside;
+        list-box := Rectangle {
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            VerticalLayout {
+                padding: 3px;
+                if root.options.length == 0: Dim { text: "無符合項目"; height: 30px; }
+                if root.options.length > 0: ListView {
+                    height: min(root.options.length * 30px, 346px);
+                    for o[i] in root.options: Rectangle {
+                        height: 30px;
+                        border-radius: Theme.radius;
+                        background: row.has-hover ? Theme.line : transparent;
+                        Label { x: 8px; width: parent.width - 18px; text: o; color: i == root.index ? Theme.accent : Theme.text; }
+                        row := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); popup.close(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A date box: `text` to show, and the date its calendar opens on (day 0: none chosen).
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct DateVm { text: string, year: int, month: int, day: int }
+
+/// Typed as YYYY-MM-DD [HH:MM] or picked from a calendar; `edited` gets the text.
+export component DateField inherits HorizontalLayout {
+    in property <DateVm> value;
+    in property <string> placeholder;
+    callback edited(string);
+    property <int> year;
+    property <int> month: 1;
+    property <int> days: root.month == 2 ? (mod(root.year, 4) == 0 && (mod(root.year, 100) != 0 || mod(root.year, 400) == 0) ? 29 : 28)
+        : root.month == 4 || root.month == 6 || root.month == 9 || root.month == 11 ? 30 : 31;
+    // Sakamoto's weekday of the first of the month, Sunday = 0.
+    property <int> from-year: root.month < 3 ? root.year - 1 : root.year;
+    property <int> first: mod(root.from-year + floor(root.from-year / 4) - floor(root.from-year / 100) + floor(root.from-year / 400)
+        + [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4][root.month - 1] + 1, 7);
+    function step(by: int) {
+        root.year += root.month + by < 1 ? -1 : root.month + by > 12 ? 1 : 0;
+        root.month = root.month + by < 1 ? 12 : root.month + by > 12 ? 1 : root.month + by;
+    }
+    spacing: 2px;
+    height: 32px;
+    Field {
+        value: root.value.text;
+        placeholder: root.placeholder;
+        clearable: true;
+        committed(t) => { root.edited(t); }
+    }
+    Rectangle {
+        width: 28px;
+        IconBtn {
+            glyph: Mdi.calendar;
+            tip: "日曆";
+            clicked => { root.year = root.value.year; root.month = root.value.month; calendar.show(); }
+        }
+        calendar := PopupWindow {
+            x: parent.width - self.width;
+            y: 35px;
+            width: 235px;
+            height: 245px;
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.line;
+                border-radius: Theme.radius;
+                IconBtn { x: 4px; y: 4px; glyph: Mdi.chevron-left; tip: "上個月"; clicked => { root.step(-1); } }
+                Label { x: 35px; y: 4px; width: 166px; height: 28px; horizontal-alignment: center; text: root.year + " 年 " + root.month + " 月"; }
+                IconBtn { x: 203px; y: 4px; glyph: Mdi.chevron-right; tip: "下個月"; clicked => { root.step(1); } }
+                for w[i] in ["日", "一", "二", "三", "四", "五", "六"]: Dim {
+                    x: 4px + i * 32px; y: 37px; width: 32px; height: 23px; horizontal-alignment: center; text: w;
+                }
+                for i in 42: Rectangle {
+                    property <int> day: i - root.first + 1;
+                    property <bool> current: root.year == root.value.year && root.month == root.value.month && self.day == root.value.day;
+                    x: 4px + mod(i, 7) * 32px;
+                    y: 62px + floor(i / 7) * 30px;
+                    width: 32px;
+                    height: 30px;
+                    visible: self.day >= 1 && self.day <= root.days;
+                    border-radius: Theme.radius;
+                    background: self.current ? Theme.accent : pick.has-hover ? Theme.line : transparent;
+                    Label { width: parent.width; horizontal-alignment: center; text: parent.day; color: parent.current ? Theme.bg-deep : Theme.text; }
+                    pick := TouchArea {
+                        enabled: parent.visible;
+                        mouse-cursor: pointer;
+                        clicked => { root.edited(root.year + "-" + root.month + "-" + parent.day); calendar.close(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct SortRow { key: string, label: string, icon: int, checked: bool, lit: bool }
+
+/// Named rows: sorted by dragging, ticked, picked or removed, as their flags say.
+export component SortList inherits Rectangle {
+    in property <[SortRow]> rows;
+    in property <string> icon-kind;
+    in property <bool> sortable: true;
+    in property <bool> checkable;
+    in property <bool> removable;
+    in property <bool> pickable;
+    /// A second button in each row, coloured while the row is `lit`.
+    in property <string> extra;
+    in property <string> extra-tip;
+    in property <string> extra-tip-lit;
+    in property <string> empty: "這個清單目前是空的";
+    callback moved(from: int, to: int);
+    callback toggled(key: string);
+    callback removed(key: string);
+    callback extra-clicked(key: string);
+    callback picked(key: string);
+    callback menu(key: string, x: length, y: length);
+    property <int> dragging: -1;
+    property <int> over: -1;
+    height: max(1, root.rows.length) * 30px;
+    vertical-stretch: 0;
+    if root.rows.length == 0: Dim { x: 6px; text: root.empty; }
+    for r[i] in root.rows: Rectangle {
+        y: i * 30px;
+        height: 30px;
+        border-radius: Theme.radius;
+        background: root.dragging == i ? Theme.line : hit.has-hover ? Theme.surface-2 : transparent;
+        if root.dragging >= 0 && root.over == i && root.dragging != i: Rectangle {
+            y: root.over > root.dragging ? parent.height - 2px : 0;
+            height: 2px;
+            background: Theme.accent;
+        }
+        hit := TouchArea {
+            mouse-cursor: root.pickable ? pointer : root.sortable ? grab : default;
+            moved => {
+                if (root.sortable && self.pressed && (root.dragging >= 0 || abs(self.mouse-y - self.pressed-y) > 5px)) {
+                    root.dragging = i;
+                    root.over = max(0, min(root.rows.length - 1, floor((parent.y + self.mouse-y) / 30px)));
+                }
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.dragging >= 0) {
+                    if (root.over != root.dragging) { root.moved(root.dragging, root.over); }
+                    root.dragging = -1;
+                    root.over = -1;
+                } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover && root.pickable) {
+                    root.picked(r.key);
+                } else if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    root.menu(r.key, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 4px;
+            spacing: 6px;
+            if root.sortable: Icon { glyph: Mdi.drag-horizontal-variant; color: Theme.dim; }
+            if root.checkable: Check { checked: r.checked; toggled => { root.toggled(r.key); } }
+            if root.pickable: Icon { glyph: Mdi.plus; font-size: 15px; color: Theme.dim; }
+            if root.icon-kind != "": VerticalLayout { alignment: center; GameIcon { kind: root.icon-kind; id: r.icon; width: 16px; } }
+            Label { text: r.label; horizontal-stretch: 1; }
+            if root.extra != "": VerticalLayout {
+                alignment: center;
+                IconBtn { size: 17px; glyph: root.extra; active: r.lit; tip: r.lit ? root.extra-tip-lit : root.extra-tip; clicked => { root.extra-clicked(r.key); } }
+            }
+            if root.removable: VerticalLayout {
+                alignment: center;
+                IconBtn { size: 17px; glyph: Mdi.close; tip: "移除"; clicked => { root.removed(r.key); } }
+            }
+        }
+    }
+}
+
+/// A number picked on a track; `picked` follows the pointer, at most every 60 ms.
+export component RangeSlider inherits Rectangle {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    callback picked(int);
+    property <int> wanted: root.value;
+    property <int> sent: root.value;
+    property <int> shown: area.pressed ? root.wanted : root.value;
+    function aim(x: length) {
+        root.wanted = root.minimum + round(max(0, min(1, (x - 7px) / (root.width - 16px))) * (root.maximum - root.minimum) / root.step) * root.step;
+    }
+    function send() { if (root.wanted != root.sent) { root.sent = root.wanted; root.picked(root.wanted); } }
+    width: 162px;
+    height: 28px;
+    accessible-role: slider;
+    accessible-value: root.value;
+    Rectangle { x: 7px; y: 10px; width: parent.width - 14px; height: 4px; border-radius: 2px; background: Theme.line; }
+    property <float> at: (root.shown - root.minimum) / (root.maximum - root.minimum);
+    Rectangle { x: 7px; y: 10px; width: (parent.width - 14px) * root.at; height: 4px; border-radius: 2px; background: Theme.accent; }
+    Rectangle { x: (parent.width - 14px) * root.at; y: 5px; width: 14px; height: 14px; border-radius: 7px; background: Theme.accent; }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.sent = root.value; root.aim(self.mouse-x); }
+            else if (e.kind == PointerEventKind.up) { root.send(); }
+        }
+        moved => { if (self.pressed) { root.aim(self.mouse-x); } }
+        Timer { interval: 60ms; running: area.pressed; triggered => { root.send(); } }
+    }
+}
+
+/// A colour swatch that opens a picker; `picked` gets "#rrggbb" or what was typed.
+export component ColorField inherits Rectangle {
+    in property <color> value;
+    in property <string> hex;
+    in property <bool> marked;
+    /// An mdi character drawn instead of the colour.
+    in property <string> glyph;
+    callback picked(string);
+    property <float> h;
+    property <float> s;
+    property <float> v;
+    property <bool> dirty;
+    pure function two(n: int) -> string {
+        return ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"][floor(n / 16)]
+            + ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"][mod(n, 16)];
+    }
+    function send() {
+        if (!root.dirty) { return; }
+        root.dirty = false;
+        root.picked("#" + root.two(hsv(root.h, root.s, root.v).red) + root.two(hsv(root.h, root.s, root.v).green) + root.two(hsv(root.h, root.s, root.v).blue));
+    }
+    width: 39px;
+    height: 28px;
+    border-radius: Theme.radius;
+    border-width: root.marked ? 2px : 1px;
+    border-color: root.marked || open.has-hover ? Theme.accent : Theme.line;
+    background: root.glyph == "" ? root.value : Theme.surface-2;
+    accessible-role: button;
+    accessible-label: root.hex;
+    if root.glyph != "": Icon { glyph: root.glyph; font-size: 16px; color: Theme.dim; }
+    open := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.h = root.value.to-hsv().hue;
+            root.s = root.value.to-hsv().saturation;
+            root.v = root.value.to-hsv().value;
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: 249px;
+        height: 208px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            Timer { interval: 60ms; running: square.pressed || strip.pressed; triggered => { root.send(); } }
+            Rectangle {
+                x: 8px; y: 8px; width: 231px; height: 125px;
+                background: hsv(root.h, 1, 1);
+                Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+                Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
+                Rectangle {
+                    x: parent.width * root.s - 5px; y: parent.height * (1 - root.v) - 5px; width: 10px; height: 10px;
+                    border-radius: 5px; border-width: 2px; border-color: root.v > 0.6 && root.s < 0.4 ? black : white;
+                }
+                square := TouchArea {
+                    function aim() {
+                        root.s = max(0, min(1, self.mouse-x / self.width));
+                        root.v = 1 - max(0, min(1, self.mouse-y / self.height));
+                        root.dirty = true;
+                    }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) { self.aim(); }
+                        else if (e.kind == PointerEventKind.up) { root.send(); }
+                    }
+                    moved => { if (self.pressed) { self.aim(); } }
+                }
+            }
+            Rectangle {
+                x: 8px; y: 143px; width: 231px; height: 16px;
+                background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%);
+                Rectangle { x: parent.width * root.h / 360 - 2px; width: 4px; border-width: 1px; border-color: white; }
+                strip := TouchArea {
+                    function aim() { root.h = max(0, min(359.9, self.mouse-x / self.width * 360)); root.dirty = true; }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) { self.aim(); }
+                        else if (e.kind == PointerEventKind.up) { root.send(); }
+                    }
+                    moved => { if (self.pressed) { self.aim(); } }
+                }
+            }
+            Field {
+                x: 8px; y: 168px; width: 231px;
+                value: root.hex;
+                placeholder: "#rrggbb";
+                edited(t) => { root.picked(t); }
+            }
+        }
+    }
+}
+
+/// An on/off switch with its label, as DSwitch.vue.
+export component LabelSwitch inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled(bool);
+    alignment: start;
+    height: 30px;
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    area := TouchArea {
+        horizontal-stretch: 0;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 32px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 16px;
+                    border-radius: 7px;
+                    border-width: 1px;
+                    border-color: root.checked ? Theme.accent : area.has-hover ? Theme.dim : Theme.line;
+                    background: root.checked ? Theme.accent : Theme.bg-deep;
+                    Rectangle { x: root.checked ? 16px : 2px; y: 2px; width: 10px; height: 10px; border-radius: 5px; background: root.checked ? Theme.bg-deep : Theme.dim; }
+                }
+            }
+            Label { text: root.text; overflow: clip; }
+        }
+    }
+}
+
+/// DiscordIcon.vue: the Simple Icons logo (CC0); the icon font has no brand icons.
+export component DiscordMark inherits Path {
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: Theme.text;
+    commands: "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z";
+}

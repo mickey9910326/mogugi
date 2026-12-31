@@ -3,6 +3,7 @@ import { CHAT_GROUPS, CHAT_KINDS, isKindVisible, type KindVisibility } from '@/l
 import { badgeWidth } from '@/lib/chatDisplay';
 import DDialog from '../../ui/DDialog.vue';
 import ChatKindBadge from './ChatKindBadge.vue';
+import { senders } from './kindFilter';
 
 const open = defineModel<boolean>({ default: false });
 const props = defineProps<{ visibility: KindVisibility; kindCounts: Record<string, number> }>();
@@ -10,8 +11,6 @@ const emit = defineEmits<{ toggle: [id: string]; reset: [] }>();
 
 const badgeW = badgeWidth(CHAT_KINDS.filter(k => !k.unsupported));
 const vis = (id: string) => isKindVisible(id, props.visibility);
-const SENDER: Record<string, string> = { server: '伺服器', self: '自身', player: '玩家', npc: 'NPC、怪物' };
-const senders = (s?: string[]) => (s ?? []).map(x => SENDER[x]).join('、');
 </script>
 
 <template>

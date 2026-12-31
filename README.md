@@ -2,16 +2,18 @@
 
 Mabinogi 傷害統計工具(Taiwan region)。fork 自 prilus/dilmatulgi。
 
-Mabinogi damage meter for the Taiwan region. Go backend + Vue frontend, forked from prilus/dilmatulgi.
+Mabinogi damage meter for the Taiwan region. Go backend + Rust/Slint window (its logic is TypeScript, shared with the Vue web page), forked from prilus/dilmatulgi.
 
 ## 開發
 
-- `.\build.ps1`：建置 `bin\mogugi.exe`。
+- `.\build.ps1`：建置 `bin\mogugi.exe`；只改 Go 用 `-BackendOnly`，只改原生 UI 用 `-UIOnly`。
+  需要 Go、Node.js，以及 Rust（MSVC，會自動加裝 `i686-pc-windows-msvc`）。
+- 視窗程式的架構見 `docs/native-ui.md`；它嵌在 `mogugi.exe` 裡，啟動時解壓成同資料夾的 `mogugi-ui.exe`。
 - `.\run.ps1`：從終端機執行 `bin\mogugi.exe`，可用 Ctrl+C 關閉。
   直接輸入 `.\bin\mogugi.exe` 時，PowerShell 不會等待這個 GUI 程式，Ctrl+C 會被 PowerShell 自己吃掉，程式收不到。
 - `.\dev-run.ps1`：以 `go run` 執行（同樣可用 Ctrl+C 關閉）。
 - `.\release.ps1`：打包發布版到 `dist\`，流程見 `docs/release-notes-guide.md`。
-- `tools/`：`build-icons.ps1`（產生 exe 圖示與 favicon）、`r2-upload.py`（手動上傳 CDN 鏡像）。
+- `tools/`：`build-icons.ps1`（產生 exe 圖示與 favicon）、`third-party.mjs`（更新第三方授權清單，改過相依套件後要執行）、`r2-upload.py`（手動上傳 CDN 鏡像）。
 
 ## 貢獻資料（出貨紀錄）
 

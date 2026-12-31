@@ -1,0 +1,194 @@
+import { Act, Dim, Empty, Field, HeadCell, Icon, IconBtn, Label, ListView, Mdi, Theme, TipArea } from "../widgets.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CharChip { code: string, raw: string, color: int }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CharEquip { pocket: int, slot: string, name: string, chips: [CharChip] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CharRow { id: string, name: string, race: string, guild: string, open: bool, body: string, equips: [CharEquip] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct CharListVm { total: int, count: string, query: string, rows: [CharRow] }
+
+/// Widths the column titles and the rows share.
+global Cols {
+    out property <length> fold: 18px;
+    out property <length> name: 180px;
+    out property <length> simul: 26px;
+    out property <length> race: 48px;
+}
+
+export global Characters {
+    in property <CharListVm> list;
+}
+
+component ColorChip inherits Rectangle {
+    in property <CharChip> chip;
+    /// Only the colour, the code in the tooltip: six codes leave no room for the name.
+    in property <bool> bare;
+    height: 21px;
+    horizontal-stretch: 0;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+    background: hit.has-hover ? Theme.surface-2 : transparent;
+    accessible-role: button;
+    accessible-label: root.chip.code;
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 2px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: 10px; height: 10px; border-width: 1px; border-color: Theme.line; border-radius: 2px; background: Theme.rgb(root.chip.color); }
+        }
+        if !root.bare: Text { text: root.chip.code; color: hit.has-hover ? Theme.text : Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
+    }
+    hit := TipArea { tip: (root.bare ? root.chip.code + "　" : "") + "點一下複製色碼（原始值 " + root.chip.raw + "）"; mouse-cursor: pointer; clicked => { Act.text("characters.copyColor", root.chip.code); } }
+}
+
+component Person inherits VerticalLayout {
+    in property <CharRow> pc;
+    padding-bottom: 4px;
+    Rectangle {
+        background: Theme.surface;
+        border-radius: Theme.radius;
+        VerticalLayout {
+            head := Rectangle {
+                height: Theme.list-row;
+                border-radius: Theme.radius;
+                border-width: focus.has-focus ? 1px : 0px;
+                border-color: Theme.accent;
+                background: hit.has-hover ? Theme.surface-2 : transparent;
+                accessible-role: button;
+                accessible-label: root.pc.name;
+                focus := FocusScope {
+                    focus-on-click: false;
+                    key-pressed(e) => {
+                        if (e.text == Key.Return) { Act.text("characters.toggle", root.pc.id); return accept; }
+                        reject
+                    }
+                }
+                // Around the row's content, so the row stays lit over its buttons.
+                hit := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Act.text("characters.toggle", root.pc.id); }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                            Act.at("characters.personMenu", root.pc.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        Icon { width: Cols.fold; glyph: root.pc.open ? Mdi.chevron-down : Mdi.chevron-right; color: Theme.dim; }
+                        Rectangle {
+                            width: Cols.name;
+                            title := Label { x: 0; width: parent.width; height: parent.height; text: root.pc.name; font-weight: 600; }
+                            if title.preferred-width > self.width: TipArea {
+                                tip: root.pc.name;
+                                mouse-cursor: pointer;
+                                clicked => { Act.text("characters.toggle", root.pc.id); }
+                            }
+                        }
+                        VerticalLayout {
+                            width: Cols.simul;
+                            alignment: center;
+                            IconBtn {
+                                glyph: Mdi.human-edit;
+                                tip: "角色模擬";
+                                clicked => { Act.at("characters.simul", root.pc.id, self.pointer-x, self.pointer-y); }
+                            }
+                        }
+                        Dim { width: Cols.race; text: root.pc.race; }
+                        Dim { text: root.pc.guild == "" ? "—" : root.pc.guild; horizontal-stretch: 1; }
+                    }
+                }
+            }
+            if root.pc.open: Rectangle { height: 1px; background: Theme.line; }
+            if root.pc.open: VerticalLayout {
+                padding: 12px;
+                padding-top: 8px;
+                // Under the name.
+                padding-left: 8px + Cols.fold + 8px;
+                padding-right: 8px;
+                Text { text: root.pc.body; color: Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; }
+                Rectangle { height: 8px; }
+                for eq in root.pc.equips: Rectangle {
+                    height: 25px;
+                    background: line.has-hover ? Theme.surface-2 : transparent;
+                    line := TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                                Act.at("characters.itemMenu", root.pc.id + ":" + eq.pocket, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                width: 104px;
+                                Dim { x: 0; width: parent.width; height: parent.height; text: eq.slot; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                min-width: 0;
+                                label := Label { x: 0; width: parent.width; height: parent.height; text: eq.name; font-size: Theme.sm; }
+                                if label.preferred-width > self.width: TipArea {
+                                    tip: eq.name;
+                                    pointer-event(e) => {
+                                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                                            Act.at("characters.itemMenu", root.pc.id + ":" + eq.pocket, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                        }
+                                    }
+                                }
+                            }
+                            for c in eq.chips: VerticalLayout { alignment: center; ColorChip { chip: c; bare: root.width < 900px; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component CharactersTab inherits Rectangle {
+    VerticalLayout {
+        padding: Theme.page;
+        spacing: Theme.gap;
+        if Characters.list.total > 0: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Field {
+                width: 415px;
+                placeholder: "搜尋角色名、公會、種族或裝備";
+                value: Characters.list.query;
+                clearable: true;
+                edited(t) => { Act.text("characters.query", t); }
+            }
+            if Characters.list.count != "": Text { text: Characters.list.count; color: Theme.dim; font-family: Theme.num-font; font-size: Theme.sm; vertical-alignment: center; }
+        }
+        if Characters.list.rows.length == 0: Empty {
+            vertical-stretch: 1;
+            text: Characters.list.total == 0 ? "尚無角色資料" : "找不到符合的角色";
+        }
+        if Characters.list.rows.length > 0: VerticalLayout {
+            vertical-stretch: 1;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Rectangle { width: Cols.fold; }
+                HeadCell { width: Cols.name; text: "角色"; }
+                Rectangle { width: Cols.simul; }
+                HeadCell { width: Cols.race; text: "種族"; }
+                HeadCell { horizontal-stretch: 1; text: "公會"; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            Rectangle { height: 4px; }
+            ListView {
+                vertical-stretch: 1;
+                for p in Characters.list.rows: Person { pc: p; }
+            }
+        }
+    }
+}

@@ -64,9 +64,11 @@ func SupportRaceOf(held uint8, titles OwnerTitles) uint8 {
 }
 
 // OwnerCondition is one active condition; Expiry is MabiTime, all ones for none.
+// Temp tells clients that it has an end.
 type OwnerCondition struct {
 	Id     uint32 `json:"id"`
 	Params string `json:"params"`
+	Temp   bool   `json:"temp,omitempty"`
 	Expiry uint64 `json:"-"`
 }
 
@@ -76,6 +78,7 @@ type OwnerEgoWeapon struct {
 	EId     uint64 `json:"eid,string"`
 	Type    uint16 `json:"type"`
 	Options string `json:"options"`
+	Level   uint16 `json:"level,omitempty"`
 }
 
 // OwnerRune is one equipped ogham rune; zero options are dropped.
@@ -537,7 +540,9 @@ func (w *profileWalker) newEgo() []OwnerEgoWeapon {
 		e := OwnerEgoWeapon{Type: w.u16()}
 		w.skip("hh")
 		e.EId = w.u64()
-		w.skip("ShiihhhS")
+		w.skip("S") // name
+		e.Level = w.u16()
+		w.skip("iihhhS") // the hhh: affinity, ego points, points left
 		e.Options = w.str()
 		w.skip("hiq")
 		weapons = append(weapons, e)

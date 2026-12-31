@@ -12,7 +12,7 @@ import (
 
 func TestNewMuxRoutes(t *testing.T) {
 	mux := NewMux(newEventPublisher(context.Background(), nil))
-	for _, p := range []string{"/api/status", "/api/instance", "/api/license/status", "/"} {
+	for _, p := range []string{"/api/status", "/api/instance", "/api/license/status", "/licenses.txt", "/"} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if rec.Code == http.StatusNotFound {

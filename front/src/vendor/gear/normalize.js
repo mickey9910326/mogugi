@@ -1,7 +1,7 @@
 // A code is text pasted from anyone. Everything after this step may trust the types: ids, levels and values are
 // finite numbers, lists hold only objects of the expected shape. A field of the wrong type is dropped, which
 // the page shows as "not read".
-import { ASTROLOGY_CHARTS, ASTROLOGY_SLOTS, CARD_COUNT, DECK_SIZE, EFFECT_LISTS, PET_CUMULATED_MAX, DOLLS_MAX, PETS_MAX, SOURCE_APP, SOURCE_VERSION } from './keys.js';
+import { ASTROLOGY_CHARTS, ASTROLOGY_SLOTS, CARD_COUNT, COMBO_STEPS, DECK_SIZE, EFFECT_LISTS, EGO_LEVEL_MAX, PET_CUMULATED_MAX, DOLLS_MAX, PETS_MAX, SOURCE_APP, SOURCE_VERSION } from './keys.js';
 import { isPacked, unpackRanks } from './ranks.js';
 import { SWITCHED } from './stardust.js';
 
@@ -10,8 +10,20 @@ const MAX_RANK = 100; // skills end at 18; loops run up to the rank
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = Number.isFinite;
 
-/** Only the numbers and booleans directly in an object. */
-const scalars = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => isNumber(v) || typeof v === 'boolean'));
+/** Only the numbers and booleans directly in an object, by name, so that the same gear always makes the same text. In a loop, because the server does this with little time. */
+function scalars(o) {
+  const out = {};
+  for (const key of sorted(Object.keys(o))) {
+    const v = o[key];
+    if (isNumber(v) || typeof v === 'boolean') out[key] = v;
+  }
+  return out;
+}
+/** The page sends them in order already, and then there is nothing to sort. */
+function sorted(keys) {
+  for (let i = 1; i < keys.length; i++) if (keys[i] < keys[i - 1]) return keys.sort();
+  return keys;
+}
 
 /** Sets out[key] to what make() accepts, or removes it: scalars() may have copied a number that belongs to a list. */
 function take(out, from, key, make) {
@@ -29,14 +41,15 @@ const rows = (...needed) => listOf((v) => (isObject(v) && needed.every((k) => is
 
 const panel = object((v) => {
   const out = scalars(v);
+  take(out, v, 'weaponSet', whole(1));
   take(out, v, 'limits', object(scalars));
   take(out, v, 'parts', object((parts) => {
     const p = {};
-    for (const key of Object.keys(parts)) take(p, parts, key, (x) => (Array.isArray(x) ? positions(x) : undefined));
+    for (const key of sorted(Object.keys(parts))) take(p, parts, key, (x) => (Array.isArray(x) ? positions(x) : undefined));
     take(p, parts, 'base', object(scalars));
     take(p, parts, 'weaponAttack', object((w) => {
       const kinds = {};
-      for (const key of Object.keys(w)) take(kinds, w, key, positions);
+      for (const key of sorted(Object.keys(w))) take(kinds, w, key, positions);
       return kinds;
     }));
     return p;
@@ -93,7 +106,13 @@ const farm = listOf((v) => (isObject(v) && isNumber(v.facility) ? { ...scalars(v
 const conditions = listOf((v) => (isObject(v) && isNumber(v.id) ? { ...scalars(v), params: text(v.params) ?? '' } : undefined));
 const blessing = (v) => (Number.isInteger(v) && v >= 0 && v <= 4 ? v : undefined);
 const ogham = listOf((v) => (isObject(v) && isNumber(v.kind) && isNumber(v.level) && isNumber(v.slot) ? { ...scalars(v), options: numbers(v.options) ?? [] } : undefined));
-const egos = listOf((v) => (isObject(v) && isNumber(v.pocket) && isNumber(v.type) ? { ...scalars(v), options: text(v.options) ?? '' } : undefined));
+/** The level of an ego weapon, for { level } of it: a wrong one is left out alone. */
+const egoLevel = ({ level }) => (Number.isInteger(level) && level >= 1 && level <= EGO_LEVEL_MAX ? { level } : {});
+const egos = listOf((v) => {
+  if (!isObject(v) || !isNumber(v.pocket) || !isNumber(v.type)) return undefined;
+  const { level, ...rest } = scalars(v);
+  return { ...rest, ...egoLevel(v), options: text(v.options) ?? '' };
+});
 
 /** A pair of titles, which the game sets together; 0 is none. */
 const titlePair = object((v) => ([v.titleId, v.optionTitleId].every(count) ? { titleId: v.titleId, optionTitleId: v.optionTitleId } : undefined));
@@ -117,7 +136,7 @@ const extraSet = (v) => {
   take(out, v, 'titles', setTitles);
   take(out, v, 'echoSwap', whole(7));
   take(out, v, 'echoStones', echoStones);
-  take(out, v, 'egoWeapons', listOf((e) => (isObject(e) && readable(e.slot) && isNumber(e.type) ? { slot: e.slot, type: e.type, options: text(e.options) ?? '' } : undefined)));
+  take(out, v, 'egoWeapons', listOf((e) => (isObject(e) && readable(e.slot) && isNumber(e.type) ? { slot: e.slot, type: e.type, ...egoLevel(e), options: text(e.options) ?? '' } : undefined)));
   if (out.egoWeapons) out.egoWeapons = out.egoWeapons.filter((e) => once(out.egoWeapons, e.slot));
   return unread.length ? { ...out, unread } : out;
 };
@@ -181,12 +200,19 @@ const dolls = object((v) => {
   return active === undefined ? { owned } : { owned, active };
 });
 
+/** One wrong step drops the card: the bonus of a step adds to those before it. */
+const comboCard = (v) => {
+  if (!Array.isArray(v) || (v.length && !COMBO_STEPS.includes(v.length))) return undefined;
+  const step = (s) => isObject(s) && isId(s.skill) && s.skill <= 65535 && count(s.bonus);
+  return [...v].every(step) ? v.map(({ skill, bonus }) => ({ skill, bonus })) : undefined;
+};
+
 /** Throws when the packed skill ranks are wrong; decodeGear() reports that as a broken code. */
 export function normalizeGear(gear) {
   const out = {};
   const fields = {
     v: (v) => (isNumber(v) ? v : undefined), metaRule: whole(99), capturedAt: text, name: text, source,
-    panel, profile, items: entries, farm, ogham, totems: entries, skillRanks: ranks, egoWeapons: egos, conditions, blessing, magicCircles: circles, stardust, extraSets, astrology, pets, dolls,
+    panel, profile, items: entries, farm, ogham, totems: entries, skillRanks: ranks, egoWeapons: egos, conditions, blessing, magicCircles: circles, stardust, extraSets, astrology, pets, dolls, comboCard,
   };
   const from = gear.v === 1 ? { ...gear, source: { app: 'mogugi', version: gear.mogugi } } : gear; // the first version could only be of mogugi
   for (const [key, make] of Object.entries(fields)) take(out, from, key, make);

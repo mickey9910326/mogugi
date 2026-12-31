@@ -1,7 +1,7 @@
 import { defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
-import { deflateToBase64Url } from './deflateText';
+import { deflateToBase64Url, inflateText } from './deflateText';
 
 export const SHARE_PREFIX = 'mogugi-overlay:';
 export const SHARE_FORMAT = 1;
@@ -49,28 +49,6 @@ export async function encodeShare(
     return `${SHARE_PREFIX}${SHARE_FORMAT}:${await deflateToBase64Url(json)}`;
 }
 
-/** Inflates to text, throwing 'tooBig' past the limit and anything else on corrupt data. */
-async function inflate(bytes: Uint8Array): Promise<string> {
-    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const reader = stream.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.length;
-        if (total > MAX_JSON) {
-            await reader.cancel().catch(() => {});
-            throw new Error('tooBig');
-        }
-        chunks.push(value);
-    }
-    const all = new Uint8Array(total);
-    let off = 0;
-    for (const c of chunks) { all.set(c, off); off += c.length; }
-    return new TextDecoder('utf-8', { fatal: true }).decode(all);
-}
-
 const isB64Char = (c: number) =>
     (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45 || c === 95;
 const isSpace = (c: number) => c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x3000;
@@ -82,7 +60,7 @@ async function decodeToken(token: string): Promise<Result> {
     if (!token || token.length % 4 === 1) return fail('broken');
     let root: unknown;
     try {
-        root = JSON.parse(await inflate(fromBase64Url(token)));
+        root = JSON.parse(await inflateText(fromBase64Url(token), MAX_JSON));
     } catch (e) {
         return fail(e instanceof Error && e.message === 'tooBig' ? 'tooBig' : 'broken');
     }

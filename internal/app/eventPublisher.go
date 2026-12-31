@@ -85,6 +85,7 @@ type eventPublisher struct {
 	lastOwnerEquip   []event.EquipmentItem           // last EventOwnerEquipment.Items published, for dedupe
 	lastOwnerTotems  []event.EquipmentItem           // same, for .Totems
 	lastOwnerCircles *event.OwnerMagicCircles        // same, for .MagicCircles
+	lastOwnerCombo   []event.ComboCardStep           // same, for .ComboCard
 	savedRecords
 	liveRecords      savedRecords               // the live ones, while a replay has its own
 	replayRecords    bool                       // savedRecords are those of a replay
@@ -128,7 +129,7 @@ type eventPublisher struct {
 
 	// hist is the bounded event history of the current source (guarded by the mutex).
 	hist        eventHistory
-	histPacking bool // a goroutine is compressing finished segments
+	histPacking bool // a goroutine is compressing full chunks
 	// inWhitelistRun is true while inside a whitelisted dungeon run.
 	inWhitelistRun atomic.Bool
 
@@ -449,6 +450,7 @@ drainLoop:
 	t.lastOwnerEquip = nil
 	t.lastOwnerTotems = nil
 	t.lastOwnerCircles = nil
+	t.lastOwnerCombo = nil
 	t.dropExtraSetsLocked()
 	t.ownerProfile = nil
 	t.ownerFarm = nil
@@ -906,6 +908,9 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	case packet.OpcodeItemAdd, packet.OpcodeItemRecordSingle:
 		t.handleOwnerItemRecord(p)
 
+	case packet.OpcodeWeaponSet:
+		t.handleWeaponSet(p)
+
 	case packet.OpcodeSummonAppear:
 		t.handleSummonAppear(p)
 
@@ -1289,6 +1294,7 @@ func (t *eventPublisher) setOwnerCharacter(id uint64, name string) {
 		t.lastOwnerEquip = nil
 		t.lastOwnerTotems = nil
 		t.lastOwnerCircles = nil
+		t.lastOwnerCombo = nil
 		t.dropExtraSetsLocked()
 		t.extraTitled = nil
 		t.ownerProfile = nil
@@ -3074,6 +3080,12 @@ func (t *eventPublisher) addClientWithHistory(ctx context.Context, ch chan []eve
 	if o.filter != nil {
 		kept := backlog[:0:0]
 		for _, b := range backlog {
+			if pc, ok := b[0].(*packedChunk); ok {
+				if pc = pc.filtered(o.filter); pc != nil {
+					kept = append(kept, []event.IEvent{pc})
+				}
+				continue
+			}
 			if f := filterEvents(b, o.filter); len(f) > 0 {
 				kept = append(kept, f)
 			}

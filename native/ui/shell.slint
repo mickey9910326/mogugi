@@ -1,0 +1,542 @@
+import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel, TipArea, DiscordMark, ScrollView } from "widgets.slint";
+
+// serde: each struct is filled from the JSON of the view with the same shape (front/src/native).
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct AppVm {
+    phase: string, error: string, tab: string, labels: string, side: bool, status: string, tone: string,
+    owner: string, replay: string, replaying: bool, message: string,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct MenuRow { divider: bool, label: string, icon: string, disabled: bool, danger: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct MenuVm { x: float, y: float, items: [MenuRow] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct LicenseVm { state: string, message: string, remaining: int, busy: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct ImportVm { battles: bool }
+/// `name` is what gets updated, `title` says so in a sentence.
+export struct UpdateVm { kind: string, title: string, name: string, app: bool, percent: int, error: string, notes: string }
+struct TabDef { id: string, label: string, glyph: string }
+
+export global Shell {
+    in property <AppVm> app: { phase: "boot" };
+    in property <[string]> toasts;
+    in property <MenuVm> menu;
+    in property <LicenseVm> license;
+    in property <ImportVm> importing;
+    in property <UpdateVm> update;
+    in property <string> version;
+    /// Shown when the main window is closed for the first time.
+    in-out property <bool> tray-hint;
+    callback tray-hint-read();
+    in property <bool> maximized;
+    in property <bool> focused: true;
+    callback minimize();
+    callback toggle-maximized();
+    callback close();
+    /// The part of the title bar that moves the window: from the left edge, `width` wide.
+    callback grip(width: length, height: length);
+}
+
+/// Minimise, maximise or close, as tall as the title bar.
+component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> name;
+    in property <bool> closes;
+    callback clicked;
+    width: 46px;
+    background: !hit.has-hover ? transparent : root.closes ? #c42b1c : Theme.line;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    Icon { glyph: root.glyph; font-size: 16px; color: hit.has-hover ? Theme.text : Theme.dim; }
+    hit := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// The update as an icon; a ring around it fills with the download.
+component UpdateMark inherits Rectangle {
+    width: 24px;
+    height: 24px;
+    property <bool> ringed: Shell.update.kind == "downloading" || Shell.update.kind == "applying";
+    if Shell.update.kind == "downloading": Rectangle {
+        // As wide as the arc, whose middle runs at 42 of 50.
+        width: 22.6px;
+        height: 22.6px;
+        border-radius: 11.3px;
+        border-width: 2.4px;
+        border-color: #3a3e48;
+    }
+    if Shell.update.kind == "downloading": Path {
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.accent;
+        stroke-width: 2.4px;
+        // A full turn would end where it starts and draw nothing.
+        property <angle> end: clamp(Shell.update.percent, 1, 99.9) * 3.6deg;
+        MoveTo { x: 50; y: 8; }
+        ArcTo { x: 50 + 42 * sin(parent.end); y: 50 - 42 * cos(parent.end); radius-x: 42; radius-y: 42; large-arc: parent.end > 180deg; sweep: true; }
+    }
+    if Shell.update.kind == "applying": Spinner { width: 24px; height: 24px; }
+    Icon {
+        glyph: Shell.update.kind == "error" ? Mdi.alert-circle-outline : Shell.update.kind == "downloading" ? Mdi.download
+            : Shell.update.kind == "applying" ? Mdi.restart : Mdi.arrow-up-bold-circle-outline;
+        font-size: root.ringed ? 14px : 21px;
+        color: Shell.update.kind == "error" ? Theme.err : Theme.accent;
+    }
+}
+
+component UpdateButton inherits Rectangle {
+    callback clicked;
+    width: 42px;
+    background: hit.has-hover ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: hit.tip;
+    accessible-action-default => { root.clicked(); }
+    UpdateMark {}
+    if Shell.update.kind == "available": Rectangle {
+        x: root.width / 2 + 5px;
+        y: root.height / 2 - 12px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.err;
+    }
+    hit := TipArea {
+        tip: Shell.update.kind == "available" ? Shell.update.title : Shell.update.kind == "downloading" ? "下載中 " + Shell.update.percent + "%"
+            : Shell.update.kind == "applying" ? "正在重新啟動" : "更新失敗：" + Shell.update.error;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// In place of the one of Windows: the capture state, what is replayed and updates.
+/// Windows still moves the window by it, see `win::own_title_bar`.
+component TitleBar inherits Rectangle {
+    height: 34px;
+    background: Theme.bg-deep;
+    // Up to the first button.
+    property <length> grip: buttons.x;
+    changed grip => { Shell.grip(self.grip, self.height); }
+    init => { Shell.grip(self.grip, self.height); }
+    HorizontalLayout {
+        width: root.grip;
+        x: 0;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Image { width: 18px; height: 18px; source: @image-url("assets/tray.png"); } }
+        Label { text: "mogugi"; color: Shell.focused ? Theme.text : Theme.dim; overflow: clip; }
+        if Shell.app.phase == "ready": Dim { text: "v" + Shell.version; overflow: clip; }
+        if Shell.app.phase == "ready": VerticalLayout {
+            alignment: center;
+            padding-left: 4px;
+            Rectangle {
+                width: 9px;
+                height: 9px;
+                border-radius: 4.5px;
+                background: Shell.app.tone == "ok" ? Theme.ok : Shell.app.tone == "warn" ? Theme.warn : Shell.app.tone == "err" ? Theme.err : Theme.dim;
+            }
+        }
+        if Shell.app.phase == "ready": Label { text: Shell.app.status; font-size: Theme.sm; overflow: clip; }
+        if Shell.app.phase == "ready" && Shell.app.owner != "": Label { text: Shell.app.owner; font-size: Theme.sm; overflow: clip; }
+        if Shell.app.phase == "ready" && Shell.app.replay != "": Icon { glyph: Mdi.play-circle-outline; color: Theme.accent; }
+        Label {
+            text: Shell.app.phase == "ready" ? Shell.app.replay : "";
+            color: Theme.accent;
+            font-size: Theme.sm;
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+    }
+    buttons := HorizontalLayout {
+        x: root.width - self.width;
+        width: self.preferred-width;
+        spacing: 8px;
+        if Shell.app.phase == "ready": HorizontalLayout {
+            spacing: 8px;
+            if Shell.app.replaying: VerticalLayout {
+                alignment: center;
+                Btn { small: true; danger: true; text: "結束重播"; clicked => { Act.run("app.stopReplay"); } }
+            }
+            if Shell.update.kind != "": UpdateButton { clicked => { updates.show(); } }
+        }
+        HorizontalLayout {
+            WindowButton { glyph: Mdi.window-minimize; name: "縮到最小"; clicked => { Shell.minimize(); } }
+            WindowButton { glyph: Shell.maximized ? Mdi.window-restore : Mdi.window-maximize; name: Shell.maximized ? "還原" : "放到最大"; clicked => { Shell.toggle-maximized(); } }
+            WindowButton { glyph: Mdi.window-close; name: "關閉"; closes: true; clicked => { Shell.close(); } }
+        }
+    }
+    property <string> update-kind: Shell.update.kind;
+    changed update-kind => { if (self.update-kind == "") { updates.close(); } }
+    updates := PopupWindow {
+        x: root.width - self.width - 8px;
+        y: root.height + 2px;
+        width: 300px;
+        // The same in every state, so nothing moves when the download starts.
+        height: 104px + notes.height;
+        close-policy: close-on-click-outside;
+        Panel {
+            background: Theme.surface-2;
+            HorizontalLayout {
+                x: 12px;
+                y: 10px;
+                width: parent.width - 24px;
+                height: 28px;
+                spacing: 8px;
+                VerticalLayout { alignment: center; UpdateMark {} }
+                Label { text: Shell.update.name; overflow: clip; }
+                Dim {
+                    font-size: Theme.sm;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: Shell.update.kind == "downloading" ? Shell.update.percent + "%" : Shell.update.kind == "applying" ? "正在重新啟動"
+                        : Shell.update.kind == "error" ? "更新失敗" : Shell.update.app ? "目前 v" + Shell.version : "";
+                }
+            }
+            notes := Flickable {
+                x: 12px;
+                y: 46px;
+                width: parent.width - 24px;
+                height: Shell.update.notes == "" ? 0px : min(notes-text.preferred-height, 220px);
+                content-height: notes-text.preferred-height;
+                notes-text := Text { width: parent.width; text: Shell.update.notes; color: Theme.text; font-size: Theme.md; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                x: 12px;
+                y: parent.height - self.height - 10px;
+                width: parent.width - 24px;
+                height: 38px;
+                spacing: 8px;
+                if Shell.update.kind == "available" || Shell.update.kind == "error": Text {
+                    text: Shell.update.kind == "error" ? Shell.update.error : "會重新啟動，擷取中斷幾秒";
+                    color: Shell.update.kind == "error" ? Theme.err : Theme.dim;
+                    font-size: Theme.sm;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if Shell.update.kind == "available" || Shell.update.kind == "error": VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        primary: true;
+                        min-width: 38px;
+                        glyph: Shell.update.kind == "error" ? Mdi.refresh : Mdi.restart;
+                        tip: Shell.update.kind == "error" ? "重試" : "更新並重新啟動";
+                        clicked => { Act.run("update.apply"); }
+                    }
+                }
+                if Shell.update.kind == "downloading": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.line;
+                        Rectangle { x: 0; width: parent.width * Shell.update.percent / 100; border-radius: 2px; background: Theme.accent; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+global TabList {
+    out property <[TabDef]> tabs: [
+        { id: "battle", label: "戰鬥", glyph: Mdi.sword-cross },
+        { id: "records", label: "紀錄", glyph: Mdi.history },
+        { id: "drops", label: "掉落", glyph: Mdi.treasure-chest },
+        { id: "chat", label: "訊息", glyph: Mdi.message-text-outline },
+        { id: "characters", label: "角色", glyph: Mdi.account-outline },
+        { id: "items", label: "物品", glyph: Mdi.bag-personal-outline },
+        { id: "equipment", label: "裝備", glyph: Mdi.shield-sword-outline },
+        { id: "overlay", label: "Overlay", glyph: Mdi.layers-outline },
+    ];
+    out property <TabDef> importer: { id: "", label: "匯入", glyph: Mdi.file-import-outline };
+    out property <TabDef> settings: { id: "settings", label: "設定", glyph: Mdi.cog-outline };
+    out property <TabDef> about: { id: "about", label: "關於", glyph: Mdi.information-outline };
+}
+
+component TabButton inherits Rectangle {
+    in property <TabDef> def;
+    in property <bool> icon-only;
+    in property <bool> side;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <bool> current: root.def.id != "" && Shell.app.tab == root.def.id;
+    property <bool> bare: root.icon-only || Shell.app.labels == "icon";
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    background: hit.has-hover && root.enabled ? Theme.surface-2 : transparent;
+    HorizontalLayout {
+        alignment: root.side ? LayoutAlignment.start : LayoutAlignment.stretch;
+        // Every button must fit a window of the smallest width.
+        padding-left: root.icon-only ? 6px : 10px;
+        padding-right: self.padding-left;
+        spacing: 6px;
+        opacity: root.enabled ? 1 : 0.4;
+        if root.bare || Shell.app.labels != "text": Icon { glyph: root.def.glyph; color: root.current ? Theme.accent : Theme.dim; }
+        if !root.bare: Label { text: root.def.label; color: root.current ? Theme.accent : Theme.text; overflow: clip; }
+    }
+    if root.current: Rectangle {
+        x: 0;
+        y: root.side ? 0px : parent.height - 2px;
+        width: root.side ? 2px : parent.width;
+        height: root.side ? parent.height : 2px;
+        background: Theme.accent;
+    }
+    hit := TipArea {
+        tip: root.bare ? root.def.label : "";
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.def.id != "") { Act.text("app.tab", root.def.id); }
+            root.clicked();
+        }
+    }
+}
+
+component ImportBox inherits Panel {
+    callback done;
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Check { text: "同時存成戰鬥紀錄"; checked: Shell.importing.battles; toggled(v) => { Act.flag("app.importBattles", v); } }
+        Btn { small: true; primary: true; text: "選擇檔案…"; clicked => { root.done(); Act.run("app.replay"); } }
+    }
+}
+
+component TabBar inherits Rectangle {
+    height: 39px;
+    background: Theme.surface;
+    HorizontalLayout {
+        for t in TabList.tabs: TabButton { def: t; }
+        Rectangle { horizontal-stretch: 1; }
+        TabButton { icon-only: true; def: TabList.importer; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
+        TabButton { icon-only: true; def: TabList.settings; }
+        TabButton { icon-only: true; def: TabList.about; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    importer := PopupWindow {
+        x: root.width - self.width - 8px;
+        y: root.height + 2px;
+        width: 219px;
+        height: 86px;
+        close-policy: close-on-click-outside;
+        ImportBox { done => { importer.close(); } }
+    }
+}
+
+/// The same buttons down the left side of the window.
+component SideBar inherits Rectangle {
+    width: Shell.app.labels == "icon" ? 42px : Shell.app.labels == "text" ? 78px : 104px;
+    background: Theme.surface;
+    VerticalLayout {
+        for t in TabList.tabs: TabButton { height: 38px; side: true; def: t; }
+        Rectangle { vertical-stretch: 1; }
+        TabButton { height: 38px; side: true; def: TabList.importer; enabled: !Shell.app.replaying; clicked => { importer.show(); } }
+        TabButton { height: 38px; side: true; def: TabList.settings; }
+        TabButton { height: 38px; side: true; def: TabList.about; }
+    }
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+    importer := PopupWindow {
+        x: root.width + 2px;
+        y: root.height - self.height - 78px;
+        width: 219px;
+        height: 86px;
+        close-policy: close-on-click-outside;
+        ImportBox { done => { importer.close(); } }
+    }
+}
+
+/// Btn has no drawn icon, so the primary button with the Discord logo is its own.
+component LoginButton inherits Rectangle {
+    height: 32px;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.text;
+    background: hit.has-hover && !Shell.license.busy ? Theme.accent.brighter(12%) : Theme.accent;
+    opacity: Shell.license.busy ? 0.45 : 1;
+    accessible-role: button;
+    accessible-label: "用 Discord 登入";
+    accessible-action-default => { Act.run("license.start"); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if Shell.license.busy: VerticalLayout { alignment: center; Spinner { width: 16px; height: 16px; } }
+        VerticalLayout { alignment: center; DiscordMark { fill: #16181d; } }
+        Label { text: "用 Discord 登入"; color: #16181d; overflow: clip; }
+    }
+    focus := FocusScope {
+        enabled: !Shell.license.busy;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { Act.run("license.start"); return accept; }
+            reject
+        }
+    }
+    hit := TouchArea { enabled: !Shell.license.busy; mouse-cursor: pointer; clicked => { Act.run("license.start"); } }
+}
+
+component LicenseScreen inherits VerticalLayout {
+    alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Panel {
+            width: 438px;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                Label { text: "啟用 mogugi"; font-size: Theme.lg; font-weight: 600; horizontal-alignment: center; }
+                if Shell.license.state == "waiting": VerticalLayout {
+                    spacing: 14px;
+                    Text { text: "已在瀏覽器開啟 Discord 授權頁面。完成授權後，這裡會自動啟用。"; color: Theme.dim; wrap: word-wrap; horizontal-alignment: center; }
+                    HorizontalLayout { alignment: center; Spinner {} }
+                    Dim { text: "等待授權中，剩餘 " + Shell.license.remaining + " 秒"; horizontal-alignment: center; }
+                    Btn { text: "取消"; horizontal-stretch: 1; clicked => { Act.run("license.cancel"); } }
+                }
+                if Shell.license.state != "waiting": VerticalLayout {
+                    spacing: 14px;
+                    Dim { text: "用 Discord 登入即可啟用。"; horizontal-alignment: center; }
+                    LoginButton {}
+                    if Shell.license.message != "": Alert { kind: Shell.license.state == "error" ? "error" : "info"; text: Shell.license.message; }
+                }
+            }
+        }
+    }
+}
+
+component MenuBox inherits Rectangle {
+    TouchArea {
+        clicked => { Act.run("menu.close"); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Act.run("menu.close"); } }
+    }
+    FocusScope {
+        width: 0;
+        init => { self.focus(); }
+        key-pressed(e) => { if (e.text == Key.Escape) { Act.run("menu.close"); return accept; } reject }
+    }
+    box := Rectangle {
+        x: max(4px, min(Shell.menu.x * 1px, root.width - self.width - 4px));
+        y: max(4px, min(Shell.menu.y * 1px, root.height - self.height - 4px));
+        width: rows.preferred-width;
+        height: rows.preferred-height;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        rows := VerticalLayout {
+            padding: 4px;
+            for r[i] in Shell.menu.items: Rectangle {
+                height: r.divider ? 7px : 30px;
+                min-width: 173px;
+                border-radius: Theme.radius;
+                background: hit.has-hover && !r.disabled && !r.divider ? Theme.line : transparent;
+                if r.divider: Rectangle { height: 1px; background: Theme.line; }
+                // Hidden, not absent: an `if` does not count for the menu width.
+                HorizontalLayout {
+                    visible: !r.divider;
+                    padding-left: 8px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    opacity: r.disabled ? 0.4 : 1;
+                    Icon { width: 21px; glyph: Mdi.char(r.icon); color: r.danger ? Theme.err : Theme.dim; }
+                    Label { text: r.label; color: r.danger ? Theme.err : Theme.text; overflow: clip; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                hit := TouchArea { enabled: !r.divider && !r.disabled; clicked => { Act.int("menu.pick", i); } }
+            }
+        }
+    }
+}
+
+/// The frame around the tabs, and everything drawn over them.
+export component ShellFrame inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        TitleBar {}
+        if Shell.app.phase == "ready" && !Shell.app.side: TabBar {}
+        HorizontalLayout {
+            if Shell.app.phase == "ready" && Shell.app.side: SideBar {}
+            Rectangle {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                @children
+                if Shell.app.phase == "license": LicenseScreen { width: parent.width; height: parent.height; }
+                if Shell.app.phase == "boot": Spinner {}
+                if Shell.app.phase == "error": VerticalLayout {
+                    width: 485px;
+                    alignment: center;
+                    spacing: 12px;
+                    Alert { kind: "error"; text: Shell.app.error; }
+                    HorizontalLayout { alignment: center; Btn { primary: true; text: "重試"; clicked => { Act.run("app.retry"); } } }
+                }
+            }
+        }
+    }
+}
+
+/// The one tooltip of a window; put it last.
+export component TipBox inherits Rectangle {
+    // Not over the menu its button opened.
+    if Tips.shown != "" && Shell.menu.items.length == 0: Rectangle {
+        x: max(4px, min(Tips.x, root.width - self.width - 4px));
+        y: Tips.y + self.height + 6px > root.height ? max(4px, Tips.y - self.height - 39px) : Tips.y + 4px;
+        width: tip.preferred-width > 415px ? 434px : tip.preferred-width + 18px;
+        height: tip.preferred-height + 10px;
+        background: #0c0c0e;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        tip := Text { x: 8px; y: 5px; width: min(self.preferred-width, 415px); text: Tips.shown; color: Theme.text; font-size: Theme.sm; wrap: word-wrap; }
+    }
+}
+
+/// Drawn after the tabs: message box, menu, tooltip and toasts.
+export component ShellOverlays inherits Rectangle {
+    if Shell.app.message != "": Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "訊息";
+        closed => { Act.run("app.closeMessage"); }
+        // The lines add up, so a long box scrolls and keeps its button.
+        Rectangle {
+            height: min(lines.preferred-height, root.height - 208px);
+            scroll := ScrollView {
+                content-width: self.visible-width;
+                content-height: lines.preferred-height;
+                lines := VerticalLayout {
+                    width: scroll.visible-width;
+                    Text { text: Shell.app.message; color: Theme.text; wrap: word-wrap; }
+                }
+            }
+        }
+        HorizontalLayout { alignment: end; Btn { primary: true; text: "確定"; clicked => { Act.run("app.closeMessage"); } } }
+    }
+    if Shell.tray-hint: Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "mogugi 仍在執行";
+        closed => { Shell.tray-hint-read(); }
+        Text { text: "mogugi 會繼續在背景執行，可從右下角系統匣圖示叫出或結束。"; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { alignment: end; Btn { primary: true; text: "知道了"; clicked => { Shell.tray-hint-read(); } } }
+    }
+    if Shell.menu.items.length > 0: MenuBox { width: parent.width; height: parent.height; }
+    TipBox { width: parent.width; height: parent.height; }
+    VerticalLayout {
+        y: parent.height - self.preferred-height - 23px;
+        height: self.preferred-height;
+        spacing: 6px;
+        for t in Shell.toasts: HorizontalLayout {
+            alignment: end;
+            padding-right: 16px;
+            Rectangle {
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.accent;
+                border-radius: 4px;
+                HorizontalLayout { padding: 9px; padding-left: 14px; padding-right: 14px; Label { text: t; overflow: clip; } }
+            }
+        }
+    }
+}

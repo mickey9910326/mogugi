@@ -1,0 +1,51 @@
+// The colours and sizes of front/src/desktop/theme/tokens.css.
+export global Theme {
+    out property <color> bg: #16181d;
+    out property <color> bg-deep: #0e1013;
+    out property <color> surface: #1d2026;
+    out property <color> surface-2: #252932;
+    out property <color> line: #2c2f37;
+    out property <color> text: #d6d9df;
+    out property <color> dim: #7d838e;
+    out property <color> accent: #e8a33d;
+    out property <color> number: #f0c060;
+    out property <color> ok: #5fb878;
+    out property <color> warn: #e0b040;
+    out property <color> err: #e5534b;
+    out property <color> share: #4f9fd6;
+    out property <color> hp: #b8433d;
+    out property <[color]> series: [#ff6b6b, #4ecdc4, #ffd93d, #a78bfa, #f97316, #22d3ee, #f472b6, #34d399, #fb923c, #818cf8, #fbbf24, #6ee7b7];
+    /// CC lanes, picked by CC id.
+    out property <[color]> lanes: [#ef4444, #f97316, #f59e0b, #eab308, #84cc16, #22c55e, #10b981, #14b8a6, #06b6d4, #0ea5e9, #3b82f6, #6366f1, #8b5cf6, #a855f7, #d946ef, #ec4899];
+    out property <color> lane-grid: #34383f;
+    out property <color> ruler-band: #23252a;
+    out property <color> ruler-tick: #5f5759;
+    out property <color> ruler-tick-major: #8c7f81;
+    out property <color> ruler-text: #7b7375;
+    out property <color> ruler-text-major: #a59a9c;
+
+    out property <length> radius: 3px;
+    out property <length> xs: 13px;
+    out property <length> sm: 14px;
+    out property <length> md: 15px;
+    out property <length> lg: 17px;
+    out property <length> row: 30px;
+    /// Around a tab's content, and between its parts.
+    out property <length> page: 10px;
+    out property <length> gap: 8px;
+    /// The header and the lines of a table.
+    out property <length> head: 28px;
+    out property <length> list-row: 28px;
+    /// Set by the program from the settings.
+    in-out property <string> font: "Microsoft JhengHei";
+    out property <string> num-font: "Consolas";
+
+    /// A colour the scripts send as a number, 0xRRGGBB.
+    public pure function rgb(v: int) -> color {
+        return Colors.rgb(floor(v / 65536), mod(floor(v / 256), 256), mod(v, 256));
+    }
+    /// ok, warn, err, number or none.
+    public pure function tone(name: string) -> color {
+        return name == "ok" ? root.ok : name == "warn" ? root.warn : name == "err" ? root.err : name == "number" ? root.number : root.dim;
+    }
+}

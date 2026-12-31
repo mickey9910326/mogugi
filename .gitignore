@@ -2,7 +2,6 @@ log*.txt
 *.exe
 node_modules
 dist
-dist-demo
 internal/app/static
 bin
 
@@ -47,3 +46,9 @@ mogugi-config.toml*.tmp
 
 # release signing seed (never commit)
 update-sign.key
+
+# scripts bundled for the native UI by front/native.build.mjs
+native/gen/
+
+# the native UI, packed into the exe by build.ps1
+internal/shell/ui/*.gz

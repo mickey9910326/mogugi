@@ -1,6 +1,7 @@
 // gearModel.ts — the live character run through the vendored gear calculator (pure; no Vue).
 import { TABLES, buildGearData, loadGearData, type GearData, type Row } from '@/vendor/gear/data.js';
 import { rankText } from '@/vendor/gear/base.js';
+import { withoutBuffs } from '@/vendor/gear/buffs.js';
 import { critOf, critParts, withCritCap, type CapColumn, type Crit } from '@/vendor/gear/crit.js';
 import { ARTISAN, DAGDA, artisanDamage, finalTotalText, type FinalDamage } from '@/vendor/gear/final-damage.js';
 import { normalizeGear, type Gear } from '@/vendor/gear/normalize.js';
@@ -89,6 +90,8 @@ export interface GearModel {
     totals: Record<GearStatKey, GearTotal>;
     /** Server sum that no source explains; null when it cannot be told. */
     unclassified: Record<GearStatKey, number | null>;
+    /** The buffs taken out of the unclassified attack, by name. */
+    buffs: string[];
     /** Multipliers of the finished damage, one line each, and all of them together when there are several. */
     finalDamage: { label: string; value: string }[];
     /** The critical rate with its cap; null while the tables are loading. */
@@ -312,8 +315,9 @@ export function gearModel(input: GearInput, tables: Pick<GearTables, 'data'>, se
     const crit = critOf(parts);
     const { groups: withColumns, ...columns } = addedColumns(table.groups, gear, tables.data, set ? 'II' : 'I');
     const capped = capGroups(groups, withColumns);
+    const buffs = withoutBuffs(gear, table);
     return {
-        groups, lists, totals, unclassified: table.unclassified, finalDamage: finalLines(table.finalDamage), crit,
+        groups, lists, totals, unclassified: { ...table.unclassified, ...buffs?.gaps }, buffs: buffs?.gaps ? buffs.on : [], finalDamage: finalLines(table.finalDamage), crit,
         capGroups: capped, ...columns, detailGroups: detailGroups(lists, capped),
     };
 }
@@ -331,6 +335,7 @@ export function blankModel({ groups, lists, totals, unclassified, capGroups, cap
         lists: lists.map(blank),
         totals: each(totals, () => ({ value: null })),
         unclassified: each(unclassified, () => null),
+        buffs: [],
         finalDamage: [],
         crit: null,
         capGroups: capGroups.map(blank),

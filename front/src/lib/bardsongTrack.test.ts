@@ -19,7 +19,7 @@ const pulse = (At: number, Targets: string[]): eventBardsongPulse => ({
 const stop = (At: number): eventBardsongPulse => ({
     EventId: eventIdBardsongPulse, At, Id: SINGER, Targets: [], Stop: true,
 });
-const on = (At: number) => ({ At, List: [{ Id: '', At, CCId: BARDSONG_CC_ID, DisableAt: 0, AttackerId: '', Params: {} }] });
+const on = (At: number) => ({ At, List: [{ At, CCId: BARDSONG_CC_ID, DisableAt: 0, AttackerId: '', Params: {} }] });
 const off = (At: number) => ({ At, List: [] });
 
 // The performer's 0x9093 kind-21 pulses list who the song actually reached;
@@ -137,7 +137,7 @@ describe('buildBardsongConditionHistory', () => {
     it('turns a start-then-end pair into a present state then an absent one', () => {
         const h = buildBardsongConditionHistory([start(10), end(30)]);
         expect(h).toHaveLength(2);
-        expect(h[0]).toEqual({ At: 10, List: [{ Id: '', At: 10, CCId: BARDSONG_CC_ID, DisableAt: 0, AttackerId: '', Params: {} }] });
+        expect(h[0]).toEqual({ At: 10, List: [{ At: 10, CCId: BARDSONG_CC_ID, DisableAt: 0, AttackerId: '', Params: {} }] });
         expect(h[1]).toEqual({ At: 30, List: [] });
     });
 

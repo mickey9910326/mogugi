@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MusicBuffCell } from '@/lib/musicBuff';
-import { ccIconUrl, formatMinSec } from '@/lib/util';
+import { ccIconUrl } from '@/lib/util';
+import { musicTip, musicValueText } from './musicText';
 
 // Presentation only: `cell` already carries every field to render.
 const props = withDefaults(defineProps<{
@@ -18,25 +19,8 @@ const iconUrl = computed(() => props.cell.kind === 'present' ? ccIconUrl('', pro
 const songChanged = computed(() => props.cell.kind === 'present' && props.cell.songChanged);
 const dim = computed(() => props.cell.kind === 'present' && !props.cell.isOn);
 
-// Ranges are m:ss from the fight start, like the chart axis.
-const rangeText = (r: [number, number]) => `${formatMinSec(r[0] - props.origin)}~${formatMinSec(r[1] - props.origin)}`;
-const pctText = (p: number) => `${p.toFixed(1)}%`;
-const overplayed = computed(() => props.cell.kind === 'present' && props.cell.runs.length >= 3);
-// The cell shows the first and last value only; every run with its span goes in the tooltip.
-const valueText = computed(() => {
-    if (props.cell.kind !== 'present') return '';
-    const { runs } = props.cell;
-    const last = runs[runs.length - 1];
-    const text = runs.length === 1 ? pctText(last.pct) : `${pctText(runs[0].pct)} → ${pctText(last.pct)}`;
-    return overplayed.value ? `${text} 😠` : text;
-});
-const tip = computed(() => {
-    if (props.cell.kind !== 'present') return undefined;
-    const { runs, coverage } = props.cell;
-    const parts = [`音樂增益，覆蓋 ${(100 * coverage).toFixed(1)}%`, ...runs.map(r => `${pctText(r.pct)}　${rangeText(r.range)}`)];
-    if (overplayed.value) parts.push(props.bard ? '你隊友為什麼不續音樂' : '為什麼不續音樂、為什麼要死');
-    return parts.join('\n');
-});
+const valueText = computed(() => musicValueText(props.cell));
+const tip = computed(() => musicTip(props.cell, props.origin, props.bard));
 </script>
 
 <template>

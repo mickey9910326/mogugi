@@ -1,0 +1,19 @@
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("assets/tray.png");
+    tooltip: "mogugi";
+    in-out property <bool> overlay-hidden;
+    in-out property <bool> overlay-locked: true;
+    callback show-main();
+    callback toggle-overlay();
+    callback toggle-lock();
+    callback quit();
+    clicked => { root.show-main(); }
+
+    Menu {
+        MenuItem { title: "顯示主視窗"; activated => { root.show-main(); } }
+        MenuItem { title: root.overlay-hidden ? "顯示 overlay" : "隱藏 overlay"; activated => { root.toggle-overlay(); } }
+        MenuItem { title: root.overlay-locked ? "解除 overlay 鎖定" : "鎖定 overlay"; activated => { root.toggle-lock(); } }
+        MenuSeparator {}
+        MenuItem { title: "結束"; activated => { root.quit(); } }
+    }
+}

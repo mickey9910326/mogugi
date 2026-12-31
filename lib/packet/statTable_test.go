@@ -95,6 +95,35 @@ func TestParseStatSnapshot(t *testing.T) {
 	}
 }
 
+// The weapon set in use is a Byte of the head, before the combat power.
+func TestPanelWeaponSet(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		elem IMessageElem
+		want string
+	}{
+		{"set I", NewMessageElemByte(0), `"weaponSet":0`},
+		{"set II", NewMessageElemByte(1), `"weaponSet":1`},
+		{"another value", NewMessageElemByte(2), ""},
+		{"another type", NewMessageElemString("1"), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			msg := snapshotMsg(NewMessageElemFloat(1))
+			msg[21] = c.elem
+			b, err := json.Marshal(ParseStatSnapshot(msg).Panel(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.want == "" && strings.Contains(string(b), "weaponSet") || !strings.Contains(string(b), c.want) {
+				t.Errorf("panel = %s, want %q", b, c.want)
+			}
+		})
+	}
+	if p := ParseStatUpdate(statUpdateMsg(1, NewMessageElemInt(47), NewMessageElemInt(5))).Panel(nil); p.WeaponSet != nil {
+		t.Errorf("weapon set without a snapshot = %d, want unread", *p.WeaponSet)
+	}
+}
+
 // The head of a real snapshot: combat power at element 25, the block at 32.
 func TestParseStatSnapshotFixture(t *testing.T) {
 	msg, _ := loadFixture(t, "testdata/0x5209_profile_tw166_giant.json")

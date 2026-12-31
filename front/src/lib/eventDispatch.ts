@@ -6,7 +6,7 @@ export interface EventSink {
     messageBox(text: string): void;
     ownerName(name: string): void;
     captureStatus(e: p.eventCaptureStatus): void;
-    ownerEquipment(items: p.ownerEquipmentItem[], totems: p.ownerEquipmentItem[] | null, magicCircles: p.ownerMagicCircles | null): void;
+    ownerEquipment(items: p.ownerEquipmentItem[], totems: p.ownerEquipmentItem[] | null, magicCircles: p.ownerMagicCircles | null, comboCard: p.comboCardStep[] | null): void;
     ownerExtraSets(extraSets: p.ownerExtraSets): void;
     ownerReads(reads: p.ownerReads): void;
     ownerAstrology(astrology: p.ownerAstrology): void;
@@ -76,7 +76,7 @@ export function dispatchEvents(events: p.eventBase[], sink: EventSink): void {
                 break;
             case p.eventIdOwnerEquipment: {
                 const e = event as p.eventOwnerEquipment;
-                sink.ownerEquipment(e.Items, e.Totems ?? null, e.MagicCircles ?? null);
+                sink.ownerEquipment(e.Items, e.Totems ?? null, e.MagicCircles ?? null, e.ComboCard ?? null);
                 continue;
             }
             case p.eventIdOwnerExtraSets: {

@@ -66,7 +66,7 @@ describe('chartTransport in the browser', () => {
 });
 
 describe('chartTransport on desktop', () => {
-    it('goes through the Wails bridge', async () => {
+    it('goes through the desktop bridge', async () => {
         env.desktop = true;
         chartEmit('x', 5);
         await chartOn('x', () => {});

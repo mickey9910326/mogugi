@@ -1,36 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
-import { captureStatus } from '@/store';
-import { fetchCaptureStatus } from '@/lib/captureStatus';
-import { isDesktop } from '@/lib/runtimeEnv';
+import { openExternal } from '@/lib/openExternal';
+import { NPCAP_URL, useCaptureChecks } from './useSettings';
 
 const props = defineProps<{ connected: boolean }>();
-
-const NPCAP_URL = 'https://npcap.com';
-
-// Unknown status shows as all-false until the socket or the fetch reports.
-const status = computed(() => captureStatus.value ?? {
-    npcapOk: false, gameDetected: false, capturing: false, lastPacketAt: 0,
-});
-const checks = computed(() => [
-    { label: '後端已連線', ok: props.connected, dim: false },
-    { label: 'Npcap 已安裝', ok: status.value.npcapOk, dim: false },
-    { label: '偵測到遊戲連線', ok: status.value.gameDetected, dim: !props.connected },
-    { label: '正在擷取封包', ok: status.value.capturing, dim: !props.connected },
-]);
-
-onMounted(async () => {
-    if (captureStatus.value) return;
-    const s = await fetchCaptureStatus();
-    if (s && !captureStatus.value) captureStatus.value = s;
-});
-
-
-// The Wails WebView cannot open external pages itself; hand the URL to the OS browser.
-function openNpcap() {
-    if (isDesktop()) void import('@wailsio/runtime').then(rt => rt.Browser.OpenURL(NPCAP_URL));
-    else window.open(NPCAP_URL, '_blank', 'noopener');
-}
+const { checks } = useCaptureChecks(() => props.connected);
 </script>
 
 <template>
@@ -38,7 +11,7 @@ function openNpcap() {
     <h2>封包擷取（Npcap）</h2>
     <p class="npcap">
       mogugi 需要 Npcap 才能讀取「瑪奇」的網路封包；若下方顯示未安裝，請到
-      <a href="#" data-npcap @click.prevent="openNpcap">{{ NPCAP_URL }}</a>
+      <a href="#" data-npcap @click.prevent="openExternal(NPCAP_URL)">{{ NPCAP_URL }}</a>
       下載安裝（預設選項即可），安裝後重新啟動 mogugi。
     </p>
     <ul class="checks">

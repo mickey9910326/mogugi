@@ -1083,6 +1083,17 @@ describe('EquipmentTab', () => {
             row('長劍').dispatchEvent(ev()); await nextTick();
             expect(menu()).toEqual(['複製物品名']);
         });
+        it('names the buffs that are taken out of the unknown attack', async () => {
+            ownerStats.value = panel({ parts: { attackMin: [115], attackMax: [230] } });
+            ownerEquipment.value = [worn(8, 1)];
+            ownerConditions.value = [{ id: 516, params: 'SOP_DMG_MINMAX:4:15;', temp: true }, { id: 63, params: '', temp: true }];
+            await mountTab();
+            expect(q('[data-buffs]').textContent!.trim()).toBe('身上有攻擊力增加、覺醒 15%，最大傷害與最小傷害的未知差值已經扣掉這些增益，其他欄位沒有扣。');
+            ownerConditions.value = [];
+            await nextTick();
+            expect(qa('[data-buffs]')).toEqual([]);
+        });
+
         it('puts the unsorted remainder above the stat row without adding it', async () => {
             const zero = { life: 0, mana: 0, stamina: 0, defense: 0, protection: 0 };
             ownerStats.value = panel({

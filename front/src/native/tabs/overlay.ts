@@ -1,0 +1,593 @@
+// The overlay settings tab; the same choices and rules as the Vue files in desktop/tabs/overlay.
+import { computed, ref, shallowRef } from 'vue';
+import { useOverlayState } from '@/desktop/overlay/useOverlayState';
+import { overlaySettings } from '@/desktop/overlay/overlayLink';
+import { ARCANA, toggleArcana } from '@/desktop/tabs/overlay/arcanaChoices';
+import { HOTKEY_INVALID, hotkeyKey, slintKey } from '@/desktop/tabs/overlay/hotkeyKeys';
+import { ARRANGE, CD_NAMES, followOptions, GAP, namesOptions } from '@/desktop/tabs/overlay/lookChoices';
+import { PICKER_TAG, searchPicks, type PickerItem, type PickerMark } from '@/desktop/tabs/overlay/pickerItems';
+import {
+    addedCond, COND_MODES, defaultSentence, editedCond, JOINS, kindPatch, KINDS, placeholders, removedCond, TARGETS,
+} from '@/desktop/tabs/overlay/ruleEdit';
+import { DEFAULT_CC_ID, parseTimes, ruleSummary } from '@/desktop/tabs/overlay/ruleSummary';
+import type { FrameBlockView, MoveTo } from '@/desktop/tabs/overlay/sectionLayout';
+import { pickSize, sizeOptions, sizePx, typedSize, type SizeValue } from '@/desktop/tabs/overlay/sizeChoices';
+import { ALERT_SIZES, setAlerts, setVoice, useAlertsSettings } from '@/desktop/tabs/overlay/useAlertsSettings';
+import { useCcSettings } from '@/desktop/tabs/overlay/useCcSettings';
+import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCooldownSettings';
+import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
+import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
+import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
+import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
+import { useShareImport } from '@/desktop/tabs/overlay/useShareImport';
+import { useContextMenu } from '@/desktop/ui/useContextMenu';
+import type { MemberKey } from '@/lib/memberFilter';
+import { ownerCharacterName, condNameMap } from '@/store';
+import { availableCCs } from '@/lib/ccTracking';
+import { COMPONENT_NAMES } from '@/lib/overlayComponents';
+import {
+    DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, TEXT_PX,
+    type CcItem, type CcLook, type CcSectionId, type CooldownLook, type PanelBg, type SectionId, type SizePresets,
+} from '@/lib/overlaySections';
+import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
+import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
+import { DEFAULT_BG, type AlertRule } from '@/lib/overlaySettings';
+import { ccName } from '@/lib/util';
+import { at } from '../menus';
+import { onActions, publish } from '../view';
+import { mount } from '../vue';
+import type { TabSetup } from './index';
+
+type Page = 'general' | 'dps' | SectionId | 'alerts';
+const PAGES: { id: Page; label: string }[] = [
+    { id: 'general', label: '通用' }, { id: 'dps', label: '簡易戰鬥資訊' }, { id: 'ccBoss', label: 'BOSS CC' },
+    { id: 'ccSelf', label: '自身 CC' }, { id: 'ccParty', label: '隊伍 CC' }, { id: 'cooldown', label: '技能冷卻' },
+    { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
+];
+const PICKER_VIEWS = ['圖示', '清單'];
+const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
+const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
+const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
+
+export const overlay: TabSetup = active => {
+    const { state, setLocked, setHotkey, restartElevated, setHidden, setVisibleHotkey } = useOverlayState();
+    const o = { active, every: 0 };
+    const menu = useContextMenu();
+
+    // --- the open page; its logic lives only while it is shown, like the Vue page under v-if ---
+    const page = ref<Page>('general');
+    const detail = ref(false);
+    const makePage = (id: Page) => mount(() => ({
+        id,
+        members: id === 'general' ? useMemberFilter() : null,
+        dps: id === 'dps' ? useDpsSettings() : null,
+        cc: id === 'ccBoss' || id === 'ccSelf' || id === 'ccParty' || id === 'burst' || id === 'misc'
+            ? useCcSettings(() => id as CcSectionId) : null,
+        cd: id === 'cooldown' ? useCooldownSettings() : null,
+        alerts: id === 'alerts' ? useAlertsSettings() : null,
+    }));
+    let mounted = makePage('general');
+    const ctx = shallowRef(mounted.value);
+    function openPage(id: Page) {
+        if (id === page.value) return;
+        mounted.scope.stop();
+        mounted = makePage(id);
+        page.value = id;
+        query.value = '';
+        ccPick.value = '';
+        ctx.value = mounted.value;
+    }
+    publish('overlay.page', () => ({
+        pages: labels(PAGES), page: PAGES.findIndex(p => p.id === page.value), detail: detail.value,
+    }), o);
+
+    // --- lock bar ---
+    const listen = ref(0);
+    const invalid = ref('');
+    const stopListening = () => { listen.value = 0; invalid.value = ''; };
+    publish('overlay.bar', () => {
+        const s = state.value;
+        return {
+            locked: s?.locked ?? true, hotkey: s?.hotkey ?? '', hotkeyError: s?.hotkeyError ?? '',
+            notElevated: s?.elevated === false, elevateError: s?.elevateError ?? '',
+            hidden: s?.hidden ?? false, visibleHotkey: s?.visibleHotkey ?? '', visibleHotkeyError: s?.visibleHotkeyError ?? '',
+            unlicensed: !!s && !s.licensed, noGame: !!s && !s.gameFound,
+            listen: listen.value, invalid: invalid.value,
+        };
+    }, o);
+
+    // --- 通用 ---
+    const rgb = (hex: string) => parseInt(hex.slice(1), 16);
+    publish('overlay.general', () => {
+        const c = ctx.value.members;
+        if (!c) return null;
+        const g = overlaySettings.value.general;
+        const member = (name: string, label: string, isSelf: boolean, cells: Record<MemberKey, unknown>) => ({
+            name, label, cells: MEMBER_COLS.map(col => ({ on: cells[col.key] === true, disabled: c.disabled(name, col.key, isSelf) })),
+        });
+        return {
+            scale: overlaySettings.value.scale, tenths: g.tenths ?? false, tenthsInfo: TENTHS_INFO,
+            bg: { own: true, color: rgb(g.bg.color), hex: g.bg.color, alpha: g.bg.alpha, pad: g.bg.pad ?? DEFAULT_PAD },
+            colors: COLORS.map(x => ({ key: x.key, label: x.label, color: rgb(g[x.key]), hex: g[x.key] })),
+            columns: labels(MEMBER_COLS),
+            party: c.rows.value.map(r => member(r.name, r.isSelf ? `${r.name}（自身）` : r.name, r.isSelf, c.stored(r.name))),
+            filtered: overlaySettings.value.members.map(m => member(m.name, m.name, m.name === ownerCharacterName.value, m)),
+        };
+    }, o);
+
+    // --- shared look fields ---
+    const sizeView = (v: SizeValue, presets: SizePresets) => {
+        const options = sizeOptions(presets);
+        return { options: labels(options), index: indexOf(options, v.size), px: `${sizePx(v, presets)}`, custom: v.size === 'c' };
+    };
+    const bgView = (bg: PanelBg | null) => {
+        const fallback = overlaySettings.value.general.bg;
+        const v = bg ?? fallback;
+        return { own: !!bg, color: rgb(v.color), hex: v.color, alpha: v.alpha, pad: v.pad ?? fallback.pad ?? DEFAULT_PAD };
+    };
+    /** A panel background after one of its controls changed. */
+    function bgPatch(bg: PanelBg | null, field: string, value: string): PanelBg | null {
+        if (field === 'bgMode') return value === '1' ? { ...overlaySettings.value.general.bg } : null;
+        if (!bg) return null;
+        if (field === 'bgColor') return { ...bg, color: value };
+        if (field === 'bgAlpha') return { ...bg, alpha: Number(value) };
+        return { ...bg, pad: Number(value) };
+    }
+
+    // --- 簡易戰鬥資訊 ---
+    publish('overlay.dps', () => {
+        const c = ctx.value.dps;
+        if (!c) return null;
+        const d = c.d.value;
+        return {
+            font: sizeView({ size: d.font, px: d.fpx }, DPS_FONT_PX),
+            rows: c.rows.value, fewest: c.rows.value <= MIN_ROWS, most: c.rows.value >= MAX_ROWS,
+            bg: bgView(d.bg),
+            columns: COLUMNS.map(x => ({ key: x.key, label: x.label, on: d.columns[x.key] })),
+            top: TOP.map(x => ({ key: x.key, label: x.label, on: d.top[x.key] })),
+        };
+    }, o);
+
+    // --- CC and cooldown pages ---
+    const lookView = (f: FrameBlockView, section: SectionId, mainTitle: string) => {
+        const l = f.look;
+        const cooldown = section === 'cooldown';
+        const names = cooldown ? CD_NAMES : namesOptions(section as CcSectionId);
+        return {
+            follow: f.follow === null ? -1 : f.follow ? 0 : 1, followOptions: labels(followOptions(section, mainTitle)),
+            titleOn: l.title, titleText: l.titleText, placeholder: COMPONENT_NAMES[section],
+            size: sizeView({ size: l.size, px: l.px }, ICON_SIZE_PX), text: sizeView({ size: l.text, px: l.tpx }, TEXT_PX),
+            namesLabel: cooldown ? '顯示名字' : section === 'burst' ? '' : '圖示下方', names: labels(names),
+            namesIndex: indexOf(names, cooldown ? ((l as CooldownLook).names ? 'on' : 'off') : (l as CcLook).names),
+            arranged: section === 'ccParty' || cooldown, arrange: indexOf(ARRANGE, l.arrange), gap: indexOf(GAP, l.gap),
+            dim: cooldown || section === 'burst' ? -1 : (l as CcLook).dim, bg: bgView(l.bg),
+        };
+    };
+    const chips = (chosen: number[]) => [{ id: 0, label: '不限', on: chosen.length === 0 },
+        ...ARCANA.map(a => ({ id: a.id, label: a.name, on: chosen.includes(a.id) }))];
+    const ccView = (it: CcItem) => ({ key: itemKey(it), iconKind: it.icon.kind, icon: it.icon.id });
+
+    publish('overlay.section', () => {
+        const { cc, cd, id } = ctx.value;
+        const c = cc ?? cd;
+        if (!c) return null;
+        const section = id as SectionId;
+        const blocks = c.blocks.value;
+        const items = (f: FrameBlockView) => {
+                        if (cc) {
+                return section === 'burst' ? [] : cc.itemsOf(f.keys).map(it => {
+                    const open = cc.openId.value === it.id;
+                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open };
+                    if (!open) return view;
+                    return {
+                        ...view, label: it.label,
+                        watch: it.ids.map(w => ({ id: w, label: cc.cc(w), on: it.ids.length > 1 && w !== it.id })),
+                        music: cc.isMusic(it), renew: it.renew, renewText: it.renew ? `身上有${cc.cc(it.renew)}` : '',
+                        warnSec: `${it.warnSec}`, warnHl: it.warnHl, goneHl: it.goneHl,
+                        arcana: chips(it.arcana), mate: section === 'ccParty' ? chips(it.mateArcana) : [],
+                    };
+                });
+            }
+            return cd!.itemsOf(f.keys).map(it => {
+                const open = cd!.openId.value === it.skillId;
+                const view = {
+                    key: itemKey(it), block: f.id, iconKind: 'skill', icon: it.skillId,
+                    name: cd!.nameOf(it.skillId), enabled: it.enabled, open,
+                };
+                return open ? { ...view, secs: `${it.cooldownSec}`, who: indexOf(WHO, it.who), arcana: chips(it.arcana) } : view;
+            });
+        };
+        return {
+            title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
+            blocks: blocks.map(f => ({
+                id: f.id, title: f.title, summary: f.summary, open: f.open, main: f.kind === 'section',
+                look: f.open ? lookView(f, section, blocks[0].title) : undefined, items: items(f),
+            })),
+        };
+    }, o);
+
+    function lookPatch(blockId: string, field: string, value: string) {
+        const { dps, cc, cd, id } = ctx.value;
+        if (dps) {
+            const d = dps.d.value;
+            if (field === 'size' || field === 'px') {
+                const v = { size: d.font, px: d.fpx };
+                const next = field === 'size' ? pickSize(v, sizeOptions(DPS_FONT_PX)[Number(value)].value, DPS_FONT_PX) : typedSize(value, 10, 40);
+                if (next) dps.setFont(next);
+            } else dps.set(x => { x.bg = bgPatch(x.bg, field, value); });
+            return;
+        }
+        const c = cc ?? cd;
+        const block = c?.blocks.value.find(b => b.id === blockId);
+        if (!c || !block) return;
+        const l = block.look;
+        const section = id as SectionId;
+        const patch = (p: Record<string, unknown>) => c.onLook(block.id, { ...l, ...p } as typeof l);
+        const sized = (v: SizeValue, presets: SizePresets, min: number, max: number) =>
+            (field.endsWith('px') ? typedSize(value, min, max) : pickSize(v, sizeOptions(presets)[Number(value)].value, presets));
+        switch (field) {
+            case 'follow': c.onFollow(block.id, value === '0'); break;
+            case 'title': patch({ title: value === '1' }); break;
+            case 'titleText': patch({ titleText: value }); break;
+            case 'names': patch({ names: cd ? value === '0' : namesOptions(section as CcSectionId)[Number(value)].value }); break;
+            case 'arrange': patch({ arrange: ARRANGE[Number(value)].value }); break;
+            case 'gap': patch({ gap: GAP[Number(value)].value }); break;
+            case 'dim': patch({ dim: Number(value) }); break;
+            case 'size': case 'px': {
+                const v = sized({ size: l.size, px: l.px }, ICON_SIZE_PX, 16, 96);
+                if (v) patch({ size: v.size, px: v.px });
+                break;
+            }
+            case 'tsize': case 'tpx': {
+                const v = sized({ size: l.text, px: l.tpx }, TEXT_PX, 9, 24);
+                if (v) patch({ text: v.size, tpx: v.px });
+                break;
+            }
+            default: patch({ bg: bgPatch(l.bg, field, value) });
+        }
+    }
+
+    function itemPatch(key: string, field: string, value: string) {
+        const { cc, cd } = ctx.value;
+        const n = Number(key);
+        const on = value === '1';
+        if (cd) {
+            const it = cd.sec.value.items.find(i => i.skillId === n);
+            if (!it) return;
+            if (field === 'open') cd.openId.value = cd.openId.value === n ? null : n;
+            else if (field === 'reset') cd.reset(n);
+            else if (field === 'remove') cd.remove(it);
+            else if (field === 'secs') cd.setSecs(n, value);
+            else if (field === 'enabled') cd.setItem(n, x => { x.enabled = on; });
+            else if (field === 'who') cd.setItem(n, x => { x.who = WHO[Number(value)].value; });
+            else if (field === 'arcana') cd.setItem(n, x => { x.arcana = value === '0' ? [] : toggleArcana(x.arcana, Number(value)); });
+            return;
+        }
+        const it = cc?.sec.value.items.find(i => i.id === n);
+        if (!cc || !it) return;
+        switch (field) {
+            case 'open': cc.openId.value = cc.openId.value === n ? null : n; break;
+            case 'reset': cc.reset(n); break;
+            case 'remove': cc.remove(it); break;
+            case 'label': cc.setLabel(n, value); break;
+            case 'warnSec': cc.setWarnSec(n, value); break;
+            case 'enabled': cc.setItem(n, x => { x.enabled = on; }); break;
+            case 'warnHl': cc.setItem(n, x => { x.warnHl = on; }); break;
+            case 'goneHl': cc.setItem(n, x => { x.goneHl = on; }); break;
+            case 'arcana': cc.setItem(n, x => { x.arcana = value === '0' ? [] : toggleArcana(x.arcana, Number(value)); }); break;
+            case 'mate': cc.setItem(n, x => { x.mateArcana = value === '0' ? [] : toggleArcana(x.mateArcana, Number(value)); }); break;
+            case 'watchDel': cc.setItem(n, x => { x.ids = x.ids.filter(w => w !== Number(value)); }); break;
+            case 'renewDel': cc.setItem(n, x => { x.renew = 0; }); break;
+            case 'icon': case 'alt': case 'renew': query.value = ''; cc.openPicker({ mode: field, id: n }); break;
+        }
+    }
+
+    function moveMenu(p: { key: string; x: number; y: number }) {
+        const [blockId, key] = p.key.split('/');
+        const c = ctx.value.cc ?? ctx.value.cd;
+        const f = c?.blocks.value.find(b => b.id === blockId);
+        if (!c || !f) return;
+        const i = f.keys.indexOf(key);
+        const fixed = f.kind === 'unit';
+        const item = (label: string, to: MoveTo, disabled: boolean) => ({ label, disabled, action: () => c.move(key, to) });
+        menu.open(at(p), [
+            item('往前', { step: -1 }, fixed || i <= 0),
+            item('往後', { step: 1 }, fixed || i >= f.keys.length - 1),
+            'divider',
+            ...c.blocks.value.map(b => item(b.id === f.id ? `${b.title}（目前）` : b.title, { frame: b.id }, b.id === f.id)),
+            'divider',
+            item('＋ 新的框', 'new', fixed),
+        ]);
+    }
+
+    // --- the picker over the page ---
+    const query = ref('');
+    const pickView = ref(0);
+    interface Picking {
+        title: string; items: PickerItem[]; iconKind: string; markOf: (id: number) => PickerMark;
+        sources?: { value: string; label: string }[]; source?: string;
+    }
+    const picking = computed((): Picking | null => {
+        const { cc, cd } = ctx.value;
+        if (cc) {
+            const p = cc.picker.value;
+            return p ? { ...p, source: cc.iconSrc.value } : null;
+        }
+        if (!cd?.picking.value) return null;
+        return { title: '新增技能', items: cd.skills.value, iconKind: 'skill', markOf: cd.markOf, sources: FILTERS, source: cd.filter.value };
+    });
+    const shownPicks = computed(() => (picking.value ? searchPicks(picking.value.items, query.value) : []));
+    publish('overlay.picker', () => {
+        const p = picking.value;
+        if (!p) return null;
+        return {
+            open: true, title: p.title, kind: p.iconKind, views: PICKER_VIEWS, view: pickView.value,
+            sources: labels(p.sources ?? []), source: indexOf(p.sources ?? [], p.source),
+            items: shownPicks.value.map(x => {
+                const mark = p.markOf(x.id);
+                return { id: x.id, name: x.name, sub: x.sub ?? `${x.id}`, tag: PICKER_TAG[mark], added: mark === 'added', cur: mark === 'cur' };
+            }),
+        };
+    }, o);
+    function closePicker() {
+        const { cc, cd } = ctx.value;
+        if (cc) cc.pickCtx.value = null;
+        if (cd) cd.picking.value = false;
+    }
+
+    // --- 提醒 ---
+    /** The CC list open in a rule editor: "ruleId/slot", slot -1 being the watched CC. */
+    const ccPick = ref('');
+    const ccQuery = ref('');
+    const found = computed(() => (ccPick.value ? availableCCs({
+        tracked: [], targetCCIds: [], defaults: [], catalogue: Object.keys(condNameMap.value).map(Number),
+        search: ccQuery.value, nameOf: id => ccName(condNameMap.value, id),
+    }) : null));
+    publish('overlay.alerts', () => {
+        const c = ctx.value.alerts;
+        if (!c) return null;
+        const s = overlaySettings.value;
+        const editor = (r: AlertRule) => {
+            const cc = (id: number, slot: number) => ({
+                id, name: c.nameOf(id), open: ccPick.value === `${r.id}/${slot}`,
+            });
+            return {
+                kind: indexOf(KINDS, r.kind), target: indexOf(TARGETS, r.target), watches: r.kind !== 'periodic',
+                countdown: r.kind === 'countdown', cc: cc(r.ccId, -1), times: r.times.join(', '), every: `${r.every}`,
+                conds: r.conds.map((x, i) => ({ mode: indexOf(COND_MODES, x.mode), cc: cc(x.ccId, i) })),
+                join: indexOf(JOINS, r.join), text: r.text, voice: r.voice, loud: r.loud,
+                textMessage: r.textMessage, voiceMessage: r.voiceMessage, sentence: defaultSentence(r),
+                textHint: `可用 ${placeholders(r)}；留空用預設句`, voiceHint: `可用 ${placeholders(r)}`,
+                keep: `${r.textKeep}`, condFails: r.dismiss.condFails, ccEnds: r.dismiss.ccEnds, replaced: r.dismiss.replaced,
+            };
+        };
+        const f = found.value;
+        return {
+            opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
+            sizes: labels(ALERT_SIZES), size: indexOf(ALERT_SIZES, s.alerts.fontSize),
+            // The first entry is the default voice: the list shows it as the empty choice.
+            voices: c.voiceItems.value.slice(1).map(v => v.title),
+            voice: c.voiceItems.value.findIndex(v => v.value === s.voice.voiceName) - 1,
+            rate: Math.round(s.voice.rate * 10), rateText: `${s.voice.rate.toFixed(1)}x`, volume: s.voice.volume, muted: s.voice.muted,
+            restorable: c.missingDefaults.value.length > 0,
+            kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
+            rules: c.rules.value.map(r => ({
+                id: r.id, enabled: r.enabled, summary: ruleSummary(r, c.nameOf), open: c.editing.value === r.id,
+                editor: c.editing.value === r.id ? editor(r) : undefined,
+            })),
+            found: f ? f.list.map(id => ({ id, label: `${c.nameOf(id)} ${id}` })) : [],
+            foundNote: !f ? '' : f.overflow > 0 ? `還有 ${f.overflow} 筆，請用搜尋縮小範圍` : f.list.length === 0 ? '沒有符合的狀態' : '',
+        };
+    }, o);
+
+    function rulePatch(id: string, field: string, value: string) {
+        const c = ctx.value.alerts;
+        const r = c?.rules.value.find(x => x.id === id);
+        if (!c || !r) return;
+        const on = value === '1';
+        const patch = (p: Partial<AlertRule>) => c.patchRule({ ...r, ...p });
+        const i = Number(value.split(':')[0]);
+        switch (field) {
+            case 'enabled': patch({ enabled: on }); break;
+            case 'edit': c.editing.value = c.editing.value === id ? null : id; ccPick.value = ''; break;
+            case 'remove': c.removeRule(id); break;
+            case 'preview': c.preview(r.voiceMessage || r.textMessage, r.ccId, r.kind); break;
+            case 'kind': patch(kindPatch(r, KINDS[i].value)); break;
+            case 'target': patch({ target: TARGETS[i].value }); break;
+            case 'cc': ccPick.value = ccPick.value === `${id}/${i}` ? '' : `${id}/${i}`; ccQuery.value = ''; break;
+            case 'times': { const t = parseTimes(value); if (t.length > 0) patch({ times: t }); break; }
+            case 'every': { const n = Math.round(Number(value)); if (n >= 1) patch({ every: Math.min(3600, n) }); break; }
+            case 'keep': { const n = Math.round(Number(value)); if (n >= 1) patch({ textKeep: Math.min(600, n) }); break; }
+            case 'condAdd': patch({ conds: addedCond(r) }); break;
+            case 'condDel': patch({ conds: removedCond(r, i) }); ccPick.value = ''; break;
+            case 'condMode': patch({ conds: editedCond(r, i, { mode: COND_MODES[Number(value.split(':')[1])].value }) }); break;
+            case 'join': patch({ join: JOINS[i].value }); break;
+            case 'text': patch({ text: on }); break;
+            case 'voice': patch({ voice: on }); break;
+            case 'loud': patch({ loud: on }); break;
+            case 'textMessage': patch({ textMessage: value }); break;
+            case 'voiceMessage': patch({ voiceMessage: value }); break;
+            case 'condFails': case 'ccEnds': case 'replaced': patch({ dismiss: { ...r.dismiss, [field]: on } }); break;
+        }
+    }
+    function ccChosen(ccId: number) {
+        const [id, slot] = ccPick.value.split('/');
+        const c = ctx.value.alerts;
+        const r = c?.rules.value.find(x => x.id === id);
+        ccPick.value = '';
+        if (!c || !r) return;
+        const i = Number(slot);
+        c.patchRule(i < 0 ? { ...r, ccId: ccId || DEFAULT_CC_ID } : { ...r, conds: editedCond(r, i, { ccId }) });
+    }
+
+    // --- 匯出／匯入 ---
+    // The window shows the file dialogs: it gets the request here and sends a loaded text back.
+    const file = ref({ n: 0, save: false, name: '', text: '', max: MAX_TEXT });
+    publish('overlay.file', () => file.value, o);
+    const exportOpen = ref(false);
+    const out = useShareExport();
+    publish('overlay.export', () => (exportOpen.value ? {
+        open: true, text: out.text.value, meta: `${out.count.value} 字`,
+        warn: out.tooLong.value ? `${out.count.value} 字，超過 Discord 單則訊息上限；直接貼上會變成 message.txt 附件，對方用「從檔案匯入」即可` : '',
+        copied: out.copied.value,
+    } : null), o);
+
+    const importOpen = ref(false);
+    const imp = useShareImport();
+    publish('overlay.import', () => {
+        if (!importOpen.value) return null;
+        const p = imp.payload.value;
+        const a = imp.applied.value;
+        const step = a ? 2 : p ? 1 : 0;
+        return {
+            open: true, step, error: imp.error.value ? SHARE_ERROR_TEXT[imp.error.value] : '', undone: imp.undone.value,
+            done: !a ? '' : imp.undone.value ? '已復原成匯入前的設定'
+                : `已套用 ${a.regions} 個大區${a.withPos ? `，其中 ${a.withPos} 個連同位置` : ''}`,
+            any: imp.importCount.value > 0,
+            rows: step !== 1 ? [] : REGIONS.map(r => ({
+                id: r.id, label: r.label, sub: regionSummary(p!, r.id) ?? '', take: imp.picks[r.id].import,
+                place: imp.picks[r.id].position, hasPosition: r.hasPosition,
+            })),
+        };
+    }, o);
+    let debounce: ReturnType<typeof setTimeout> | undefined;
+    function resetImport() {
+        clearTimeout(debounce);
+        imp.reset();
+    }
+
+    const flag = (s: string) => s === '1';
+    const split = (s: string): [string, string] => {
+        const i = s.indexOf('=');
+        return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)];
+    };
+    const hex = (s: string) => (/^#?[0-9a-f]{6}$/i.test(s.trim()) ? `#${s.trim().replace('#', '').toLowerCase()}` : null);
+
+    onActions('ovset', {
+        page: (i: number) => { stopListening(); detail.value = true; openPage(PAGES[i].id); },
+        back: () => { detail.value = false; },
+
+        lock: (on: boolean) => { stopListening(); setLocked(on); },
+        hide: (on: boolean) => { stopListening(); setHidden(on); },
+        restart: () => restartElevated(),
+        listen: (i: number) => { listen.value = i; invalid.value = ''; },
+        key: ([text, mods]: [string, string]) => {
+            if (!listen.value) return;
+            const [ctrl, alt, shift, meta] = [...mods].map(flag);
+            const r = hotkeyKey(slintKey(text, ctrl, alt, shift, meta));
+            if (r.do === 'wait') return;
+            if (r.do === 'invalid') { invalid.value = HOTKEY_INVALID; return; }
+            const which = listen.value;
+            stopListening();
+            if (r.do === 'set') (which === 1 ? setHotkey : setVisibleHotkey)(r.hotkey);
+        },
+        listenStop: (i: number) => { if (listen.value === i) stopListening(); },
+
+        check: ([target, v]: [string, string]) => {
+            const [name, key] = split(target);
+            const on = flag(v);
+            if (name === 'tenths') setTenths(on);
+            else if (name === 'column') ctx.value.dps?.set(x => { x.columns[key as keyof typeof x.columns] = on; });
+            else if (name === 'top') ctx.value.dps?.set(x => { x.top[key as keyof typeof x.top] = on; });
+            else if (name === 'muted') setVoice(x => { x.muted = on; });
+        },
+        slide: ([target, v]: [string, string]) => {
+            const n = Number(v);
+            if (target === 'scale') setScale(n);
+            else if (target === 'alpha') setGeneral(g => { g.bg.alpha = n; });
+            else if (target === 'pad') setGeneral(g => { g.bg.pad = n; });
+            else if (target === 'opacity') setAlerts(a => { a.opacity = n; });
+            else if (target === 'rate') setVoice(x => { x.rate = n / 10; });
+            else if (target === 'volume') setVoice(x => { x.volume = n; });
+        },
+        color: ([target, v]: [string, string]) => {
+            const c = hex(v);
+            if (!c) return;
+            const [name, key] = split(target);
+            if (name === 'general') setGeneral(g => { g.bg.color = c; });
+            else if (name === 'tone') setGeneral(g => { g[key as 'warn' | 'gone' | 'ok'] = c; });
+            else if (name === 'alerts') setAlerts(a => { a.bg = c; });
+            else if (name === 'panel') lookPatch(key, 'bgColor', c);
+        },
+        resetBg, resetColors,
+
+        member: ([name, i]: [string, string]) => {
+            const c = ctx.value.members;
+            if (!c) return;
+            const key = MEMBER_COLS[Number(i)].key;
+            c.set(name, key, !c.stored(name)[key]);
+        },
+        memberSort: (p: { from: number; to: number }) => ctx.value.members?.move(p.from, p.to),
+        memberRemove: (name: string) => ctx.value.members?.remove(name),
+
+        rows: (by: number) => ctx.value.dps?.stepRows(by),
+        resetLook: () => ctx.value.dps?.resetLook(),
+
+        look: ([id, change]: [string, string]) => lookPatch(id, ...split(change)),
+        fold: (id: string) => (ctx.value.cc ?? ctx.value.cd)?.toggle(id),
+        resetFrame: (id: string) => (ctx.value.cc ?? ctx.value.cd)?.onReset(id),
+        item: ([key, change]: [string, string]) => itemPatch(key, ...split(change)),
+        moveMenu,
+        add: () => {
+            query.value = '';
+            ctx.value.cc?.openPicker({ mode: 'add' });
+            ctx.value.cd?.openPicker();
+        },
+        pickQuery: (s: string) => { query.value = s; },
+        pickView: (i: number) => { pickView.value = i; },
+        pickSource: (i: number) => {
+            const { cc, cd } = ctx.value;
+            if (cc) cc.iconSrc.value = i === 1 ? 'skill' : 'cc';
+            if (cd) cd.filter.value = i === 1 ? 'arcana' : 'all';
+        },
+        pick: (id: number) => {
+            const p = picking.value;
+            if (!p || p.markOf(id) === 'added') return;
+            const { cc, cd } = ctx.value;
+            cc?.onPick(id);
+            cd?.onPick(id);
+        },
+        pickClose: closePicker,
+
+        alertSize: (i: number) => setAlerts(a => { a.fontSize = ALERT_SIZES[i].value; }),
+        voiceName: (i: number) => {
+            const v = ctx.value.alerts?.voiceItems.value[i];
+            if (v) setVoice(x => { x.voiceName = v.value; });
+        },
+        tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
+        addRule: () => ctx.value.alerts?.addRule(),
+        restoreRules: () => ctx.value.alerts?.restoreDefaults(),
+        rule: ([id, change]: [string, string]) => rulePatch(id, ...split(change)),
+        ccQuery: (s: string) => { ccQuery.value = s; },
+        ccPick: ccChosen,
+
+        exportOpen: () => { stopListening(); exportOpen.value = true; void out.refresh(); },
+        exportClose: () => { exportOpen.value = false; out.reset(); },
+        copy: () => out.copy(),
+        save: () => { file.value = { ...file.value, n: file.value.n + 1, save: true, name: shareFileName(new Date()), text: out.text.value }; },
+
+        importOpen: () => { stopListening(); importOpen.value = true; },
+        importClose: () => { importOpen.value = false; resetImport(); },
+        importText: (s: string) => {
+            imp.text.value = s;
+            clearTimeout(debounce);
+            debounce = setTimeout(() => { void imp.parse(s); }, 200);
+        },
+        importFile: () => {
+            clearTimeout(debounce);
+            file.value = { ...file.value, n: file.value.n + 1, save: false, name: '', text: '' };
+        },
+        // An empty answer means the file could not be read; too long a one is not even sent.
+        fileText: (s: string) => { if (importOpen.value) void imp.parse(s, imp.claim()); },
+        fileBig: () => { if (importOpen.value) imp.error.value = 'tooBig'; },
+        repaste: () => imp.repaste(),
+        importAll: (on: boolean) => imp.setAll('import', on),
+        positionAll: (on: boolean) => imp.setAll('position', on),
+        region: ([id, col]: [string, string]) => {
+            const p = imp.picks[id as RegionId];
+            if (col === 'import') { p.import = !p.import; imp.onImportToggle(id as RegionId); } else p.position = !p.position;
+        },
+        apply: () => imp.apply(),
+        undo: () => imp.undo(),
+    });
+};

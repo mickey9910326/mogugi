@@ -5,6 +5,7 @@ import { mount, flushPromises, VueWrapper } from '@vue/test-utils';
 import RecordsTab from './RecordsTab.vue';
 import DContextMenu from '../../ui/DContextMenu.vue';
 import { useContextMenu } from '../../ui/useContextMenu';
+import { useToast } from '../../ui/useToast';
 import { LICENSE_GUARD_KEY, SESSION_KEY, TAB_SWITCH_KEY } from '../../session';
 import { LicenseRequiredError } from '@/lib/configApi';
 import type { BattleRecord } from '@/lib/battleFilter';
@@ -135,6 +136,16 @@ describe('RecordsTab', () => {
         expect(call[0]).toBe('/api/battles/delete?file=c.ndjson');
         expect(call[1].method).toBe('POST');
         expect(bodyRows()).toHaveLength(2);
+    });
+
+    it('the first click tells how many fights go with the file', async () => {
+        fetchMock.mockImplementation(async () => new Response(JSON.stringify({
+            battles: [{ ...DATA[0], fights: [...DATA[0].fights!, ...DATA[1].fights!] }],
+        })));
+        mountTab();
+        await flushPromises();
+        document.querySelector<HTMLElement>('[data-act="delete"]')!.click();
+        expect(useToast().items.at(-1)?.text).toContain('含同檔的 2 場');
     });
 
     it('armed delete lapses after 4 seconds', async () => {

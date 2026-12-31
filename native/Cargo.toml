@@ -1,0 +1,55 @@
+[package]
+name = "mogugi-native"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[lib]
+name = "mogugi_native"
+
+[[bin]]
+name = "mogugi-ui"
+path = "src/main.rs"
+
+[dependencies]
+clipboard-win = "5"
+flate2 = "1"
+# Only to tell it how the screen's color stripes lie; it is the renderer Slint uses.
+i-slint-renderer-software = "=1.19.1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+paste = "1"
+raw-window-handle = "0.6"
+rquickjs = "0.15"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+# Software rendering only: a GPU context alone costs about 95 MB per process.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "system-tray", "serde", "unstable-winit-030"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+ureq = { version = "3", default-features = false }
+windows = { version = "0.62", features = ["Win32_Graphics_DirectWrite", "Win32_Media_Speech", "Win32_System_Com"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Memory",
+    "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winresource = "0.1"
+slint-build = "1.19"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# The code Slint generates is huge and hardly ever hot; this saves 7 MB.
+[profile.release.package.mogugi-native]
+opt-level = "s"
+
+# Upstream has no bindings for 32-bit Windows; only that file is added.
+[patch.crates-io]
+# Text as smooth as in the old window: exact sizes, contrast, color stripes. See its README.
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
+rquickjs-sys = { path = "vendor/rquickjs-sys" }

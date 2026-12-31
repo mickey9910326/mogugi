@@ -1,49 +1,17 @@
 <script setup lang="ts">
 import DiscordIcon from '../../ui/DiscordIcon.vue';
-import { ref } from 'vue';
-import { copyWithFallback } from '@/lib/captureStatus';
 import DButton from '../../ui/DButton.vue';
-import { useContextMenu } from '../../ui/useContextMenu';
-import { useToast } from '../../ui/useToast';
-import { useUpdateStatus } from '@/lib/updateStatus';
+import { DISCORD_URL, useAbout } from './useAbout';
 
 const version = __APP_VERSION__;
-const DISCORD_URL = 'https://discord.gg/pJQsN4HgsD';
-const ctx = useContextMenu();
-const toast = useToast();
-const { status, check } = useUpdateStatus();
-const checking = ref(false);
-async function checkNow() {
-    checking.value = true;
-    const s = await check();
-    checking.value = false;
-    if (!s || s.state === 'error') toast.show('檢查更新失敗');
-    else if (s.state !== 'available') toast.show('已是最新版本');
-}
-
-async function copy(text: string) {
-    toast.show(await copyWithFallback(text) === 'copied' ? '已複製' : '複製失敗');
-}
-const discordCopied = ref(false);
-async function shareDiscord() {
-    if (await copyWithFallback(DISCORD_URL) === 'copied') {
-        discordCopied.value = true;
-        setTimeout(() => { discordCopied.value = false; }, 2000);
-    } else toast.show('複製失敗');
-}
-function versionMenu(e: MouseEvent) {
-    ctx.open(e, [{ label: '複製版本', action: () => copy(`mogugi v${version}`) }]);
-}
-function discordMenu(e: MouseEvent) {
-    ctx.open(e, [{ label: '複製 Discord 連結', action: () => copy(DISCORD_URL) }]);
-}
+const { status, checking, checkNow, discordCopied, shareDiscord, openLicenses, versionMenu, discordMenu } = useAbout();
 </script>
 
 <template>
   <div class="about-tab">
     <section class="about" data-about>
       <h2>關於</h2>
-      <div class="title" data-version @contextmenu="versionMenu">
+      <div class="title" data-version @contextmenu="versionMenu($event, version)">
         mogugi <span class="ver">v{{ version }}</span>
       </div>
 
@@ -70,6 +38,7 @@ function discordMenu(e: MouseEvent) {
           <DiscordIcon />
           {{ discordCopied ? '已複製連結' : '分享 Discord 連結' }}
         </DButton>
+        <DButton data-licenses @click="openLicenses">第三方授權</DButton>
       </div>
     </section>
   </div>
@@ -86,5 +55,5 @@ function discordMenu(e: MouseEvent) {
 .credit p { margin: var(--space-2) 0; }
 .lang { color: var(--c-text-dim); font-size: var(--fs-sm); }
 .dim { color: var(--c-text-dim); font-size: var(--fs-sm); }
-.row { margin-top: var(--space-3); }
+.row { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
 </style>

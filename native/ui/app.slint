@@ -1,0 +1,64 @@
+import { Theme, GameIcons, Cc, Act, Plot, Tick, Tips, TipVm, Cell } from "widgets.slint";
+import { BattleTab } from "tabs/battle.slint";
+export { BattleBar, TargetRow, BossVm, GridLine, ChartLine, ChartLane, ChartVm, ZoomVm, CoveragePart, CoverageVm, SkillGroup, SkillVm, PlayerRowVm, ColumnVm, PlayersVm, DropVm, PersonDrops, RewardsVm, PopGroup, PopVm, Battle, BattleShot } from "tabs/battle.slint";
+export { SetView, SetGeneral, SetOffer, SetCcGroup, SetColumns, SetOwner, SetSkillCc, BattleSet } from "tabs/battle-settings.slint";
+import { RecordsTab } from "tabs/records.slint";
+export { RecordIcon, RecordLine, DetailPlayer, ChestLine, DetailVm, RecordColumn, RecordHead, FilterOptions, ColumnToggle, RecordsBar, RecordsState, DateVm, Records } from "tabs/records.slint";
+import { DropsTab } from "tabs/drops.slint";
+export { DropLineVm, DropsBar, Drops } from "tabs/drops.slint";
+import { ChatTab } from "tabs/chat.slint";
+export { ChatMark, ChatRowVm, ChatListVm, ChatDay, ChatSideVm, ChatBarVm, ChatChip, ChatChipLine, ChatFilterVm, ChatKindRow, ChatTableVm, ChatContributeVm, Chat } from "tabs/chat.slint";
+import { CharactersTab } from "tabs/characters.slint";
+export { CharChip, CharEquip, CharRow, CharListVm, Characters } from "tabs/characters.slint";
+import { ItemsTab } from "tabs/items.slint";
+export { ItemOption, ItemFilter, ItemChip, ItemExcludes, ItemBar, ItemColumn, ItemTable, ItemLine, Items } from "tabs/items.slint";
+import { EquipmentTab } from "tabs/equipment.slint";
+export { EqTop, EqRead, EqGuide, EqCode, EqFolds, EqInfo, EqStat, EqStatGroup, EqStats, EqSlot, EqSlotRow, EqSource, EqBoard, EqLine, EqDetail, EqColumn, EqRow, EqTable, EqPart, EqEffect, EqChart, EqCard, EqCardGroup, EqTrait, EqName, EqExtra, Equipment } from "tabs/equipment.slint";
+import { OverlayTab } from "tabs/overlay.slint";
+export { OverlayPage, OsPage, OsBar, OsMemberCell, OsMember, OsColor, OsBg, OsGeneral, OsSize, OsNamed, OsDps, OsLook, OsChip, OsItem, OsBlock, OsSection, OsPick, OsPicker, OsCc, OsCond, OsEditor, OsRule, OsFound, OsAlerts, OsExport, OsRegion, OsImport } from "tabs/overlay.slint";
+import { SettingsTab } from "tabs/settings.slint";
+export { SetCheck, SettingsVm, SettingsPage } from "tabs/settings.slint";
+import { AboutTab } from "tabs/about.slint";
+export { AboutVm, About } from "tabs/about.slint";
+import { ShellFrame, ShellOverlays, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm } from "shell.slint";
+import { Tray } from "tray.slint";
+export { ChartWindow, ChartVms, SkStat, SkHead, SkCond, SkGroup, SkNumber, SkLine, SkGroups, SkSide, SkSlot, SkColumns, SkHit, SkList, CondVm, CondRow, PickItem, PickSection, PickVm } from "charts.slint";
+export { OverlayWindow, OverlayEditor, OverlayInput, OvRect, OvText, OvTile, OvPath, OvLayer, OvEdit, OvCell, OvMember } from "overlay.slint";
+
+export { Theme, GameIcons, Act, Plot, Tick, Tips, TipVm, Cell, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm, Tray }
+
+export component MainWindow inherits Window {
+    title: Shell.app.phase != "ready" ? "mogugi"
+        : "mogugi v" + Shell.version + "　" + Shell.app.status + (Shell.app.owner == "" ? "" : "　" + Shell.app.owner);
+    no-frame: true;
+    // For the taskbar; the title bar has a light of its own.
+    icon: Shell.app.phase != "ready" ? @image-url("assets/tray.png")
+        : Shell.app.tone == "ok" ? @image-url("assets/state-ok.png")
+        : Shell.app.tone == "warn" ? @image-url("assets/state-warn.png")
+        : Shell.app.tone == "err" ? @image-url("assets/state-err.png")
+        : @image-url("assets/state-idle.png");
+    preferred-width: 1180px;
+    preferred-height: 800px;
+    min-width: 720px;
+    min-height: 480px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 15px;
+    private property <length> dot: 1phx;
+    init => { Cc.dot = self.dot; }
+    changed dot => { Cc.dot = self.dot; }
+    ShellFrame {
+        // One line per tab; only the open one exists.
+        if Shell.app.phase == "ready" && Shell.app.tab == "battle": BattleTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "records": RecordsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "drops": DropsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "chat": ChatTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "characters": CharactersTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "items": ItemsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "equipment": EquipmentTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "overlay": OverlayTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "settings": SettingsTab {}
+        if Shell.app.phase == "ready" && Shell.app.tab == "about": AboutTab {}
+    }
+    ShellOverlays { width: root.width; height: root.height; }
+}

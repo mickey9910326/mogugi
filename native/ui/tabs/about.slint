@@ -1,0 +1,131 @@
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { Act, Btn, Dim, DiscordMark, Label, Theme, TipArea } from "../widgets.slint";
+import { Shell } from "../shell.slint";
+
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct AboutVm { app: string, data: string, disabled: bool, checking: bool, copied: bool }
+
+export global About {
+    in property <AboutVm> page;
+}
+
+component DiscordButton inherits Rectangle {
+    in property <string> text;
+    height: 32px;
+    horizontal-stretch: 0;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    background: hit.has-hover ? Theme.line : Theme.surface-2;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { Act.run("about.share"); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            DiscordMark {}
+        }
+        Label { text: root.text; overflow: clip; }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { Act.run("about.share"); return accept; }
+            reject
+        }
+    }
+    hit := TipArea {
+        tip-key: "discord:";
+        mouse-cursor: pointer;
+        clicked => { Act.run("about.share"); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Act.at("about.discordMenu", "", self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component Credit inherits VerticalLayout {
+    in property <string> lang;
+    in property <string> lead;
+    in property <string> from;
+    in property <string> tail;
+    in property <string> thanks;
+    spacing: 4px;
+    padding-bottom: 16px;
+    Dim { text: root.lang; }
+    HorizontalLayout {
+        alignment: start;
+        Text { text: root.lead; color: Theme.text; font-size: Theme.md; }
+        Text { text: root.from; color: Theme.text; font-size: Theme.md; font-weight: 700; }
+        Text { text: root.tail; color: Theme.text; font-size: Theme.md; }
+    }
+    Dim { text: root.thanks; }
+}
+
+export component AboutTab inherits Rectangle {
+    ScrollView {
+        content-width: self.visible-width;
+        // Without it a short window squeezes the Slint badge instead of scrolling.
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            alignment: start;
+            padding: Theme.page;
+            HorizontalLayout {
+                alignment: start;
+                VerticalLayout {
+                    width: min(738px, root.width - 45px);
+                    Label { text: "關於"; font-size: Theme.lg; font-weight: 700; height: 35px; }
+                    Rectangle {
+                        height: 39px;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 5px;
+                            Text { text: "mogugi"; color: Theme.text; font-size: Theme.lg; }
+                            VerticalLayout {
+                                alignment: start;
+                                padding-top: 3px;
+                                Text { text: "v" + Shell.version; color: Theme.dim; font-size: Theme.sm; }
+                            }
+                        }
+                        TouchArea {
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                                    Act.at("about.versionMenu", Shell.version, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        padding-bottom: 16px;
+                        // The title has this version already; only a different one is news.
+                        if About.page.app != "" && About.page.app != "程式版本 v" + Shell.version: Label { text: About.page.app; }
+                        if About.page.data != "": Label { text: About.page.data; }
+                        if About.page.disabled: Dim { text: "開發版，不檢查更新"; }
+                        if About.page.app != "" && !About.page.disabled: HorizontalLayout {
+                            alignment: start;
+                            Btn { text: "檢查更新"; enabled: !About.page.checking; clicked => { Act.run("about.check"); } }
+                        }
+                    }
+                    Credit { lang: "中文"; lead: "本專案 fork 自 "; from: "prilus/dilmatulgi"; tail: "，並在其基礎上進行二次開發。"; thanks: "在此感謝原作者 prilus。"; }
+                    Credit { lang: "English"; lead: "This project is forked from "; from: "prilus/dilmatulgi"; tail: " and further developed on top of it."; thanks: "Thanks to the original author, prilus."; }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        padding-top: 4px;
+                        padding-bottom: 16px;
+                        DiscordButton { text: About.page.copied ? "已複製連結" : "分享 Discord 連結"; }
+                        Btn { text: "第三方授權"; clicked => { Act.run("about.licenses"); } }
+                    }
+                    // Required by the Slint royalty-free licence.
+                    HorizontalLayout { alignment: start; AboutSlint { width: 231px; } }
+                }
+            }
+        }
+    }
+}

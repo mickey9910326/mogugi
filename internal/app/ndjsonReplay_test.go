@@ -434,6 +434,7 @@ func TestDecodeNdjsonOwnerEquipmentProtection(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := strings.NewReplacer("52428800", "0", "144179203", "3", "251", "-5", "254", "-2").Replace(line)
+	want = strings.TrimSuffix(want, "}") + `,"ComboCard":null}` // an older line has none: unread
 	var a, b any
 	if err := json.Unmarshal(got, &a); err != nil {
 		t.Fatal(err)
@@ -462,5 +463,33 @@ func TestDecodeNdjsonOwnerProfileWithoutAwakeningExp(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "awakeningExp") {
 		t.Errorf("re-encoded = %s", raw)
+	}
+}
+
+func TestReplayNdjsonPacesMarkedEvents(t *testing.T) {
+	c, pub, _ := sourceFixture(t)
+	ch := make(chan []event.IEvent, 64)
+	pub.addClient(context.Background(), ch)
+	plain, err := os.ReadFile(writeNdjson(t, damageEvents(3)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(plain)), "\n")
+	lines[1] = `{"Ms":0,` + lines[1][1:]
+	lines[2] = `{"Ms":1500,` + lines[2][1:]
+	file := filepath.Join(t.TempDir(), "paced.ndjson")
+	if err := os.WriteFile(file, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.StopReplay)
+	start := time.Now()
+	if err := c.StartReplay(file, ReplayOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := collectDamage(ch, 2, 5*time.Second); len(got) != 2 || time.Since(start) >= 1500*time.Millisecond {
+		t.Fatalf("%d events before the pause after %v", len(got), time.Since(start))
+	}
+	if got := collectDamage(ch, 1, 5*time.Second); len(got) != 1 || time.Since(start) < 1500*time.Millisecond {
+		t.Fatalf("%d paced events after %v", len(got), time.Since(start))
 	}
 }

@@ -1,5 +1,22 @@
 import * as protocols from '@/protocols';
 
+const ids = new Map<string, string>();
+
+/** One string per id: a raid repeats the same few in every one of its events. */
+function shareIds(events: protocols.eventBase[]): void {
+    if (ids.size > 20_000) ids.clear();
+    const share = (id: string) => {
+        const known = ids.get(id);
+        if (known === undefined) ids.set(id, id);
+        return known ?? id;
+    };
+    for (const e of events as (protocols.eventBase & { TargetId?: string; AttackerId?: string })[]) {
+        e.Id = share(e.Id);
+        if (e.TargetId) e.TargetId = share(e.TargetId);
+        if (e.AttackerId) e.AttackerId = share(e.AttackerId);
+    }
+}
+
 export class SocketClient {
     private socket?: WebSocket;
     private reconnectDelay = 1000;
@@ -34,6 +51,7 @@ export class SocketClient {
 
         s.onmessage = e => {
             const events = JSON.parse(e.data) as protocols.eventBase[];
+            shareIds(events);
             this.onEvent?.(events);
         };
 

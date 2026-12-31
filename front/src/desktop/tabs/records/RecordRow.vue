@@ -1,33 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-    dungeonDisplayName, formatStartedAt, shortStartedAt, splitOwnerArcana, type BattleRow, type PersonalStat,
-} from '@/lib/battleFilter';
+import { dungeonDisplayName, splitOwnerArcana, type BattleRow, type PersonalStat } from '@/lib/battleFilter';
 import { rareDropsOf } from '@/lib/rareDrops';
 import { arcanaIconUrl, arcanaTitle } from '@/lib/arcana';
-import { formatDuration, formatUnixLocal, humanReadableNumber } from '@/lib/util';
+import { formatDuration, humanReadableNumber } from '@/lib/util';
 import ItemIcon from '../../ui/ItemIcon.vue';
 import { musicIconUrl, musicTitle } from '@/lib/battleRecordsView';
+import { dpsTitle, isBest, startTime } from './recordCells';
 
 // One table cell's content for a battle-record row, chosen by column key.
 const props = defineProps<{ row: BattleRow; col: string; stat?: PersonalStat }>();
 
 const split = computed(() => splitOwnerArcana(props.row.players ?? [], props.row.player));
-const isBest = computed(() => !!props.row.ownerDps && props.stat?.bestFile === props.row.key);
-const dpsTitle = computed(() => {
-    const st = props.stat;
-    if (!st || !props.row.ownerDps) return props.row.file;
-    return `同BOSS歷史：最佳 ${humanReadableNumber(st.best)} / 平均 ${humanReadableNumber(st.avg)}（${st.count} 場）`;
-});
-const time = computed(() => props.row.fightStartAt
-    ? formatUnixLocal(props.row.fightStartAt)
-    : formatStartedAt(props.row.startedAtLocal));
+const best = computed(() => isBest(props.row, props.stat));
+const title = computed(() => dpsTitle(props.row, props.stat));
+const time = computed(() => startTime(props.row));
 const rare = computed(() => props.col === 'rareDrop' ? rareDropsOf(props.row) : []);
-const shortTime = computed(() => shortStartedAt(time.value, new Date().getFullYear()));
 </script>
 
 <template>
-  <span v-if="col === 'startedAt'" class="nowrap" :title="time" data-time>{{ shortTime }}</span>
+  <span v-if="col === 'startedAt'" class="nowrap" :title="time.full" data-time>{{ time.short }}</span>
   <span v-else-if="col === 'dungeon'" class="clip" :title="dungeonDisplayName(row.code)" data-dungeon>{{ dungeonDisplayName(row.code) }}</span>
   <span v-else-if="col === 'bossName'" class="clip boss" :title="row.bossName">{{ row.bossName || '-' }}</span>
   <span v-else-if="col === 'duration'" class="nowrap">{{ row.durationSec ? formatDuration(row.durationSec) : '-' }}</span>
@@ -37,8 +29,8 @@ const shortTime = computed(() => shortStartedAt(time.value, new Date().getFullYe
     <template v-else>-</template>
   </span>
   <span v-else-if="col === 'player'" class="clip player" :title="row.player">{{ row.player }}</span>
-  <span v-else-if="col === 'dps'" class="num nowrap" :title="dpsTitle">
-    <i v-if="isBest" class="mdi mdi-star best" title="這場是同 BOSS 的個人最佳" data-best />
+  <span v-else-if="col === 'dps'" class="num nowrap" :title="title">
+    <i v-if="best" class="mdi mdi-star best" title="這場是同 BOSS 的個人最佳" data-best />
     {{ row.ownerDps ? humanReadableNumber(row.ownerDps) : '-' }}
   </span>
   <span v-else-if="col === 'activeDps'" class="num nowrap">

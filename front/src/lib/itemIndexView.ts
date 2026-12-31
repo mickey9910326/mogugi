@@ -31,7 +31,7 @@ export const ITEM_COLUMNS = [
     { title: '效果', key: 'effect' },
     { title: '細工', key: 'metalware' },
     { title: '角色', key: 'entity' },
-    { title: 'Owner', key: 'master' },
+    { title: '主人', key: 'master' },
     { title: '存放處', key: 'storage' },
     { title: '背包', key: 'container' },
     { title: '所在背包編號', key: 'pocket' },
@@ -131,8 +131,8 @@ export interface BuildRowsOptions {
     searchCache?: Map<Holder, string>;
 }
 
-// Filters (query AND entity AND master AND storage, minus excludes) then maps to display rows.
-export function buildRows(holders: Holder[], o: BuildRowsOptions): ItemRow[] {
+// Filters (query AND entity AND master AND storage, minus excludes).
+export function filterHolders(holders: Holder[], o: BuildRowsOptions): Holder[] {
     const sq = parseSearchQuery(o.query ?? '');
     if (sq.kind === 'error') return [];
     const text = (h: Holder) => o.searchCache?.get(h) ?? searchTextOf(h, o.deps);
@@ -151,22 +151,31 @@ export function buildRows(holders: Holder[], o: BuildRowsOptions): ItemRow[] {
             // displayName is the expensive one; only pay for it when items are excluded.
             && !(ex.item.size > 0 && ex.item.has(displayName(h, o.deps))));
     }
-    return hs.map((h, rid) => ({
+    return hs;
+}
+
+/** One display row, without its tooltip. */
+export function rowOf(h: Holder, rid: number, deps: TooltipDeps): ItemRow {
+    return {
         rid,
-        item: displayName(h, o.deps),
+        item: displayName(h, deps),
         itemId: h.id,
-        effect: effectColumnText(h, o.deps.enchantInfoMap),
+        effect: effectColumnText(h, deps.enchantInfoMap),
         entity: h.entity,
         master: h.master,
         storage: storageText(h),
-        container: containerText(h, o.deps),
+        container: containerText(h, deps),
         pocket: h.pocket ?? '',
         bagPocket: h.bagPocket || '',
         qty: h.qty,
         pos: `(${h.x},${h.y})`,
-        metalware: metalwareText(h, o.deps),
-        tip: buildTip(h, o.deps),
-    }));
+        metalware: metalwareText(h, deps),
+        tip: null,
+    };
+}
+
+export function buildRows(holders: Holder[], o: BuildRowsOptions): ItemRow[] {
+    return filterHolders(holders, o).map((h, rid) => ({ ...rowOf(h, rid, o.deps), tip: buildTip(h, o.deps) }));
 }
 
 // Display-ready cell text (CSV export).

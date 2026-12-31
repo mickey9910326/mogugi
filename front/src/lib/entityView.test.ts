@@ -11,7 +11,7 @@ describe('entityView', () => {
         expect(sortedEquip({ equipItemMap: { 1: { PocketType: 5 }, 2: { PocketType: 2 } } } as never).map(c => c.PocketType)).toEqual([2, 5]);
     });
     it('formats body ratios', () => {
-        expect(bodyText({ Height: 1, Weight: 0.5, Upper: 1.234, Lower: 0 })).toBe('h: 1.00 w: 0.50 u: 1.23 l: 0.00');
+        expect(bodyText({ Height: 1, Weight: 0.5, Upper: 1.234, Lower: 0 })).toBe('身高 1.00　體重 0.50　上身 1.23　下身 0.00');
     });
     it('stripId', () => {
         expect(stripId('人類 8001', '?')).toBe('人類');

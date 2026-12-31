@@ -3,7 +3,7 @@ import { conditionStateChanged, SIGNIFICANT_PARAM_KEYS } from './conditionChange
 import type { EntityCondition } from '@/eventActor';
 
 const cc = (CCId: number, Params: Record<string, string> = {}): EntityCondition =>
-    ({ Id: '1', At: 0, CCId, DisableAt: 0, AttackerId: '', Params });
+    ({ At: 0, CCId, DisableAt: 0, AttackerId: '', Params });
 
 describe('conditionStateChanged', () => {
     it('reports no change when the same conditions carry the same values', () => {

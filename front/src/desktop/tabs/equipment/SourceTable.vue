@@ -1,54 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { arcanaOf } from '@/vendor/gear/arcana/index.js';
-import { tableColumns } from '@/vendor/gear/columns.js';
-import type { CapColumn } from '@/vendor/gear/crit.js';
-import type { SharpnessColumn } from '@/vendor/gear/sharpness.js';
-import type { Stats } from '@/vendor/gear/total.js';
-import { isDimmed, type GearGroup, type GearModel, type GearRow } from '@/lib/gearModel';
-import { fmtStat, GEAR_COLUMNS, type GearStatKey } from '@/lib/gearStats';
-import { loadSetting, saveSetting } from '@/lib/settingsStorage';
+import { isDimmed, type GearRow } from '@/lib/gearModel';
+import { fmtStat } from '@/lib/gearStats';
 import DButton from '../../ui/DButton.vue';
 import FoldBlock from './FoldBlock.vue';
+import { useSourceTable, type SourceTableProps } from './useSourceTable';
 
-const props = defineProps<{
-    /** With the parts of the cap of the critical rate and of the piercing level. */
-    groups: GearGroup[];
-    cap: CapColumn;
-    sharpness: SharpnessColumn;
-    totals: GearModel['totals'];
-    unclassified: GearModel['unclassified'];
-    classId: number;
-    /** Game data that is missing; '' when complete. */
-    warning: string;
-}>();
+const props = defineProps<SourceTableProps>();
 defineEmits<{ rowMenu: [e: MouseEvent, row: GearRow] }>();
-
-const arcana = computed(() => arcanaOf(props.classId));
-const allColumns = ref(loadSetting('equipmentOtherColumns', false, (v): v is boolean => typeof v === 'boolean'));
-watch(allColumns, v => saveSetting('equipmentOtherColumns', v));
-const columns = computed(() => tableColumns(arcana.value, [props.cap, props.sharpness], allColumns.value)
-    .map(({ key, label }) => ({ key, label: GEAR_COLUMNS.find(c => c.key === key)?.label ?? label })));
-type ColumnKey = GearStatKey | 'critCap' | 'sharpness';
-const partText = (v: number | null | undefined, unit = '') => v === undefined ? '—' : v === null ? '缺' : `${v}${unit}`;
-const cell = (key: ColumnKey, of: { stats: Stats; critCap?: number | null; sharpness?: number | null }) =>
-    key === 'critCap' ? partText(of.critCap, '%') : key === 'sharpness' ? partText(of.sharpness) : fmtStat(key, of.stats[key]);
-/** The last row, where a dash is a number that is not known. */
-const totalCell = (key: ColumnKey) =>
-    key === 'critCap' || key === 'sharpness'
-        ? cell(key, { stats: {}, critCap: props.cap.value ?? undefined, sharpness: props.sharpness.value ?? undefined })
-        : fmtStat(key, props.totals[key].value);
-
 const open = defineModel<boolean>('open', { default: true });
-const openRows = ref(new Set<string>());
-const allOpen = computed(() => props.groups.every(g => openRows.value.has(g.id)));
-function toggle(id: string) {
-    if (!openRows.value.delete(id)) openRows.value.add(id);
-}
-function toggleAll() {
-    // The rows of the base open one by one only.
-    openRows.value = new Set(allOpen.value ? [] : [...openRows.value, ...props.groups.map(g => g.id)]);
-}
+const { arcana, buffNote, allColumns, columns, cell, totalCell, openRows, allOpen, toggle, toggleAll } = useSourceTable(props);
 </script>
 
 <template>
@@ -131,6 +91,7 @@ function toggleAll() {
         </tfoot>
       </table>
     </div>
+    <div v-if="buffNote" class="buffs" data-buffs>{{ buffNote }}</div>
   </FoldBlock>
 </template>
 
@@ -155,6 +116,7 @@ thead th:first-child, tfoot th:first-child { z-index: 3; }
 .extra { margin-left: var(--space-2); font-size: var(--fs-xs); color: var(--c-text-dim); }
 .under { margin-left: 0; }
 .warn { margin-bottom: var(--space-3); font-size: var(--fs-sm); color: var(--c-warn); overflow-wrap: anywhere; }
+.buffs { margin-top: var(--space-3); font-size: var(--fs-sm); color: var(--c-text-dim); }
 .toggle {
     display: inline-flex;
     align-items: center;

@@ -90,24 +90,26 @@ func (t *eventPublisher) ownerEquipmentEventLocked(at int64) *event.EventOwnerEq
 	if t.ownerItems != nil {
 		e.Totems = equipmentItems(t.ownerTotemsLocked())
 		e.MagicCircles = t.ownerMagicCirclesLocked()
+		e.ComboCard = t.ownerComboCardLocked()
 	}
 	return e
 }
 
-// publishOwnerEquipment snapshots worn set, totems and magic circles under the
+// publishOwnerEquipment snapshots all parts of the event under the
 // lock and publishes only if one differs from the last one (a byte-identical resend,
 // e.g. a stale 0x5BD4 corrected moments later by 0x59E0, must not republish).
 func (t *eventPublisher) publishOwnerEquipment(at int64) {
 	t.Lock()
 	e := t.ownerEquipmentEventLocked(at)
 	if reflect.DeepEqual(e.Items, t.lastOwnerEquip) && reflect.DeepEqual(e.Totems, t.lastOwnerTotems) &&
-		reflect.DeepEqual(e.MagicCircles, t.lastOwnerCircles) {
+		reflect.DeepEqual(e.MagicCircles, t.lastOwnerCircles) && reflect.DeepEqual(e.ComboCard, t.lastOwnerCombo) {
 		t.Unlock()
 		return
 	}
 	t.lastOwnerEquip = e.Items
 	t.lastOwnerTotems = e.Totems
 	t.lastOwnerCircles = e.MagicCircles
+	t.lastOwnerCombo = e.ComboCard
 	t.Unlock()
 	t.publish(e)
 }
@@ -165,7 +167,7 @@ func (t *eventPublisher) ownerStatsIfChangedLocked(at int64) *event.EventOwnerSt
 
 // applyOwnerItemLocked overwrites one owner item by EID (a full record from
 // 0x59E0/0x5BD4); returns whether the published sets may have changed (old or
-// new item is worn, an active totem or a magic circle). False before any snapshot. Caller holds t.Lock.
+// new item is worn, an active totem, a magic circle or a combo card). False before any snapshot. Caller holds t.Lock.
 func (t *eventPublisher) applyOwnerItemLocked(it packet.InventoryItem) bool {
 	if t.ownerItems == nil {
 		return false
@@ -173,24 +175,26 @@ func (t *eventPublisher) applyOwnerItemLocked(it packet.InventoryItem) bool {
 	old, existed := t.ownerItems[it.EID]
 	t.ownerItems[it.EID] = it
 	delete(t.wornRemovedAt, it.EID)
-	return (existed && (equipPockets[old.Pocket] || isActiveTotem(old))) ||
-		equipPockets[it.Pocket] || isActiveTotem(it) || it.ItemID == packet.MagicCircleItemID
+	published := func(i packet.InventoryItem) bool {
+		return equipPockets[i.Pocket] || i.Pocket == comboCardPocket || isActiveTotem(i)
+	}
+	return (existed && published(old)) || published(it) || it.ItemID == packet.MagicCircleItemID
 }
 
 // moveOwnerItemLocked applies a 0x59DE move to a known owner item and
 // reports whether the published sets may have changed (worn source or target
-// pocket, or an active totem). False for unknown EIDs. Caller holds t.Lock.
+// pocket, a combo card or an active totem). False for unknown EIDs. Caller holds t.Lock.
 func (t *eventPublisher) moveOwnerItemLocked(eid uint64, pocket, x, y uint32) bool {
 	it, ok := t.ownerItems[eid]
 	if !ok {
 		return false
 	}
-	wornBefore := equipPockets[it.Pocket]
+	before := equipPockets[it.Pocket] || it.Pocket == comboCardPocket
 	it.Pocket, it.PosX, it.PosY = pocket, x, y
 	it.Container = packet.ContainerForPocket(pocket)
 	t.ownerItems[eid] = it
 	delete(t.wornRemovedAt, eid)
-	return wornBefore || equipPockets[pocket] || isActiveTotem(it)
+	return before || equipPockets[pocket] || pocket == comboCardPocket || isActiveTotem(it)
 }
 
 // handleOwnerItemMove applies a 0x59DE move. Research 2026-09-05: the body

@@ -73,7 +73,7 @@ describe('dispatchEvents', () => {
         const items = [{ pocket: 14, eid: '1', item: {} }];
         const totems = [{ pocket: 115, eid: '2', item: {} }];
         dispatchEvents([{ EventId: protocols.eventIdOwnerEquipment, At: 1, Id: '7', Items: items, Totems: totems } as unknown as protocols.eventBase], s);
-        expect(s.ownerEquipment).toHaveBeenCalledWith(items, totems, null);
+        expect(s.ownerEquipment).toHaveBeenCalledWith(items, totems, null, null);
         expect(s.battle).not.toHaveBeenCalled();
     });
 
@@ -81,7 +81,7 @@ describe('dispatchEvents', () => {
         const s = sink();
         const MagicCircles = { at: 5, sets: [[{ ability: 274, level: 10 }, null, null]] };
         dispatchEvents([{ EventId: protocols.eventIdOwnerEquipment, At: 1, Id: '7', Items: [], Totems: [], MagicCircles } as unknown as protocols.eventBase], s);
-        expect(s.ownerEquipment).toHaveBeenCalledWith([], [], MagicCircles);
+        expect(s.ownerEquipment).toHaveBeenCalledWith([], [], MagicCircles, null);
         dispatchEvents([{ EventId: protocols.eventIdOwnerExtraSets, At: 1, Id: '7', Active: 3, Sets: [] } as unknown as protocols.eventBase], s);
         expect(s.ownerExtraSets).toHaveBeenCalledWith({ active: 3, sets: [] });
         dispatchEvents([{ EventId: protocols.eventIdOwnerExtraSets, At: 1, Id: '7', Active: 3, OwnTitles: { titleId: 1, optionTitleId: 0 }, Sets: [] } as unknown as protocols.eventBase], s);
@@ -94,7 +94,7 @@ describe('dispatchEvents', () => {
         for (const extra of [{}, { Totems: null }]) {
             const s = sink();
             dispatchEvents([{ EventId: protocols.eventIdOwnerEquipment, At: 1, Id: '7', Items: [], ...extra } as unknown as protocols.eventBase], s);
-            expect(s.ownerEquipment).toHaveBeenCalledWith([], null, null);
+            expect(s.ownerEquipment).toHaveBeenCalledWith([], null, null, null);
         }
     });
 

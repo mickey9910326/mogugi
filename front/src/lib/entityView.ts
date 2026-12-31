@@ -13,7 +13,7 @@ export const sortedEquip = (v: { equipItemMap: Record<number, EntityItem> }): En
     Object.values(v.equipItemMap).sort((a, b) => a.PocketType - b.PocketType);
 
 export function bodyText(b: EntityBody): string {
-    return `h: ${b.Height.toFixed(2)} w: ${b.Weight.toFixed(2)} u: ${b.Upper.toFixed(2)} l: ${b.Lower.toFixed(2)}`;
+    return `身高 ${b.Height.toFixed(2)}　體重 ${b.Weight.toFixed(2)}　上身 ${b.Upper.toFixed(2)}　下身 ${b.Lower.toFixed(2)}`;
 }
 
 // Name maps store "name id"; drop the trailing id.
