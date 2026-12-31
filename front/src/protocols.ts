@@ -37,6 +37,8 @@ export const eventIdChestOpened = 43;
 export const eventIdPartyChest = 44;
 export const eventIdGameMessage = 45;
 export const eventIdParty = 46;
+export const eventIdCastStart = 47;
+export const eventIdFieldMark = 48;
 
 export const eventIdMessageBox = -1;
 export const eventIdSessionReset = -2;
@@ -191,6 +193,24 @@ export type eventBardsongPulse = eventBase & {
     EventId: 25;
     Targets: string[];
     Stop: boolean;
+}
+
+/** A cast worth a countdown: the owner starting to play (10003), or anyone's
+ *  崩壞的波動 (59005, Stop when it completes). Ms is unix milliseconds. */
+export type eventCastStart = eventBase & {
+    EventId: 47;
+    SkillId: number;
+    Ms: number;
+    Stop?: boolean;
+}
+
+/** A boss mechanic object on the arena's clock face; Clock is the hour, 12 up.
+ *  Id is the prop (rock) or the entity (orb). */
+export type eventFieldMark = eventBase & {
+    EventId: 48;
+    Kind: 'rock' | 'orb';
+    Clock: number;
+    State: 'on' | 'lit' | 'done' | 'gone';
 }
 
 /** Fires from the broadcast combat-action packet (0x7936), damaging or not

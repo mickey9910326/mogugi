@@ -142,8 +142,8 @@ func TestOverlayFilterKeepsSystemEvents(t *testing.T) {
 
 // Pinned against front/src/lib/overlayEvents.test.ts.
 func TestOverlayWantsIds(t *testing.T) {
-	want := []event.EventId{1, 2, 3, 4, 5, 6, 14, 16, 17, 20, 25, 26, 27, 31}
-	for id := event.EventId(1); id <= 40; id++ {
+	want := []event.EventId{1, 2, 3, 4, 5, 6, 14, 16, 17, 20, 25, 26, 27, 31, 46, 47, 48}
+	for id := event.EventId(1); id <= 60; id++ {
 		w := false
 		for _, x := range want {
 			w = w || x == id

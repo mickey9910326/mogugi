@@ -60,6 +60,8 @@ type eventPublisher struct {
 	lifeSeen         map[uint64]lifeState            // boss id -> current life throttle state (0x7532)
 	maxLifeSeen      map[uint64]float64              // entity id -> last published max life (0x7532)
 	downedEntities   map[uint64]bool                 // boss ids whose life already crossed zero
+	orbEntities      map[uint64]bool                 // 三球 ids; their life is published like a boss's
+	rocks            map[uint64]*rockMark            // meteor rocks on the field by prop id
 	deadPlayers      map[uint64]int64                // player id -> death time, while dead
 	invincible       map[uint64]int64                // boss id -> invincible since (0x7533), while on
 	bardsongNow      float64                         // latest packet time (local sec) seen by the buff expiry sweep
@@ -171,7 +173,8 @@ type historyOpts struct {
 
 // overlayWants keeps the types the overlay page consumes via ActorManager: appear/disappear
 // (names, races, owners), damage, CC enable/disable/finish, life/max life/death, skill use
-// owner character, the bard song (戰吼 is built from its pulses), the 信念值 gauge and the party roster. Equip, stats, chat,
+// owner character, the bard song (戰吼 is built from its pulses), the 信念值 gauge, the party roster,
+// cast starts and field marks. Equip, stats, chat,
 // casts etc. are never read by overlays.
 func overlayWants(e event.IEvent) bool {
 	switch e.GetEventId() {
@@ -179,7 +182,8 @@ func overlayWants(e event.IEvent) bool {
 		event.EventIdCharacterConditionEnable, event.EventIdCharacterConditionDisable,
 		event.EventIdFinish, event.EventIdOwnerCharacter, event.EventIdSkillUse,
 		event.EventIdMaxLife, event.EventIdEntityLife, event.EventIdEntityDeath,
-		event.EventIdBardsong, event.EventIdBardsongPulse, event.EventIdTuairim, event.EventIdParty:
+		event.EventIdBardsong, event.EventIdBardsongPulse, event.EventIdTuairim, event.EventIdParty,
+		event.EventIdCastStart, event.EventIdFieldMark:
 		return true
 	}
 	return false
@@ -459,6 +463,7 @@ drainLoop:
 	t.dropOwnerReadsLocked()
 	t.dropOwnerConditionsLocked()
 	t.lastTuairim = nil
+	t.rocks, t.orbEntities = nil, nil
 	t.clock = serverClock{}
 	t.bardsongBuffs = nil
 	t.bardsongNow = 0
@@ -1022,6 +1027,18 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	case packet.OpcodeEffect2:
 		t.handleSkillCast(p)
 		t.handleBardsongPulse(p)
+		t.handleWaveCast(p)
+		t.handleRockResonance(p)
+		t.handleOrbs(p)
+
+	case packet.OpcodeSkillStart:
+		t.handleInstrumentStart(p)
+
+	case packet.OpcodePropAppear:
+		t.handlePropAppear(p)
+
+	case packet.OpcodePropDisappear:
+		t.handlePropDisappear(p)
 
 	case packet.OpcodeSkillPrepareStart:
 		t.handleSkillPrepareStart(p)
@@ -1376,6 +1393,12 @@ func (t *eventPublisher) applyEntityAppear(entity *packet.EntityInfo, at time.Ti
 		t.Unlock()
 		logger.Printf("boss appear: %s (race=%d id=%d)", boss, entity.RaceId, entity.Id)
 	}
+	// Marked before the name check: their first life status follows at once.
+	if isOrbRace(entity.RaceId) {
+		t.Lock()
+		t.markOrbLocked(entity.Id)
+		t.Unlock()
+	}
 
 	if len(entity.Name) <= 0 || entity.Name[0] == '_' {
 		return
@@ -1456,6 +1479,7 @@ func (t *eventPublisher) handleEntityDisappear(p *packet.GamePacket) {
 	t.Unlock()
 
 	t.Lock()
+	delete(t.orbEntities, id)
 	t.entityCache.disappear(id, p.At)
 	t.dropSeedLocked(id)
 	t.Unlock()
@@ -1518,6 +1542,7 @@ func (t *eventPublisher) forgetEntitiesLocked(ids []uint64) {
 		delete(t.invincible, id)
 		delete(t.bossEntities, id)
 		delete(t.bardsongBuffs, id)
+		delete(t.orbEntities, id)
 	}
 }
 
@@ -1558,6 +1583,7 @@ func (t *eventPublisher) handleEntitiesDisappear(p *packet.GamePacket) {
 
 		t.Lock()
 		delete(t.bossEntities, id)
+		delete(t.orbEntities, id)
 		t.entityCache.disappear(id, p.At)
 		t.dropSeedLocked(id)
 		t.Unlock()
@@ -2157,7 +2183,7 @@ func (t *eventPublisher) handleStatUpdate(p *packet.GamePacket) {
 			t.Lock()
 			_, isBoss := t.bossEntities[p.Id]
 			send := false
-			if isBoss {
+			if isBoss || t.orbEntities[p.Id] {
 				ls := t.lifeSeen[p.Id]
 				ls.last, ls.lastAt = life, at
 				// A kill (life <= 0) is flushed at once so it is never throttled away.

@@ -1,0 +1,173 @@
+package app
+
+import (
+	"encoding/binary"
+	"math"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/mickey9910326/mogugi/lib/event"
+	"github.com/mickey9910326/mogugi/lib/packet"
+)
+
+var markAt = time.UnixMilli(1_700_000_000_123)
+
+func markPacket(op packet.OpCode, id uint64, msg ...packet.IMessageElem) *packet.GamePacket {
+	return &packet.GamePacket{At: markAt, Op: op, Id: id, Msg: msg}
+}
+
+func eventsOfType[T event.IEvent](p *eventPublisher) []T {
+	p.Lock()
+	defer p.Unlock()
+	var out []T
+	for _, e := range p.pendingEvents {
+		if v, ok := e.(T); ok {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func rockAppear(prop uint64, class uint32, x, y float32) *packet.GamePacket {
+	b := make([]byte, 24)
+	binary.LittleEndian.PutUint32(b, class)
+	binary.LittleEndian.PutUint32(b[8:], math.Float32bits(x))
+	binary.LittleEndian.PutUint32(b[16:], math.Float32bits(y))
+	return markPacket(packet.OpcodePropAppear, 1, packet.NewMessageElemLong(prop), packet.NewMessageElemInt(class),
+		packet.NewMessageElemString(""), packet.NewMessageElemBin(b), packet.NewMessageElemString("landing"))
+}
+
+func resonance(prop uint64, flag uint8, name string) *packet.GamePacket {
+	return markPacket(packet.OpcodeEffect2, prop, packet.NewMessageElemInt(457), packet.NewMessageElemLong(0),
+		packet.NewMessageElemByte(flag), packet.NewMessageElemString("stance"), packet.NewMessageElemString(name))
+}
+
+func propGone(prop uint64) *packet.GamePacket {
+	return markPacket(packet.OpcodePropDisappear, 1, packet.NewMessageElemLong(prop))
+}
+
+func markStates(p *eventPublisher) []string {
+	var out []string
+	for _, e := range eventsOfType[*event.EventFieldMark](p) {
+		out = append(out, e.State)
+	}
+	return out
+}
+
+func TestInstrumentStartPublishesOwnerCast(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	p.handlePacket(markPacket(packet.OpcodeSkillStart, 999, packet.NewMessageElemShort(27202)))
+	p.handlePacket(markPacket(packet.OpcodeSkillStart, 999, packet.NewMessageElemShort(10003), packet.NewMessageElemLong(0)))
+
+	got := eventsOfType[*event.EventCastStart](p)
+	if len(got) != 1 || got[0].Id != "999" || got[0].SkillId != 10003 || got[0].Ms != markAt.UnixMilli() || got[0].Stop {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestWaveCastStartAndEnd(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	for _, sub := range []packet.IMessageElem{packet.NewMessageElemInt(1), packet.NewMessageElemInt(3), packet.NewMessageElemByte(2)} {
+		p.handlePacket(markPacket(packet.OpcodeEffect2, 77, packet.NewMessageElemInt(778), sub))
+	}
+
+	got := eventsOfType[*event.EventCastStart](p)
+	if len(got) != 2 || got[0].Stop || !got[1].Stop || got[0].Id != "77" || got[1].SkillId != 59005 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRockClocks(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	p.handlePacket(rockAppear(1, 49205, 25156, 41145))
+	p.handlePacket(rockAppear(2, 49205, 29556, 36745))
+	p.handlePacket(rockAppear(3, 49205, 25156, 32345))
+	p.handlePacket(rockAppear(4, 49205, 20756, 36745))
+	p.handlePacket(rockAppear(5, 49205, 27000, 38000)) // a lone fragment
+	p.handlePacket(rockAppear(6, 49205, 28267, 39856)) // 4400 away, but diagonal
+	p.handlePacket(rockAppear(7, 40000, 25156, 41145)) // another class
+
+	var clocks []int
+	for _, e := range eventsOfType[*event.EventFieldMark](p) {
+		if e.Kind != "rock" || e.State != "on" {
+			t.Fatalf("got %+v", e)
+		}
+		clocks = append(clocks, e.Clock)
+	}
+	if want := []int{12, 3, 6, 9}; !slices.Equal(clocks, want) {
+		t.Fatalf("clocks %v, want %v", clocks, want)
+	}
+}
+
+func TestRockResonanceAndGone(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	p.handlePacket(rockAppear(1, 49205, 25156, 41145))
+	p.handlePacket(resonance(1, 0, "BT_VE_E4_Warning"))
+	p.handlePacket(resonance(1, 1, "BT_VE_E4_Warning"))
+	p.handlePacket(resonance(1, 0, "BT_VE_E5_Warning"))
+	p.handlePacket(resonance(1, 1, "BT_VE_E5_Warning"))
+	p.handlePacket(resonance(1, 1, "BT_VE_E4_Warning")) // late, stays done
+	p.handlePacket(resonance(2, 0, "BT_VE_E4_Warning")) // not a rock
+	p.handlePacket(propGone(1))
+	p.handlePacket(propGone(1))
+
+	if want := []string{"on", "lit", "on", "done", "gone"}; !slices.Equal(markStates(p), want) {
+		t.Fatalf("states %v, want %v", markStates(p), want)
+	}
+}
+
+func TestReusedPropIdIsForgotten(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	p.handlePacket(rockAppear(1, 49205, 25156, 41145))
+	p.handlePacket(rockAppear(1, 40000, 100, 100))
+	p.handlePacket(resonance(1, 0, "BT_VE_E4_Warning"))
+	p.handlePacket(propGone(1))
+
+	if want := []string{"on"}; !slices.Equal(markStates(p), want) {
+		t.Fatalf("states %v, want %v", markStates(p), want)
+	}
+}
+
+func orbPacket() *packet.GamePacket {
+	msg := []packet.IMessageElem{packet.NewMessageElemInt(905), packet.NewMessageElemInt(1),
+		packet.NewMessageElemFloat(500), packet.NewMessageElemInt(5000), packet.NewMessageElemInt(3)}
+	for i, pos := range [][2]float32{{27156, 36745}, {24156, 38477}, {24156, 35013}} {
+		msg = append(msg, packet.NewMessageElemFloat(pos[0]), packet.NewMessageElemFloat(pos[1]),
+			packet.NewMessageElemLong(uint64(501+i)))
+	}
+	return markPacket(packet.OpcodeEffect2, 500, msg...)
+}
+
+func TestOrbsAndTheirLife(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	// 501 appeared and reported life before the 905; 502 only reports after.
+	p.applyEntityAppear(&packet.EntityInfo{Id: 501, Name: "orb", RaceId: 7616}, markAt)
+	p.handlePacket(statUpdatePublicPacket(501, 1000, 2000))
+	p.handlePacket(orbPacket())
+	p.handlePacket(statUpdatePublicPacket(502, 900, 2000))
+
+	marks := eventsOfType[*event.EventFieldMark](p)
+	if len(marks) != 3 {
+		t.Fatalf("got %d marks", len(marks))
+	}
+	for i, want := range []int{3, 11, 7} {
+		if marks[i].Kind != "orb" || marks[i].State != "on" || marks[i].Clock != want || marks[i].Id != strconv.Itoa(501+i) {
+			t.Errorf("mark %d = %+v, want clock %d", i, marks[i], want)
+		}
+	}
+	lives := eventsOfType[*event.EventEntityLife](p)
+	if len(lives) != 2 || lives[0].Id != "501" || lives[1].Id != "502" {
+		t.Fatalf("lives %+v", lives)
+	}
+	var seeded bool
+	for _, e := range p.snapshotEvents(false) {
+		if l, ok := e.(*event.EventEntityLife); ok && l.Id == "501" && l.Life == 1000 {
+			seeded = true
+		}
+	}
+	if !seeded {
+		t.Error("late client gets no orb life")
+	}
+}

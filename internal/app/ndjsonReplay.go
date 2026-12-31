@@ -63,6 +63,8 @@ var ndjsonDecoders = map[event.EventId]func() event.IEvent{
 	event.EventIdPartyChest:                func() event.IEvent { return &event.EventPartyChest{} },
 	event.EventIdGameMessage:               func() event.IEvent { return &event.EventGameMessage{} },
 	event.EventIdParty:                     func() event.IEvent { return &event.EventParty{} },
+	event.EventIdCastStart:                 func() event.IEvent { return &event.EventCastStart{} },
+	event.EventIdFieldMark:                 func() event.IEvent { return &event.EventFieldMark{} },
 }
 
 // decodeNdjsonEvent restores one packet-log line to its concrete event type.

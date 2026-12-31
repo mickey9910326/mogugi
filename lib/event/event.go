@@ -48,6 +48,8 @@ const (
 	EventIdPartyChest  EventId = 44
 	EventIdGameMessage EventId = 45
 	EventIdParty       EventId = 46
+	EventIdCastStart   EventId = 47
+	EventIdFieldMark   EventId = 48
 )
 
 // System-level events use negative IDs so they can be filtered out
@@ -278,6 +280,26 @@ type EventBardsongPulse struct {
 	EventBase
 	Targets []string
 	Stop    bool
+}
+
+// EventCastStart is a cast worth a countdown: the owner starting to play an
+// instrument, or anyone's 崩壞的波動. Id is the caster; Ms is the packet time
+// in unix milliseconds, as At is too coarse to count down from.
+type EventCastStart struct {
+	EventBase
+	SkillId uint16
+	Ms      int64
+	Stop    bool `json:",omitempty"`
+}
+
+// EventFieldMark is a boss mechanic object on the clock face of the arena.
+// Kind is "rock" (Id is the prop) or "orb" (Id is the entity); Clock is the
+// hour, 12 up; State is "on", "lit", "done" or "gone".
+type EventFieldMark struct {
+	EventBase
+	Kind  string
+	Clock int
+	State string
 }
 
 // EventSkillUse fires from the broadcast combat-action packet (0x7936) for
