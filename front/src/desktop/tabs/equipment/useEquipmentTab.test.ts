@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { effectScope, ref } from 'vue';
+import { effectScope, nextTick, ref } from 'vue';
 import { db, ownerCharacterName, ownerComboCard, ownerStats } from '@/store';
 import type { ownerPanel } from '@/protocols';
 import { useEquipmentTab } from './useEquipmentTab';
@@ -44,6 +44,27 @@ describe('useEquipmentTab', () => {
         expect(tab.weaponSet.value).toBe(0); // another character
         scope.stop();
         ownerCharacterName.value = ''; ownerStats.value = null;
+    });
+
+    it('keeps the card and the weapon set of the last refresh with auto-update off', async () => {
+        const scope = effectScope();
+        const tab = scope.run(() => useEquipmentTab())!;
+        const read = (weaponSet: 0 | 1, skill: number) => {
+            ownerStats.value = { level: 1, weaponSet } as ownerPanel;
+            ownerComboCard.value = [{ skill, bonus: 0 }];
+        };
+        const shown = () => [tab.weaponSet.value, tab.gearInput.value.comboCard?.[0].skill];
+        read(1, 11);
+        tab.autoFetch.value = false;
+        await nextTick();
+        read(0, 22);
+        expect(shown()).toEqual([1, 11]);
+        tab.refresh();
+        expect(shown()).toEqual([0, 22]);
+        tab.autoFetch.value = true;
+        await nextTick();
+        scope.stop();
+        ownerStats.value = null; ownerComboCard.value = null;
     });
 
     it('hands the combo card to the gear code', () => {

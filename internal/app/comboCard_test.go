@@ -65,6 +65,13 @@ func TestOwnerComboCard_PicksTheOneInUse(t *testing.T) {
 	if len(got) != 4 || got[0].Skill != 2 {
 		t.Errorf("card = %+v, want the later one", got)
 	}
+	// Without a time that tells them apart the pick must still not jump around.
+	for range 50 {
+		got = comboCardOf(card(1, 41, "1", inUse), card(2, 41, "2", inUse), card(3, 41, "3", inUse))
+		if len(got) != 4 || got[0].Skill != 3 {
+			t.Fatalf("card = %+v, want that of the highest item", got)
+		}
+	}
 }
 
 func TestOwnerComboCard_NoneInUseIsNotUnread(t *testing.T) {
@@ -184,5 +191,42 @@ func TestWeaponSet_FollowsTheSwitch(t *testing.T) {
 		if got := evs[len(evs)-1].Panel.WeaponSet; got == nil || *got != c.want {
 			t.Fatalf("step %d: weapon set %v, want %d", i, got, c.want)
 		}
+	}
+}
+
+func TestWeaponSet_KeptUntilTheOwnerIsKnown(t *testing.T) {
+	p := newTestPublisher()
+	p.handleStatTable(statPacket(42, packet.OpcodeStatUpdatePrivate, uint32(packet.StatStr), 30))
+	p.handlePacket(weaponSetPacket(42, packet.NewMessageElemByte(1)))
+	if n := len(ownerStatsEvents(p)); n != 0 {
+		t.Fatalf("published without an owner: %d events", n)
+	}
+	p.ownerId = 42
+	if e := p.ownerStatsLocked(1); e.Panel.WeaponSet == nil || *e.Panel.WeaponSet != 1 {
+		t.Errorf("weapon set = %v, want 1", e.Panel.WeaponSet)
+	}
+}
+
+func TestComboCardAndWeaponSet_DroppedWithTheirCharacter(t *testing.T) {
+	const first, second = 4503599630022047, 4503599630022048
+	for name, change := range map[string]func(*eventPublisher){
+		"another character": func(p *eventPublisher) { p.setOwnerCharacter(second, "b") },
+		"another source":    func(p *eventPublisher) { p.switchReader(nil, "replay", true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, p, _ := sourceFixture(t)
+			p.setOwnerCharacter(first, "a")
+			p.setOwnerItemsLocked([]packet.InventoryItem{{EID: 1, Pocket: 41, Metadata: fourSteps + inUse}})
+			p.handleStatTable(statPacket(first, packet.OpcodeStatUpdatePrivate, uint32(packet.StatStr), 30))
+			p.handlePacket(weaponSetPacket(first, packet.NewMessageElemByte(1)))
+			p.publishOwnerEquipment(1)
+			change(p)
+			if e := p.ownerEquipmentEventLocked(2); e.ComboCard != nil {
+				t.Errorf("card = %+v, want unread", e.ComboCard)
+			}
+			if e := p.ownerStatsLocked(2); e != nil {
+				t.Errorf("stats = %+v, want none", e.Panel)
+			}
+		})
 	}
 }

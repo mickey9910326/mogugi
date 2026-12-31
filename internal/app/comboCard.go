@@ -21,6 +21,7 @@ const minComboSteps, maxComboSteps = 4, 6
 // is, nil when it could not be read. Caller holds t.Lock.
 func (t *eventPublisher) ownerComboCardLocked() []event.ComboCardStep {
 	var latest time.Time
+	var eid uint64
 	var card map[string]string
 	for _, it := range t.ownerItems {
 		if it.Pocket != comboCardPocket {
@@ -31,10 +32,10 @@ func (t *eventPublisher) ownerComboCardLocked() []event.ComboCardStep {
 		if !ok {
 			continue
 		}
-		// Two can have a time for a moment during a switch.
+		// Two can have a time for a moment during a switch; the EID settles a tie.
 		at, _ := time.Parse("2006.1.2 15.4.5", text)
-		if card == nil || at.After(latest) {
-			card, latest = keys, at
+		if card == nil || at.After(latest) || (at.Equal(latest) && it.EID > eid) {
+			card, latest, eid = keys, at, it.EID
 		}
 	}
 	if card == nil {
@@ -83,8 +84,8 @@ func metadataValues(metadata string) map[string]string {
 	return out
 }
 
-// handleWeaponSet keeps the weapon set the owner switched to: the stats only
-// carry it in a snapshot. Other players' switches arrive too.
+// handleWeaponSet keeps the weapon set a character switched to: the stats only
+// carry it in a snapshot. The owner may become known later.
 func (t *eventPublisher) handleWeaponSet(p *packet.GamePacket) {
 	if len(p.Msg) == 0 || p.Msg[0].Type() != packet.MessageElemTypeByte {
 		return
@@ -92,12 +93,15 @@ func (t *eventPublisher) handleWeaponSet(p *packet.GamePacket) {
 	set := p.Msg[0].Data().(uint8)
 	t.Lock()
 	st := t.statTables[p.Id]
-	if set > 1 || p.Id != t.ownerId || st == nil {
+	if set > 1 || st == nil {
 		t.Unlock()
 		return
 	}
 	st[packet.StatWeaponSet] = float64(set)
-	stats := t.ownerStatsIfChangedLocked(p.At.Unix())
+	var stats *event.EventOwnerStats
+	if p.Id == t.ownerId {
+		stats = t.ownerStatsIfChangedLocked(p.At.Unix())
+	}
 	t.Unlock()
 	if stats != nil {
 		t.publish(stats)
