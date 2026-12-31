@@ -118,16 +118,28 @@ func (t *eventPublisher) handlePrivateFarm(p *packet.GamePacket) {
 		return
 	}
 	farm, err := packet.ParsePrivateFarm(p.Msg)
+	if errors.Is(err, packet.ErrFarmElsewhere) {
+		itemLogger.Printf("farm: %v", err)
+		return
+	}
 	if err != nil {
 		itemLogger.Printf("farm: %v", err)
 		t.noteFarmFailure(p, farm.OwnerId)
 		return
 	}
 	if p.Id == 0 || farm.OwnerId != p.Id {
+		itemLogger.Printf("farm: another player's farm, %d facilities not recorded", len(farm.Items))
 		return
 	}
 	itemLogger.Printf("farm: recorded %d facilities", len(farm.Items))
 	at := p.At.Unix()
+	// Before any snapshot, as when mogugi starts in the middle of a game.
+	t.Lock()
+	known := t.ownerId == p.Id
+	t.Unlock()
+	if !known && farm.OwnerName != "" && isOwnCharacterId(p.Id) {
+		t.setOwnerCharacter(p.Id, farm.OwnerName)
+	}
 	t.Lock()
 	setIn(&t.farms, p.Id, farmRecord{At: at, Items: farm.Items})
 	t.saveRecord(characterKey(p.Id), recordFarm, at, farm.Items)

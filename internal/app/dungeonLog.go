@@ -108,6 +108,9 @@ type runAccum struct {
 	rosters     []*event.EventParty
 	ownerAt     []*event.EventOwnerCharacter
 	rosterNames map[string]string
+	// gearDue: the entry time while the gear line is still to write; gearAt:
+	// that time once it is written.
+	gearDue, gearAt int64
 }
 
 func newRunAccum(code, tier string) *runAccum {
@@ -355,6 +358,8 @@ type dungeonLogSummary struct {
 	Fights         []bossFight `json:"Fights,omitempty"`
 	// Rewards: the whole run's chests, for rewards-only dungeons.
 	Rewards *fightRewards `json:"Rewards,omitempty"`
+	// GearAt is the At of the run's gear line, 0 when it has none.
+	GearAt int64 `json:"GearAt,omitempty"`
 }
 
 // Rewards (chests) were added without a bump: old logs hold no chest
@@ -375,10 +380,10 @@ const summaryVersion = 8
 func (a *runAccum) buildSummary() *dungeonLogSummary {
 	if a.rewardsOnly {
 		r := a.runRewards()
-		if r == nil {
+		if r == nil && a.gearAt == 0 {
 			return nil
 		}
-		return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Rewards: r}
+		return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Rewards: r, GearAt: a.gearAt}
 	}
 	var fights []bossFight
 	for _, def := range stageDefs {
@@ -386,11 +391,11 @@ func (a *runAccum) buildSummary() *dungeonLogSummary {
 			fights = append(fights, *f)
 		}
 	}
-	if fights == nil {
+	if fights == nil && a.gearAt == 0 {
 		return nil
 	}
 	a.attachRewards(fights)
-	return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Fights: fights}
+	return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Fights: fights, GearAt: a.gearAt}
 }
 
 // attachRewards gives each chest to the fight with the greatest
@@ -684,6 +689,7 @@ func (d *dungeonLog) Open(code, tier, owner string, at time.Time, missionId uint
 	}
 	d.fd = fd
 	d.accum = newRunAccum(code, tier)
+	d.accum.gearDue = at.Unix()
 	d.thr = map[event.EventId]*throttleSlot{}
 	setOpenDungeonFile(filepath.Base(fd.Name()))
 	meta := dungeonLogMeta{

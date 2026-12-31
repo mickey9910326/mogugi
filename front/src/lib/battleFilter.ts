@@ -36,6 +36,8 @@ export type BattleRecord = {
     fights?: BattleFight[];
     // The whole run's chests, for rewards-only dungeons (no fights).
     rewards?: FightRewards;
+    // Names the gear worn on entry; absent when none was stored.
+    gearAt?: number;
 }
 
 // BattleRow is what the table renders: one row per boss fight, or one bare
@@ -50,6 +52,7 @@ export type BattleRow = {
     fightStartAt?: number;
     players?: BattlePlayer[];
     rewards?: FightRewards;
+    gearAt?: number;
 }
 
 // flattenBattles expands records into fight rows, keeping records order
@@ -59,7 +62,7 @@ export function flattenBattles(records: BattleRecord[]): BattleRow[] {
     for (const r of records) {
         const base = {
             file: r.file, code: r.code, tier: r.tier, player: r.player,
-            startedAtLocal: r.startedAtLocal, sizeBytes: r.sizeBytes, note: r.note, client: r.client,
+            startedAtLocal: r.startedAtLocal, sizeBytes: r.sizeBytes, note: r.note, client: r.client, gearAt: r.gearAt,
         };
         if (r.fights?.length) {
             for (const f of r.fights) {

@@ -1,6 +1,9 @@
 package packet
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // farmMessage builds a 0xAA99 body: 19 header elements, 23 per facility, 2 at the end.
 func farmMessage(owner uint64, items ...FarmItem) Message {
@@ -49,5 +52,15 @@ func TestParsePrivateFarm_RejectsOtherShapes(t *testing.T) {
 		if _, err := ParsePrivateFarm(msg); err == nil {
 			t.Errorf("%s: want an error", name)
 		}
+	}
+}
+
+func TestParsePrivateFarm_OnAnotherChannel(t *testing.T) {
+	b, s := NewMessageElemByte, NewMessageElemString
+	if _, err := ParsePrivateFarm(Message{b(0), b(41), b(0), s("abcdefgh")}); !errors.Is(err, ErrFarmElsewhere) {
+		t.Errorf("err = %v, want ErrFarmElsewhere", err)
+	}
+	if _, err := ParsePrivateFarm(Message{b(0), b(41), b(0), b(0)}); err == nil || errors.Is(err, ErrFarmElsewhere) {
+		t.Errorf("other short shape: err = %v, want a plain error", err)
 	}
 }

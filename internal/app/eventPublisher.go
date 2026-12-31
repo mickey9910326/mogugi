@@ -737,6 +737,7 @@ func (t *eventPublisher) flushNow() {
 	// Dungeon log (writes only when open; has its own lock, so never call
 	// while holding the publisher lock).
 	t.dgnLog.Write(batch)
+	t.recordBattleGear()
 }
 
 // SetMemoryLimitMB sets the history byte budget; 0 means the default.
@@ -2526,6 +2527,7 @@ func (t *eventPublisher) enterRegion(p *packet.GamePacket, id uint64, region uin
 		if err := t.dgnLog.Open(code, tier, owner, p.At, missionID, pcapng, t.dungeonClient(), t.snapshotEvents(true)); err != nil {
 			logger.Println("dungeon-log open failed:", err)
 		}
+		t.recordBattleGear()
 	} else {
 		t.dgnLog.Close()
 	}
@@ -2966,6 +2968,25 @@ func (t *eventPublisher) leadEventsLocked(playersOnly bool) []event.IEvent {
 // ownerStateLocked is the cached gear, stats, profile, farm and gauge of the
 // current owner. Caller holds the lock.
 func (t *eventPublisher) ownerStateLocked(now int64) []event.IEvent {
+	initial := t.ownerGearLocked(now)
+	if t.snapshot.at != 0 {
+		initial = append(initial, t.ownerReadsLocked(now))
+	}
+	if t.ownerConds != nil {
+		initial = append(initial, t.ownerConditionsEventLocked(now))
+		// This client may be ahead of the others: let the next change through.
+		t.condForce = true
+	}
+	// Keeps its own At: the client extrapolates the gauge from it.
+	if t.lastTuairim != nil {
+		initial = append(initial, t.lastTuairim)
+	}
+	return initial
+}
+
+// ownerGearLocked is the part of ownerStateLocked that a gear code is made of,
+// without the conditions. Caller holds the lock.
+func (t *eventPublisher) ownerGearLocked(now int64) []event.IEvent {
 	var initial []event.IEvent
 	if len(t.ownerItems) > 0 {
 		initial = append(initial, t.ownerEquipmentEventLocked(now))
@@ -2988,18 +3009,6 @@ func (t *eventPublisher) ownerStateLocked(now int64) []event.IEvent {
 	}
 	if e := t.ownerDollsLocked(now); e.Dolls != nil {
 		initial = append(initial, e)
-	}
-	if t.snapshot.at != 0 {
-		initial = append(initial, t.ownerReadsLocked(now))
-	}
-	if t.ownerConds != nil {
-		initial = append(initial, t.ownerConditionsEventLocked(now))
-		// This client may be ahead of the others: let the next change through.
-		t.condForce = true
-	}
-	// Keeps its own At: the client extrapolates the gauge from it.
-	if t.lastTuairim != nil {
-		initial = append(initial, t.lastTuairim)
 	}
 	return initial
 }

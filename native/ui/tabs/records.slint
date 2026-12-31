@@ -17,7 +17,7 @@ export struct DetailPlayer { name: string, arcana: int, arcana-tip: string, dama
 export struct ChestLine { who: string, opened: bool, items: [RecordIcon] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct DetailVm {
-    file: string, players: [DetailPlayer], no-party: bool, rewards: bool, party: [RecordIcon], chest-title: string,
+    key: string, file: string, gear: bool, players: [DetailPlayer], no-party: bool, rewards: bool, party: [RecordIcon], chest-title: string,
     lines: [ChestLine], note: string, dirty: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -393,7 +393,11 @@ component Detail inherits Rectangle {
             }
             HorizontalLayout {
                 alignment: start;
+                spacing: 4px;
                 Btn { small: true; text: "儲存筆記"; enabled: root.d.dirty; clicked => { Act.text("records.save", root.d.file); } }
+                if root.d.gear: Btn { small: true; text: "複製裝備代碼"; tip: "進場時的裝備"; clicked => { Act.text("records.copyGear", root.d.key); } }
+                if root.d.gear: Btn { small: true; text: "在網頁開啟裝備"; tip: "進場時的裝備"; clicked => { Act.text("records.openGear", root.d.key); } }
+                if !root.d.gear: Dim { text: "這場沒有存到裝備"; font-size: Theme.sm; overflow: clip; }
             }
         }
     }

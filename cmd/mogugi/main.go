@@ -83,7 +83,7 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	}
 	shell.RemoveWebviewCache(app.DataDir())
 	// Two live backends would write the same records twice.
-	srv, err := app.StartServer(ctx, app.ServerOptions{Port: o.port, ProbeExisting: o.port == 0, AllowLan: lan(o),
+	srv, err := app.StartServer(ctx, app.ServerOptions{Port: o.port, ProbeExisting: o.port == 0, AllowLan: lan(o), WebAlways: o.headless,
 		OnServeError: func(err error) {
 			shell.Dialog(fmt.Sprintf("網頁服務意外停止：%v", err))
 			os.Exit(1)

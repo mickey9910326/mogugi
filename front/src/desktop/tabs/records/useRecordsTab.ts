@@ -8,6 +8,9 @@ import {
     BATTLE_COL_LABELS, PAGE_SIZE_CHOICES, createArmedConfirm, paginate, parsePageSize, pipeline,
 } from '@/lib/battleRecordsView';
 import { LicenseRequiredError } from '@/lib/configApi';
+import { LONG_CODE, gearPageUrl } from '@/lib/gearCode';
+import { openExternal } from '@/lib/openExternal';
+import { recordGearCode, type RecordGear } from '@/lib/recordGear';
 import { recordsItemFilter, rowHasItem } from '@/lib/recordsItemFilter';
 import { rewardItemName } from '@/lib/itemName';
 import { loadSetting, saveSetting } from '@/lib/settingsStorage';
@@ -219,6 +222,31 @@ export function useRecordsTab() {
         }
     }
 
+    /** The code of the gear the character had on entering the dungeon; '' when it cannot be had. */
+    async function gearCode(row: BattleRow): Promise<string> {
+        if (!row.gearAt) return '';
+        try {
+            const res = await apiFetch(`/api/battles/gear?file=${encodeURIComponent(row.file)}&at=${row.gearAt}`);
+            if (!res.ok) throw new Error(String(res.status));
+            return await recordGearCode(await res.json() as RecordGear);
+        } catch (e) {
+            if (e instanceof LicenseRequiredError) return '';
+            console.error('gear code failed', e);
+            toast.show('讀不到這場的裝備代碼，請稍後再試。');
+            return '';
+        }
+    }
+    async function copyGear(row: BattleRow) {
+        const code = await gearCode(row);
+        if (code) await copy(code);
+    }
+    async function openGear(row: BattleRow) {
+        const code = await gearCode(row);
+        if (!code) return;
+        if (code.length > LONG_CODE) toast.show('代碼太長，網頁可能打不開。請改用「複製裝備代碼」後到網頁貼上。');
+        openExternal(gearPageUrl(code));
+    }
+
     function rowMenu(row: BattleRow, e: MouseEvent) {
         const isOpen = expanded.value.includes(row.key);
         const items: MenuItem[] = [
@@ -231,6 +259,9 @@ export function useRecordsTab() {
                     label: '刪除（移到資源回收桶）', icon: 'mdi-delete-outline', danger: true,
                     action: () => { armed.arm(row.file); toast.show('4 秒內再按一次刪除以確認'); },
                 },
+            'divider',
+            { label: '複製裝備代碼', icon: 'mdi-content-copy', disabled: !row.gearAt, action: () => void copyGear(row) },
+            { label: '在網頁開啟裝備', icon: 'mdi-open-in-new', disabled: !row.gearAt, action: () => void openGear(row) },
             'divider',
             { label: '複製檔名', icon: 'mdi-content-copy', action: () => void copy(row.file) },
             { label: '複製角色名', icon: 'mdi-content-copy', action: () => void copy(row.player) },
@@ -251,6 +282,6 @@ export function useRecordsTab() {
         fromInput, toInput, pageSizeText, page, sort, CLEARED_ITEMS, codeItems, playerItems, bossItems,
         clientItems, pageSizeItems, reload, rows, itemChipName, fileCount, sizeText, paged, stats,
         colState, colMenuOpen, colItems, onColReorder, onColToggle, columns, sortBy, onSortBy, expanded,
-        toggleExpand, noteDraft, saveNote, loadingFile, loadRecord, revealRecord, armedKey, onDeleteClick, rowMenu,
+        toggleExpand, noteDraft, saveNote, loadingFile, loadRecord, revealRecord, armedKey, onDeleteClick, rowMenu, copyGear, openGear,
     };
 }

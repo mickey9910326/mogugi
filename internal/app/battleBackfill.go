@@ -134,7 +134,7 @@ func backfillOne(path string) {
 	}
 
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1024*1024), 1024*1024)
+	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	if !sc.Scan() {
 		f.Close()
 		return
@@ -146,9 +146,7 @@ func backfillOne(path string) {
 	}
 	accum := newRunAccum(meta.Code, meta.Tier)
 	for sc.Scan() {
-		if e := decodeDungeonEvent(sc.Bytes()); e != nil {
-			accum.observe(e)
-		}
+		accum.observeLine(sc.Bytes())
 	}
 	f.Close()
 	if sc.Err() != nil {
@@ -255,8 +253,8 @@ func upgradeGzRecord(path string) {
 				}
 				metaRaw = append([]byte(nil), t...)
 				accum = newRunAccum(meta.Code, meta.Tier)
-			} else if e := decodeDungeonEvent(t); e != nil {
-				accum.observe(e)
+			} else {
+				accum.observeLine(t)
 			}
 			lastOff, lastLine = off, t
 		}
