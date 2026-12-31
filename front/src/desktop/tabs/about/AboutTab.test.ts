@@ -41,6 +41,14 @@ describe('AboutTab', () => {
         q('[data-discord]').click(); await flushPromises();
         expect(writeText).toHaveBeenCalledWith('https://discord.gg/pJQsN4HgsD');
     });
+    it('opens the source code', () => {
+        const open = vi.fn();
+        vi.stubGlobal('open', open);
+        w = mount(AboutTab, { attachTo: document.body });
+        q('[data-source]').click();
+        q('[data-star]').click();
+        expect(open.mock.calls.map(c => c[0])).toEqual(Array(2).fill('https://github.com/mickey9910326/mogugi'));
+    });
     it('shows app and data versions and the check button', async () => {
         stubApi(st({}));
         w = mount(AboutTab, { attachTo: document.body }); await flushPromises();

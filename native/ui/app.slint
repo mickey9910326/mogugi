@@ -28,8 +28,7 @@ export { OverlayWindow, OverlayEditor, OverlayInput, OvRect, OvText, OvTile, OvP
 export { Theme, GameIcons, Act, Plot, Tick, Tips, TipVm, Cell, Shell, AppVm, MenuVm, MenuRow, LicenseVm, ImportVm, UpdateVm, Tray }
 
 export component MainWindow inherits Window {
-    title: Shell.app.phase != "ready" ? "mogugi"
-        : "mogugi v" + Shell.version + "　" + Shell.app.status + (Shell.app.owner == "" ? "" : "　" + Shell.app.owner);
+    title: "mogugi";
     no-frame: true;
     icon: @image-url("assets/tray.png");
     preferred-width: 1180px;

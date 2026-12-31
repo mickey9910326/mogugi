@@ -11,7 +11,7 @@ import (
 
 // partyRoster is one character's party as its party packets describe it.
 type partyRoster struct {
-	// known: a full list or a leave was seen, so 0x8E96 no longer seeds it.
+	// known: a full list or the character's own leave was seen, so 0x8E96 no longer seeds it.
 	known   bool
 	members []event.PartyMember
 	at      int64 // unix second of the last change
@@ -160,11 +160,11 @@ func (t *eventPublisher) handleParty(p *packet.GamePacket) {
 		if len(p.Msg) > 0 && p.Msg[0].Type() == packet.MessageElemTypeLong {
 			if eid := p.Msg[0].Data().(uint64); eid == p.Id {
 				changed = len(r.members) > 0
-				r.members = nil
+				r.members, r.known = nil, true
 			} else {
+				// Says nothing about the others, so an unknown roster stays unknown.
 				changed = r.remove(strconv.FormatUint(eid, 10))
 			}
-			r.known = true
 		}
 	case packet.OpcodePartyLeft, packet.OpcodePartyRemoved:
 		changed = len(r.members) > 0
@@ -186,9 +186,20 @@ func (t *eventPublisher) handleParty(p *packet.GamePacket) {
 	if own {
 		e = t.partyEventLocked(p.Id)
 	}
+	// Started inside a dungeon, nothing else names the character until it leaves.
+	self := ""
+	if t.ownerId == 0 && isOwnCharacterId(p.Id) {
+		id := strconv.FormatUint(p.Id, 10)
+		if i := slices.IndexFunc(r.members, func(m event.PartyMember) bool { return m.Id == id }); i >= 0 {
+			self = r.members[i].Name
+		}
+	}
 	t.Unlock()
 	if e != nil {
 		t.publish(e)
+	}
+	if self != "" {
+		t.setOwnerCharacter(p.Id, self) // publishes the roster too
 	}
 }
 

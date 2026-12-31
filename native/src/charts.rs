@@ -22,6 +22,9 @@ adopt! {
     PickVm { sections };
 }
 
+/// `min-width` and `min-height` of ChartWindow.
+const MIN: (f32, f32) = (554.0, 323.0);
+
 struct Chart {
     ui: ChartWindow,
     kind: &'static str,
@@ -51,6 +54,7 @@ impl Charts {
         let kind = if o.kind == "skill" { "skill" } else { "condition" };
         let ui = ChartWindow::new()?;
         ui.set_skill(kind == "skill");
+        win::keep_zoom(ui.window());
         wire_common!(&ui, engine, format!("{}/", o.id));
         places::restore(ui.window(), kind, o.shift);
         let id = o.id.clone();
@@ -73,6 +77,7 @@ impl Charts {
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
             if let Some(ui) = w.upgrade() {
                 win::dark_title_bar(ui.window());
+                win::zoom(ui.window(), MIN);
             }
         });
         self.0.borrow_mut().insert(o.id, Chart { ui, kind, _place });
@@ -89,6 +94,10 @@ impl Charts {
 
     pub fn use_font(&self) {
         self.0.borrow().values().for_each(|c| view::use_font(&c.ui));
+    }
+
+    pub fn zoom(&self) {
+        self.0.borrow().values().for_each(|c| win::zoom(c.ui.window(), MIN));
     }
 
     pub fn save_places(&self) {

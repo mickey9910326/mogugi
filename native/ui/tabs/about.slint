@@ -1,5 +1,5 @@
 import { AboutSlint, ScrollView } from "std-widgets.slint";
-import { Act, Btn, Dim, DiscordMark, Label, Theme, TipArea } from "../widgets.slint";
+import { Act, Btn, Dim, DiscordMark, Label, Panel, Theme, TipArea } from "../widgets.slint";
 import { Shell } from "../shell.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -49,6 +49,8 @@ component DiscordButton inherits Rectangle {
     }
 }
 
+component Line inherits Rectangle { height: 1px; background: Theme.line; }
+
 component Credit inherits VerticalLayout {
     in property <string> lang;
     in property <string> lead;
@@ -56,15 +58,80 @@ component Credit inherits VerticalLayout {
     in property <string> tail;
     in property <string> thanks;
     spacing: 4px;
-    padding-bottom: 16px;
     Dim { text: root.lang; }
-    HorizontalLayout {
-        alignment: start;
-        Text { text: root.lead; color: Theme.text; font-size: Theme.md; }
-        Text { text: root.from; color: Theme.text; font-size: Theme.md; font-weight: 700; }
-        Text { text: root.tail; color: Theme.text; font-size: Theme.md; }
-    }
+    Text { text: root.lead + root.from + root.tail; color: Theme.text; font-size: Theme.md; wrap: word-wrap; }
     Dim { text: root.thanks; }
+}
+
+component Link inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Dim { text: root.text; color: hit.has-hover || focus.has-focus ? Theme.accent : Theme.dim; overflow: clip; }
+    Rectangle { y: label.y + label.height - 1px; height: 1px; background: label.color.with-alpha(50%); }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component StarBanner inherits Rectangle {
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: Theme.accent.with-alpha(40%);
+    background: Theme.accent.with-alpha(8%);
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Label { text: "路過的好心人，賞顆 ⭐ 吧！"; color: Theme.number; font-weight: 700; }
+            Dim { text: "給星星的都會開到月餅捲！"; }
+        }
+        VerticalLayout { alignment: center; Btn { text: "到 GitHub 給 Star"; clicked => { Act.run("about.source"); } } }
+    }
+}
+
+/// The program: picture, version and updates.
+component Card inherits Panel {
+    VerticalLayout {
+        padding: 20px;
+        alignment: start;
+        spacing: 4px;
+        HorizontalLayout { alignment: center; Image { width: 140px; height: 140px; source: @image-url("../assets/app.png"); image-rendering: smooth; } }
+        Rectangle { height: 8px; }
+        Rectangle {
+            VerticalLayout {
+                Text { text: "mogugi"; color: Theme.text; font-size: 28px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: "v" + Shell.version; color: Theme.accent; font-size: Theme.md; horizontal-alignment: center; }
+            }
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                        Act.at("about.versionMenu", Shell.version, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+            }
+        }
+        // The version is above already; only a different one is news.
+        if About.page.app != "" && About.page.app != "程式版本 v" + Shell.version: Dim { text: About.page.app; horizontal-alignment: center; }
+        if About.page.data != "": Dim { text: About.page.data; horizontal-alignment: center; }
+        if About.page.disabled: Dim { text: "開發版，不檢查更新"; horizontal-alignment: center; }
+        if About.page.app != "" && !About.page.disabled: HorizontalLayout {
+            alignment: center;
+            padding-top: 8px;
+            Btn { text: "檢查更新"; enabled: !About.page.checking; clicked => { Act.run("about.check"); } }
+        }
+    }
 }
 
 export component AboutTab inherits Rectangle {
@@ -75,55 +142,33 @@ export component AboutTab inherits Rectangle {
         page := VerticalLayout {
             alignment: start;
             padding: Theme.page;
+            spacing: Theme.gap;
+            Label { text: "關於"; font-size: Theme.lg; font-weight: 700; height: 27px; }
             HorizontalLayout {
                 alignment: start;
+                spacing: 28px;
+                VerticalLayout { alignment: start; Card { width: 230px; } }
                 VerticalLayout {
-                    width: min(738px, root.width - 45px);
-                    Label { text: "關於"; font-size: Theme.lg; font-weight: 700; height: 35px; }
-                    Rectangle {
-                        height: 39px;
-                        HorizontalLayout {
-                            alignment: start;
-                            spacing: 5px;
-                            Text { text: "mogugi"; color: Theme.text; font-size: Theme.lg; }
-                            VerticalLayout {
-                                alignment: start;
-                                padding-top: 3px;
-                                Text { text: "v" + Shell.version; color: Theme.dim; font-size: Theme.sm; }
-                            }
-                        }
-                        TouchArea {
-                            pointer-event(e) => {
-                                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                                    Act.at("about.versionMenu", Shell.version, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                                }
-                            }
-                        }
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        padding-bottom: 16px;
-                        // The title has this version already; only a different one is news.
-                        if About.page.app != "" && About.page.app != "程式版本 v" + Shell.version: Label { text: About.page.app; }
-                        if About.page.data != "": Label { text: About.page.data; }
-                        if About.page.disabled: Dim { text: "開發版，不檢查更新"; }
-                        if About.page.app != "" && !About.page.disabled: HorizontalLayout {
-                            alignment: start;
-                            Btn { text: "檢查更新"; enabled: !About.page.checking; clicked => { Act.run("about.check"); } }
-                        }
-                    }
+                    width: max(240px, min(560px, root.width - 230px - 28px - 2 * Theme.page - 12px));
+                    alignment: start;
+                    spacing: 14px;
                     Credit { lang: "中文"; lead: "本專案 fork 自 "; from: "prilus/dilmatulgi"; tail: "，並在其基礎上進行二次開發。"; thanks: "在此感謝原作者 prilus。"; }
+                    Line {}
                     Credit { lang: "English"; lead: "This project is forked from "; from: "prilus/dilmatulgi"; tail: " and further developed on top of it."; thanks: "Thanks to the original author, prilus."; }
+                    Line {}
+                    StarBanner {}
                     HorizontalLayout {
                         alignment: start;
-                        spacing: 8px;
-                        padding-top: 4px;
-                        padding-bottom: 16px;
+                        spacing: 16px;
                         DiscordButton { text: About.page.copied ? "已複製連結" : "分享 Discord 連結"; }
-                        Btn { text: "第三方授權"; clicked => { Act.run("about.licenses"); } }
+                        VerticalLayout { alignment: center; Link { text: "原始碼"; clicked => { Act.run("about.source"); } } }
+                        VerticalLayout { alignment: center; Link { text: "第三方授權"; clicked => { Act.run("about.licenses"); } } }
                     }
-                    // Required by the Slint royalty-free licence.
-                    HorizontalLayout { alignment: start; AboutSlint { width: 231px; } }
+                    // Required by the Slint royalty-free licence. Its own 12px padding is taken back.
+                    Rectangle {
+                        height: badge.min-height - 12px;
+                        badge := AboutSlint { x: -12px; y: -12px; width: 120px; height: self.min-height; }
+                    }
                 }
             }
         }

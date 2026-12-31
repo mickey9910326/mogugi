@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue';
 import { useSession } from '@/desktop/session';
 import { setTabLabelMode, setTabPlace, TAB_LABEL_OPTIONS, TAB_PLACES, tabLabelMode, tabPlace } from '@/desktop/tabLabelMode';
-import { setUiFont, uiFont } from '@/desktop/uiFont';
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, FONT_SIZES, setUiFont, setUiFontSize, uiFont, uiFontSize } from '@/desktop/uiFont';
 import { NPCAP_URL, useCaptureChecks, useSettings } from '@/desktop/tabs/settings/useSettings';
 import { humanReadableBytes } from '@/lib/battleFilter';
 import type { LogKind } from '@/lib/logsApi';
@@ -30,6 +30,8 @@ export const settings: TabSetup = active => {
             mem: s.memText.value, memError: s.memError.value,
             autoPort: s.draft.autoPort, port: s.portText.value, portError: s.portError.value ?? '',
             fonts: fonts.value, font: fonts.value.indexOf(uiFont.value),
+            sizes: FONT_SIZES.map(z => `${z.label} ${z.px}`), size: FONT_SIZES.findIndex(z => z.px === uiFontSize.value), px: uiFontSize.value,
+            smaller: uiFontSize.value > FONT_SIZE_MIN, larger: uiFontSize.value < FONT_SIZE_MAX,
             labels: TAB_LABEL_OPTIONS.findIndex(o => o.value === tabLabelMode.value), place: TAB_PLACES.indexOf(tabPlace.value),
             web: file?.dpsDisplay === 'web' ? 1 : 0, switching: s.switching.value, switchError: s.switchError.value,
             autoBrowser: s.draft.autoOpenBrowser, autoUpdate: !!s.draft.autoCheckUpdate,
@@ -55,6 +57,8 @@ export const settings: TabSetup = active => {
         pcap: (v: boolean) => { s.draft.savePcapng = v; },
         packetLog: (v: boolean) => { s.draft.savePacketLog = v; },
         font: (i: number) => setUiFont(fonts.value[i] ?? ''),
+        size: (i: number) => setUiFontSize(FONT_SIZES[i].px),
+        sizeBy: (by: number) => setUiFontSize(uiFontSize.value + by),
         labels: (i: number) => setTabLabelMode(TAB_LABEL_OPTIONS[i].value),
         place: (i: number) => setTabPlace(TAB_PLACES[i]),
         web: (i: number) => { if (!s.switching.value) void s.switchDps(i === 1 ? 'web' : 'desktop'); },

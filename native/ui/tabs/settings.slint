@@ -7,7 +7,7 @@ export struct SetCheck { label: string, ok: bool, dim: bool }
 export struct SettingsVm {
     loaded: bool, path: string, load-error: string, fetch-error: string,
     mem: string, mem-error: string, auto-port: bool, port: string, port-error: string,
-    fonts: [string], font: int, labels: int, place: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
+    fonts: [string], font: int, sizes: [string], size: int, px: int, smaller: bool, larger: bool, labels: int, place: int, web: int, switching: bool, switch-error: string, auto-browser: bool, auto-update: bool,
     url: string, url-copied: bool, allow-lan: bool, lan-urls: [string], lan-hint: string,
     pcap: bool, packet-log: bool, packing: bool, log-usage: string, pcap-usage: string, chat-usage: string,
     armed: string, chat-confirm: bool, can-save: bool, save-error: string, saved: bool, hints: [string],
@@ -176,6 +176,16 @@ export component SettingsTab inherits Rectangle {
                             FilterSelect { width: 277px; options: root.vm.fonts; index: root.vm.font; placeholder: "預設（微軟正黑體）"; picked(i) => { Act.int("settings.font", i); } }
                         }
                         Hint { text: "主視窗、圖表視窗與 overlay 的文字；表格裡的數字維持等寬字體。只列出支援繁體中文的字體。立即生效。"; }
+                        Name { text: "字體大小"; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Segmented { options: root.vm.sizes; index: root.vm.size; picked(i) => { Act.int("settings.size", i); } }
+                            VerticalLayout { alignment: center; IconBtn { glyph: Mdi.minus; tip: "小一級"; enabled: root.vm.smaller; clicked => { Act.int("settings.sizeBy", -1); } } }
+                            Label { width: 24px; text: root.vm.px; horizontal-alignment: center; }
+                            VerticalLayout { alignment: center; IconBtn { glyph: Mdi.plus; tip: "大一級"; enabled: root.vm.larger; clicked => { Act.int("settings.sizeBy", 1); } } }
+                        }
+                        Hint { text: "「標準」和舊版一樣大；也可以按 − 或 ＋ 微調。主視窗與圖表視窗的文字、圖示和間距會一起縮放，overlay 的大小在 Overlay 分頁調整。立即生效。"; }
                         Name { text: "分頁位置"; }
                         HorizontalLayout {
                             alignment: start;

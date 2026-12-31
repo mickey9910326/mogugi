@@ -96,7 +96,7 @@ fn render_path_with_style<T: TargetPixel>(
         .style(style)
         .render_into(&mut mask_buffer, None);
 
-    for clip_geometry in region.iter_box().map(|r| r.to_rect()) {
+    for clip_geometry in disjoint(region) {
         clips.clear();
         clips.extend(shape_clips(rounded_clips, &clip_geometry));
         draw_mask(
@@ -108,6 +108,35 @@ fn render_path_with_style<T: TargetPixel>(
             buffer,
         );
     }
+}
+
+/// The region as rectangles that do not overlap, or a translucent path is blended twice there.
+fn disjoint(region: &PhysicalRegion) -> Vec<PhysicalRect> {
+    let mut out = Vec::new();
+    for (i, b) in region.iter_box().enumerate() {
+        let mut rest = vec![b];
+        for o in region.iter_box().take(i) {
+            let mut left = Vec::new();
+            for r in rest {
+                let c = r.intersection_unchecked(&o);
+                if c.is_empty() {
+                    left.push(r);
+                    continue;
+                }
+                let part = |x0, y0, x1, y1| euclid::Box2D::new(euclid::point2(x0, y0), euclid::point2(x1, y1));
+                left.extend([
+                    part(r.min.x, r.min.y, r.max.x, c.min.y),
+                    part(r.min.x, c.min.y, c.min.x, c.max.y),
+                    part(c.max.x, c.min.y, r.max.x, c.max.y),
+                    part(r.min.x, c.max.y, r.max.x, r.max.y),
+                ]);
+            }
+            left.retain(|r| !r.is_empty());
+            rest = left;
+        }
+        out.extend(rest.iter().map(|r| r.to_rect()));
+    }
+    out
 }
 
 /// Draws `mask` within `clip_geometry`.

@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { ENCHANT_NAME_SQL, writeGearTables } from './gear-tables.mjs';
 
-const BUILD_VERSION = 19;
+const BUILD_VERSION = 20;
 
 const REGION = 'tw';
 const VER = 'v176';
@@ -62,10 +62,14 @@ const ICON_SOURCES = [
 
 // Synthetic CCs have no upstream icon; borrow another icon (kind 'cc' or 'skill').
 // Keep in sync with BARDSONG_CC_ID in front/src/lib/bardsongTrack.ts.
-// CC 323 傷害詛咒 2 is real but has no upstream icon; 元素騎士's 注魔 stands in.
+// The rest are real without an upstream icon; keep them in sync with
+// CC_ICON_OVERRIDE in front/src/lib/util.ts: the native UI reads only this map.
 const SYNTHETIC_CC_ICONS = [
     { ccId: 900206, from: { kind: 'cc', id: 624 } },
-    { ccId: 323, from: { kind: 'skill', id: 59027 } },
+    { ccId: 323, from: { kind: 'skill', id: 20018 } },   // 傷害詛咒 2 → 憤怒衝擊
+    { ccId: 494, from: { kind: 'cc', id: 23 } },         // 無敵
+    { ccId: 277, from: { kind: 'cc', id: 23 } },         // Boss 無敵
+    { ccId: 91000, from: { kind: 'cc', id: 23 } },
 ];
 
 // `optional: true` — table may be absent from older upstream sqlites (optionset:

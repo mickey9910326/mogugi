@@ -268,7 +268,7 @@ component TabButton inherits Rectangle {
     vertical-stretch: 0;
     background: hit.has-hover && root.enabled ? Theme.surface-2 : transparent;
     HorizontalLayout {
-        alignment: root.side ? LayoutAlignment.start : LayoutAlignment.stretch;
+        alignment: !root.side ? LayoutAlignment.stretch : root.bare ? LayoutAlignment.center : LayoutAlignment.start;
         // Every button must fit a window of the smallest width.
         padding-left: root.icon-only ? 6px : 10px;
         padding-right: self.padding-left;

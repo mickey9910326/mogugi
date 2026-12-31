@@ -7,6 +7,7 @@ import { useContextMenu } from '../../ui/useContextMenu';
 import { useToast } from '../../ui/useToast';
 
 export const DISCORD_URL = 'https://discord.gg/pJQsN4HgsD';
+export const SOURCE_URL = 'https://github.com/mickey9910326/mogugi';
 
 export function useAbout() {
     const ctx = useContextMenu();
@@ -38,6 +39,7 @@ export function useAbout() {
         ctx.open(e, [{ label: '複製 Discord 連結', action: () => copy(DISCORD_URL) }]);
     }
     const openLicenses = () => openExternal(`http://${location.host}/licenses.txt`);
+    const openSource = () => openExternal(SOURCE_URL);
 
-    return { openLicenses, status, checking, checkNow, discordCopied, shareDiscord, versionMenu, discordMenu };
+    return { openLicenses, openSource, status, checking, checkNow, discordCopied, shareDiscord, versionMenu, discordMenu };
 }

@@ -4066,3 +4066,32 @@ fn path_partial_render_stays_in_dirty_region() {
         assert_partial_render_is_identical(screen_size, screen, &region, draw);
     }
 }
+
+/// Dirty rectangles may overlap; what is see-through must still be drawn once there.
+#[cfg(feature = "path")]
+#[test]
+fn path_is_drawn_once_where_dirty_rectangles_overlap() {
+    let screen_size = PhysicalSize::new(100, 80);
+    let commands = alloc::vec![
+        path::Command::MoveTo(zeno::Point::new(5., 5.)),
+        path::Command::LineTo(zeno::Point::new(95., 5.)),
+        path::Command::LineTo(zeno::Point::new(95., 75.)),
+        path::Command::LineTo(zeno::Point::new(5., 75.)),
+        path::Command::Close,
+    ];
+    // Crossing, and one within the two others together.
+    let region =
+        [euclid::rect(10, 30, 80, 20), euclid::rect(40, 10, 20, 60), euclid::rect(30, 25, 25, 30)];
+    let screen = PhysicalRect::from_size(screen_size);
+    assert_partial_render_is_identical(screen_size, screen, &region, |processor, clip| {
+        let color = PremultipliedRgbaColor::from(Color::from_argb_u8(31, 229, 83, 75));
+        processor.process_filled_path(
+            screen,
+            *clip,
+            commands.clone(),
+            path::Paint::Solid(color),
+            FillRule::default(),
+            &[],
+        )
+    });
+}

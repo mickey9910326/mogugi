@@ -19,6 +19,7 @@ export const about: TabSetup = active => {
         check: () => a.checkNow(),
         share: () => a.shareDiscord(),
         licenses: () => a.openLicenses(),
+        source: () => a.openSource(),
         // The window passes the version it shows.
         versionMenu: (p: { key: string; x: number; y: number }) => a.versionMenu(at(p), p.key),
         discordMenu: (p: { x: number; y: number }) => a.discordMenu(at(p)),
