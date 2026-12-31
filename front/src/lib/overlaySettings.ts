@@ -221,14 +221,16 @@ function normalizeRule(v: unknown): AlertRule | null {
         dungeonOnly: bool(r.dungeonOnly, true),
         sound: str(r.sound),
     };
-    return shortVoice(out);
+    // Only a rule saved before `dungeonOnly` existed can still carry the old text.
+    return 'dungeonOnly' in r ? out : shortVoice(out);
 }
 
 /** Replaces the longer built-in voice text a saved default rule still carries. */
 function shortVoice(r: AlertRule): AlertRule {
     const d = defaultRules().find(x => x.id === r.id && x.ccId === r.ccId);
     const old = r.target === 'boss' ? '' : '{CC}剩{秒}秒，沒有圖安';
-    return d && r.voiceMessage === old ? { ...r, voiceMessage: d.voiceMessage } : r;
+    // A blank voice reads the text, which may be the player's own.
+    return d && r.voiceMessage === old && (old || !r.textMessage) ? { ...r, voiceMessage: d.voiceMessage } : r;
 }
 
 /** Saved rules; a first run, or an empty list saved before sections existed, gets the default rules. */

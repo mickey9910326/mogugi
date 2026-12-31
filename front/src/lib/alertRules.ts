@@ -135,8 +135,8 @@ export function createAlertTracker() {
                 ccLive.add(key);
                 const remaining = cast.DisableAt - i.now;
                 const prev = previous.get(key);
-                // A renewing cast only counts up: what it has left is not yet what it will end on.
-                previous.set(key, cast.Renewing && prev !== undefined ? Math.max(prev, remaining) : remaining);
+                // A renewing cast has no end yet: once it stops, every point above what is left counts as passed.
+                previous.set(key, cast.Renewing ? Infinity : remaining);
 
                 // Appear: once per cast fresh at first sight, the first tick its conditions hold.
                 if (appear) {

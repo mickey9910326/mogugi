@@ -76,4 +76,16 @@ describe('warcryConditions', () => {
         }
         expect(fired).toEqual([[123, '8']]);
     });
+
+    it('a point above what one pulse grants is announced when the song stops', () => {
+        const rules = [{ ...defaultRules()[0], id: 'wc', enabled: true, ccId: 900206, times: [25], conds: [], textMessage: '{秒}' }];
+        const t = createAlertTracker();
+        const fired: string[] = [];
+        const pulses = [pulse(100, ['me']), stop(102)];
+        for (let now = 100; now <= 125; now += 0.25) {
+            const actors = withConditions({ me: { conditionMap: {} } as unknown as EntityActor }, warcryConditions(pulses.filter(p => p.At <= now), [], 'me', now));
+            fired.push(...t.step({ now, actors, ownerId: 'me', partyIds: [], bossId: '', rules, nameOf: id => id, ccNameOf: () => '' }).fires.map(f => f.text));
+        }
+        expect(fired).toEqual(['18']);
+    });
 });

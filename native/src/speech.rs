@@ -18,6 +18,8 @@ use windows_sys::Win32::Globalization::LCIDToLocaleName;
 pub struct Say {
     /// Who asked; `stop` ends only its texts.
     pub owner: u32,
+    /// Gives way to an alert, which must not wait behind a long file.
+    pub preview: bool,
     pub text: String,
     /// Absolute path of a .wav played instead of the text; empty means none.
     pub sound: String,
@@ -83,15 +85,18 @@ fn drop_owner(waiting: &mut VecDeque<Say>, owner: u32) -> VecDeque<Say> {
 }
 
 /// True when the text being spoken has to end too.
-fn obey(o: Order, waiting: &mut VecDeque<Say>, current: Option<u32>) -> bool {
+fn obey(o: Order, waiting: &mut VecDeque<Say>, current: Option<&Say>) -> bool {
     match o {
-        Order::Say(s) => waiting.push_back(s),
+        Order::Say(s) => {
+            let gives_way = !s.preview && current.is_some_and(|c| c.preview);
+            waiting.push_back(s);
+            gives_way
+        }
         Order::Stop(owner) => {
             drop_owner(waiting, owner).iter().for_each(|s| (s.done)());
-            return current == Some(owner);
+            current.is_some_and(|c| c.owner == owner)
         }
     }
-    false
 }
 
 pub fn voices() -> Vec<Voice> {
@@ -176,7 +181,7 @@ fn run(orders: &Receiver<Order>) -> Result<()> {
                 // SAFETY: as above.
                 while unsafe { voice.WaitUntilDone(50) }.is_ok() && !unsafe { finished(&voice) } {
                     while let Ok(o) = orders.try_recv() {
-                        if obey(o, &mut waiting, Some(s.owner)) {
+                        if obey(o, &mut waiting, Some(&s)) {
                             let _ = unsafe { voice.Speak(PCWSTR::null(), SPF_PURGEBEFORESPEAK.0 as u32, None) };
                         }
                     }
@@ -329,7 +334,7 @@ mod tests {
         let done = Box::new(move || {
             let _ = tx.send(name);
         });
-        Say { owner, text: "一二三四五".into(), sound: sound.into(), voice: String::new(), rate: 1.0, volume: 0.0, done }
+        Say { owner, preview: false, text: "一二三四五".into(), sound: sound.into(), voice: String::new(), rate: 1.0, volume: 0.0, done }
     }
 
     fn next(rx: &Receiver<&'static str>) -> &'static str {
@@ -363,12 +368,22 @@ mod tests {
     fn a_stop_takes_only_its_owner_out_of_the_queue() {
         let (tx, rx) = channel();
         let mut waiting: VecDeque<Say> = [(1, "a"), (2, "b"), (1, "c"), (2, "d")].map(|(o, n)| say(o, n, "", &tx)).into();
-        assert!(!obey(Order::Stop(2), &mut waiting, Some(1)));
+        let now = say(1, "now", "", &tx);
+        assert!(!obey(Order::Stop(2), &mut waiting, Some(&now)));
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["b", "d"]);
         assert_eq!(waiting.iter().map(|s| s.owner).collect::<Vec<_>>(), [1, 1]);
-        assert!(obey(Order::Stop(1), &mut waiting, Some(1)));
+        assert!(obey(Order::Stop(1), &mut waiting, Some(&now)));
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["a", "c"]);
         assert!(waiting.is_empty());
+    }
+
+    #[test]
+    fn only_a_preview_gives_way_to_an_alert() {
+        let (tx, _rx) = channel();
+        let make = |preview| Say { preview, ..say(1, "x", "", &tx) };
+        let ends = |new, current| obey(Order::Say(make(new)), &mut VecDeque::new(), Some(&make(current)));
+        assert!(ends(false, true));
+        assert!(!ends(false, false) && !ends(true, true) && !ends(true, false));
     }
 
     #[test]

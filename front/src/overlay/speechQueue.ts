@@ -76,6 +76,8 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
     }
 
     function add(line: SpeechLine, v: VoiceSettings) {
+        // One file for the whole party: once is enough.
+        if (line.sound && queue.some(x => x.sound === line.sound)) return;
         const at = line.first ? queue.findIndex(x => !x.first) : -1;
         queue.splice(at < 0 ? queue.length : at, 0, { ...line, v, queuedAt: now() });
     }

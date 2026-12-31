@@ -281,4 +281,12 @@ describe('local sounds', () => {
         expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
         expect(r.mechanics.safeRoom).toMatchObject({ from: 30, sound: 'C:/room.wav' });
     });
+    it.each([true, false])('a string from before the mechanics leaves them alone (position: %s)', position => {
+        const own = defaultOverlaySettings();
+        own.mechanics.safeRoom.voice = false;
+        const timers = { ...layoutOf('timers', {}), enabled: false };
+        const r = mergeImport(own, { timers }, { ...payload({}, sentSettings()), mechanics: false }, { alerts: { import: true, position } });
+        expect(r.settings.mechanics.safeRoom.voice).toBe(false);
+        expect([r.saves.timers, r.removes]).toEqual([undefined, []]);
+    });
 });

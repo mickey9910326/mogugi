@@ -25,7 +25,8 @@ export interface LayoutOps { saves: Record<string, OverlayLayout>; removes: stri
 export interface MergeResult extends LayoutOps { settings: OverlaySettings }
 
 /** Frames the 提醒 region carries. */
-const ALERT_IDS: readonly string[] = ['alerts', 'timers', 'field'];
+const MECHANIC_IDS: readonly string[] = ['timers', 'field'];
+const ALERT_IDS: readonly string[] = ['alerts', ...MECHANIC_IDS];
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 const ANCHORS: readonly string[] = ['tl', 'tr', 'bl', 'br', 'center'];
 const FIXED_IDS = ['dps', ...ALERT_IDS, ...SECTION_ORDER];
@@ -83,7 +84,7 @@ const canon = (l: OverlayLayout) => JSON.stringify([l.enabled, l.anchor, l.x, l.
 const sameLayout = (a: OverlayLayout | undefined, b: OverlayLayout | undefined) =>
     !!a && !!b && canon(a) === canon(b);
 
-function applySettings(next: OverlaySettings, own: OverlaySettings, from: OverlaySettings, r: RegionId) {
+function applySettings(next: OverlaySettings, own: OverlaySettings, from: OverlaySettings, r: RegionId, hasMechanics: boolean) {
     const c = <T>(v: T): T => structuredClone(v);
     switch (r) {
         case 'general':
@@ -98,7 +99,7 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
             next.alerts = c(from.alerts);
             // Sound files stay each player's own.
             next.rules = from.rules.map(x => ({ ...c(x), sound: own.rules.find(o => o.id === x.id)?.sound ?? '' }));
-            next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
+            if (hasMechanics) next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
             next.voice = { ...c(from.voice), voiceName: own.voice.voiceName };
             break;
         case 'cooldown': next.cooldown = c(from.cooldown); break;
@@ -147,11 +148,12 @@ export function mergeImport(
     for (const r of REGIONS) {
         const pick = picks[r.id];
         if (!pick?.import) continue;
-        applySettings(settings, own, p.settings, r.id);
+        applySettings(settings, own, p.settings, r.id, p.mechanics !== false);
         if (r.id === 'general') continue;
         const theirs = layoutOf(r.id, sent);
         if (pick.position) {
             for (const id of Object.keys(target)) {
+                if (p.mechanics === false && MECHANIC_IDS.includes(id)) continue;
                 if (regionOfLayoutId(id) === r.id || (r.id === 'ccBoss' && id === 'cc')) delete target[id];
             }
             for (const [id, l] of Object.entries(sent)) if (l && regionOfLayoutId(id) === r.id) target[id] = l;
@@ -162,7 +164,7 @@ export function mergeImport(
             delete main.order;
             if (theirs.order) main.order = theirs.order;
             target[r.id] = main;
-            for (const id of r.id === 'alerts' ? ALERT_IDS.slice(1) : []) {
+            for (const id of r.id === 'alerts' && p.mechanics !== false ? MECHANIC_IDS : []) {
                 const mine = layoutOf(id, ownLayouts);
                 const { enabled } = layoutOf(id, sent);
                 if (enabled !== mine.enabled) target[id] = { ...mine, enabled };

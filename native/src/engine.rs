@@ -189,10 +189,12 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, owner: u32, tx: Sender<Msg>, out: Rc<dyn 
     host.set("http", Function::new(c.clone(), http)?)?;
 
     let t = tx.clone();
+    // Only the overlay's alerts are timely; another window just lets a text be heard.
+    let preview = s.role != "overlay";
     let speak = move |id: u32, text: String, voice: String, rate: f64, volume: f64, sound: String| {
         let t = t.clone();
         let done = Box::new(move || drop(t.send(Msg("spoken", id.to_string(), String::new()))));
-        crate::speech::speak(crate::speech::Say { owner, text, sound, voice, rate, volume, done });
+        crate::speech::speak(crate::speech::Say { owner, preview, text, sound, voice, rate, volume, done });
     };
     host.set("speak", Function::new(c.clone(), speak)?)?;
     host.set("speakStop", Function::new(c.clone(), move || crate::speech::stop(owner))?)?;

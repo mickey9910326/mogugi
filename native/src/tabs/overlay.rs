@@ -103,7 +103,7 @@ fn sound(ui: &MainWindow, json: &str) {
     std::thread::spawn(move || {
         let dialog = dialog::Ask { title: "選擇音檔", types: &["音檔", "*.wav"], extension: "wav" };
         let Some(path) = dialog.open() else { return };
-        let big = std::fs::metadata(&path).is_ok_and(|m| m.len() > crate::speech::MAX_WAV);
+        let big = std::fs::metadata(&path).is_ok_and(|m| m.len() > mogugi_native::speech::MAX_WAV);
         let _ = ui.upgrade_in_event_loop(move |ui| {
             let act = ui.global::<Act>();
             if big {

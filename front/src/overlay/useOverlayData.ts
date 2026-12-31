@@ -275,8 +275,11 @@ export function useOverlayData(): OverlayData {
         if (am.currentOnly) dropRead(real);
         computeMechanics(now);
 
+        // The latest boss, whatever the main window has selected.
+        const latest = titleBoss({ selected: null, actors: real, isBoss: isBossRace });
+        const bossDead = !!latest && !isAlive(latest);
         // Filtered after the tracker has stepped, so nothing held back here is caught up later.
-        announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all') && inPlay(f, !!b && !alive)), step);
+        announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all') && inPlay(f, bossDead)), step);
     }
 
     function setTimers(rows: TimerRow[]) {

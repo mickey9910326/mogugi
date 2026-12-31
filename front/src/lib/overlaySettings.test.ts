@@ -236,8 +236,13 @@ describe('alert rule extras', () => {
     it('short built-in voices replace the old built-in ones only', () => {
         const d = defaultOverlaySettings().rules;
         expect(d.map(r => r.voiceMessage)).toEqual(['戰場 {秒} 秒', '活潑 {秒} 秒', '進行 {秒} 秒', '減物保 {秒} 秒', '減魔保 {秒} 秒', '增傷 {秒} 秒']);
-        const old = d.map(r => ({ ...r, voiceMessage: r.target === 'self' ? '{CC}剩{秒}秒，沒有圖安' : '' }));
+        // As saved by the version before: no `dungeonOnly`.
+        const before = (r: object) => JSON.parse(JSON.stringify({ ...r, dungeonOnly: undefined }));
+        const old = d.map(r => before({ ...r, voiceMessage: r.target === 'self' ? '{CC}剩{秒}秒，沒有圖安' : '' }));
         expect(normalizeOverlaySettings({ rules: old }).rules).toEqual(d);
+        const blank = { ...d[3], voiceMessage: '' };
+        const voiceOf = (r: object) => normalizeOverlaySettings({ rules: [r] }).rules[0].voiceMessage;
+        expect([voiceOf(blank), voiceOf(before({ ...blank, textMessage: '我的' }))]).toEqual(['', '']);
         const mine = [{ ...d[0], voiceMessage: '我的' }, { ...d[1], id: 'x', voiceMessage: '{CC}剩{秒}秒，沒有圖安' }];
         expect(normalizeOverlaySettings({ rules: mine }).rules.map(r => r.voiceMessage)).toEqual(['我的', '{CC}剩{秒}秒，沒有圖安']);
     });

@@ -11,7 +11,7 @@ export const MAX_TEXT = 1_048_576;
 const MAX_JSON = 2_097_152;
 const MAX_RETRIES = 8;
 
-export interface SharePayload { settingsV: number; settings: OverlaySettings; layouts: Record<string, unknown> }
+export interface SharePayload { settingsV: number; settings: OverlaySettings; layouts: Record<string, unknown>; /** False: the sender's version had no mechanics yet. */ mechanics?: boolean }
 export type ShareError = 'notShare' | 'broken' | 'newer' | 'tooBig';
 
 export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
@@ -23,14 +23,14 @@ export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
 
 /**
  * What a share string carries of the rules and mechanics: no .wav paths, which belong to the
- * sender's machine, and no default mechanics, to keep the string within Discord's limit.
+ * sender's machine, and default mechanics as {}, to keep the string within Discord's limit.
  */
 function shared(s: OverlaySettings) {
     const safeRoom = { ...s.mechanics.safeRoom, sound: '' };
     const plain = JSON.stringify(safeRoom) === JSON.stringify(defaultOverlaySettings().mechanics.safeRoom);
     return {
         rules: s.rules.map(r => ({ ...r, sound: undefined })),
-        mechanics: plain ? undefined : { safeRoom: { ...safeRoom, sound: undefined } },
+        mechanics: plain ? {} : { safeRoom: { ...safeRoom, sound: undefined } },
     };
 }
 
@@ -90,6 +90,7 @@ async function decodeToken(token: string): Promise<Result> {
             settingsV: typeof root.settingsV === 'number' ? root.settingsV : SETTINGS_VERSION,
             settings,
             layouts: isPlain(root.layouts) ? root.layouts : {},
+            mechanics: isPlain(root.settings) && 'mechanics' in root.settings,
         },
     };
 }

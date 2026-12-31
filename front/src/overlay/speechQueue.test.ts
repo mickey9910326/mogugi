@@ -120,6 +120,14 @@ describe('speechQueue', () => {
         expect([spoken[1].text, spoken[1].sound]).toEqual(['鈴', 'C:/a.wav']);
     });
 
+    it('one sound asked for by several members waits once', () => {
+        const { synth, spoken } = fakeSynth();
+        const q = createSpeechQueue(synth, () => 0);
+        q.sayAll(['一', '二', '三'].map(text => ({ text, sound: 'C:/a.wav' })), voice);
+        spoken[0].onend!();
+        expect(spoken).toHaveLength(1);
+    });
+
     it('first items go ahead of the waiting ones without cutting the running one', () => {
         const { synth, spoken } = fakeSynth();
         const cancel = vi.spyOn(synth, 'cancel');

@@ -483,6 +483,18 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             expect(data.alerts.value.map(a => a.ruleId)).toEqual(inDungeon ? [] : ['r1']);
         });
 
+        it('a dead boss selected in the main window does not silence the fight with the next one', async () => {
+            await prelude();
+            sessionMock.inDungeon.value = true;
+            const now = Date.now() / 1000;
+            appear('bDead', BOSS_RACE, now - 60);
+            actorManager.value.onEvent({ EventId: eventIdEntityDown, At: now - 30, Id: 'bDead' } as unknown as eventBase);
+            appear('bNext', BOSS_RACE, now);
+            fire('overlay:target', { targetId: 'bDead' });
+            await tick(1000);
+            expect(speechMock.say).toHaveBeenCalledTimes(1);
+        });
+
         it('a rule with text off adds no alert but still speaks', async () => {
             await prelude();
             fire('overlay:settings', { rules: [{ ...settingsWith().rules[0], text: false }] });
