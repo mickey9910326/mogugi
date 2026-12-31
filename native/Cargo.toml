@@ -48,6 +48,13 @@ strip = true
 [profile.release.package.mogugi-native]
 opt-level = "s"
 
+# For trying a change out, never for a release: larger, but built much sooner.
+[profile.trial]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
+
 # Upstream has no bindings for 32-bit Windows; only that file is added.
 [patch.crates-io]
 # Text as smooth as in the old window: exact sizes, contrast, color stripes. See its README.

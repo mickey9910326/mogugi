@@ -11,6 +11,7 @@
 #   .\build.ps1 -BackendOnly   # Go only, with the page and the UI built last
 #   .\build.ps1 -FrontendOnly  # web page and game data only
 #   .\build.ps1 -UIOnly        # native UI and backend, without the web page
+#   .\build.ps1 -Trial         # native UI built sooner but larger, to try a change out
 #   .\build.ps1 -Install       # run `npm install` before building
 #   .\build.ps1 -Test          # also run the Go and Rust tests and build cmd/dilmetertest
 #   .\build.ps1 -Replay        # also build cmd/mogugireplay
@@ -19,6 +20,7 @@ param(
     [switch]$BackendOnly,
     [switch]$FrontendOnly,
     [switch]$UIOnly,
+    [switch]$Trial,
     [switch]$Install,
     [switch]$Test,
     [switch]$Replay
@@ -85,7 +87,7 @@ if (-not $BackendOnly -and -not $UIOnly) {
 if (-not $BackendOnly -and -not $FrontendOnly) {
     Write-Host "`n[ui] building..." -ForegroundColor Yellow
     . (Join-Path $PSScriptRoot 'ui-lib.ps1')
-    Build-NativeUI -Test:$Test
+    Build-NativeUI -Test:$Test -Trial:$Trial
 }
 
 # ── Tests (opt-in) ──────────────────────────────────────────────────────────

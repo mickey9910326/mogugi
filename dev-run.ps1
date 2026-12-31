@@ -47,9 +47,12 @@ if (Test-Path $licenseFile) {
 }
 
 # `go run` would unpack the embedded UI into its temp directory on every run.
-$ui = Join-Path $PSScriptRoot 'native\target\i686-pc-windows-msvc\release\mogugi-ui.exe'
-if (-not $env:MOGUGI_UI -and (Test-Path $ui)) {
-    $env:MOGUGI_UI = $ui
+# The one built last, by build.ps1 with or without -Trial.
+$ui = Get-ChildItem "$PSScriptRoot\native\target\i686-pc-windows-msvc\*\mogugi-ui.exe" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Directory.Name -in 'release', 'trial' } |
+    Sort-Object LastWriteTime | Select-Object -Last 1
+if (-not $env:MOGUGI_UI -and $ui) {
+    $env:MOGUGI_UI = $ui.FullName
 }
 
 go run -ldflags $ldflags ./cmd/mogugi @args

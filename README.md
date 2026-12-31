@@ -6,7 +6,7 @@ Mabinogi damage meter for the Taiwan region. Go backend + Rust/Slint window (its
 
 ## 開發
 
-- `.\build.ps1`：建置 `bin\mogugi.exe`；只改 Go 用 `-BackendOnly`，只改原生 UI 用 `-UIOnly`。
+- `.\build.ps1`：建置 `bin\mogugi.exe`；只改 Go 用 `-BackendOnly`，只改原生 UI 用 `-UIOnly`；先試用、不發版時加 `-Trial`，編得快但檔案較大。
   需要 Go、Node.js，以及 Rust（MSVC，會自動加裝 `i686-pc-windows-msvc`）。
 - 視窗程式的架構見 `docs/native-ui.md`；它嵌在 `mogugi.exe` 裡，啟動時解壓成同資料夾的 `mogugi-ui.exe`。
 - `.\run.ps1`：從終端機執行 `bin\mogugi.exe`，可用 Ctrl+C 關閉。

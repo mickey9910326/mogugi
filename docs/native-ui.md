@@ -23,7 +23,7 @@ Why: the rules exist once, their vitest tests hold for both UIs, and no browser 
 | `native/ui/widgets.slint` | shared widgets; look here before drawing something new |
 | `native/ui/tabs/<id>.slint`, `native/src/tabs/<id>.rs` | one tab |
 
-Build with `./build.ps1`, or `-UIOnly` without the web page. The UI is a 32-bit program because the scripts' data then takes half the memory.
+Build with `./build.ps1`, or `-UIOnly` without the web page. `-Trial` uses the `trial` cargo profile: sooner built but larger, never for a release. The UI is a 32-bit program because the scripts' data then takes half the memory.
 
 A release is still one exe: `ui-lib.ps1` packs the UI into `internal/shell/ui/` for `go:embed`, and the
 backend writes it beside itself when it differs (`extract.go`). `MOGUGI_UI` names another UI program.
