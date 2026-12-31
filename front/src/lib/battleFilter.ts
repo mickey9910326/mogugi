@@ -108,8 +108,8 @@ export function splitOwnerArcana(players: BattlePlayer[], ownerName: string):
     return { teammates: ordered };
 }
 
-// What each sortable column of the records table sorts by.
-const SORT_VALUES = {
+// What each column of the records table sorts by.
+const SORT_VALUES: Record<BattleColKey, (r: BattleRow) => number | string | undefined> = {
     startedAt: r => r.sortTime,
     dungeon: r => dungeonDisplayName(r.code),
     bossName: r => r.bossName,
@@ -119,13 +119,16 @@ const SORT_VALUES = {
     activeDps: r => r.ownerActiveDps,
     partySize: r => r.partySize,
     rareDrop: r => rareDropsOf(r).length,
-} satisfies Partial<Record<BattleColKey, (r: BattleRow) => number | string | undefined>>;
-export type BattleSortKey = keyof typeof SORT_VALUES;
-export const isBattleSortKey = (key: string): key is BattleSortKey => key in SORT_VALUES;
+    cleared: r => (r.cleared === undefined ? undefined : r.cleared ? 2 : 1),
+    arcana: r => r.ownerArcana,
+    music: r => r.musicPct,
+    partyChest: r => r.rewards?.PartyChest?.Items.length,
+    client: r => clientNumber(r.client),
+};
 
 // sortBattles: sorts fight rows. Rows lacking the key are always last and
 // equal rows are newest first, whichever direction is chosen.
-export function sortBattles(rows: BattleRow[], key: BattleSortKey, dir: 'asc' | 'desc'): BattleRow[] {
+export function sortBattles(rows: BattleRow[], key: BattleColKey, dir: 'asc' | 'desc'): BattleRow[] {
     const sign = dir === 'asc' ? 1 : -1;
     // An empty name and a zero show as nothing, so they count as lacking.
     return rows.map(r => ({ r, v: SORT_VALUES[key](r) || undefined })).sort((a, b) => {

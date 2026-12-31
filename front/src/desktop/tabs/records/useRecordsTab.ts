@@ -1,7 +1,7 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
-    clientOptions, distinctOptions, dungeonDisplayName, humanReadableBytes, totalSizeBytes, flattenBattles, isBattleSortKey, mergeBattleCols, moveBattleCol, personalStats,
-    type BattleColState, type BattleRecord, type BattleRow, type BattleSortKey,
+    clientOptions, distinctOptions, dungeonDisplayName, humanReadableBytes, totalSizeBytes, flattenBattles, mergeBattleCols, moveBattleCol, personalStats,
+    type BattleColKey, type BattleColState, type BattleRecord, type BattleRow,
     type ClearedFilterValue,
 } from '@/lib/battleFilter';
 import {
@@ -45,7 +45,7 @@ export function useRecordsTab() {
     const toInput = ref('');
     const pageSizeText = ref('50');
     const page = ref(1);
-    const sort = ref<{ key: BattleSortKey; dir: 'asc' | 'desc' }>({ key: 'startedAt', dir: 'desc' });
+    const sort = ref<{ key: BattleColKey; dir: 'asc' | 'desc' }>({ key: 'startedAt', dir: 'desc' });
 
     const CLEARED_ITEMS: Option[] = [
         { value: 'cleared', title: '通關' },
@@ -127,7 +127,7 @@ export function useRecordsTab() {
         ...colState.value.filter(c => c.visible).map(c => ({
             key: c.key,
             title: BATTLE_COL_LABELS[c.key],
-            sortable: isBattleSortKey(c.key),
+            sortable: true,
             align: (['dps', 'activeDps', 'partySize'].includes(c.key) ? 'right' : 'left') as 'left' | 'right',
         })),
         { key: 'actions', title: '', width: '150px' },
@@ -136,7 +136,7 @@ export function useRecordsTab() {
     function onSortBy(v: { key: string; order: 'asc' | 'desc' }[]) {
         const s = v[0];
         if (!s) return;
-        sort.value = { key: s.key as BattleSortKey, dir: s.order };
+        sort.value = { key: s.key as BattleColKey, dir: s.order };
         page.value = 1;
     }
 

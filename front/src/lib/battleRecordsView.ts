@@ -1,7 +1,7 @@
 // battleRecordsView.ts — pure view logic of the battle-records tab.
 import {
     filterBattles, filterByBossName, filterByCleared, flattenBattles, sortBattles, toLocalRFC3339,
-    type BattleColKey, type BattlePlayer, type BattleRecord, type BattleRow, type BattleSortKey,
+    type BattleColKey, type BattlePlayer, type BattleRecord, type BattleRow,
     type ClearedFilterValue,
 } from './battleFilter';
 
@@ -33,7 +33,7 @@ export interface BattleFilters {
     clientFrom?: string | null;
     clientTo?: string | null;
 }
-export interface BattleSort { key: BattleSortKey; dir: 'asc' | 'desc' }
+export interface BattleSort { key: BattleColKey; dir: 'asc' | 'desc' }
 
 export function pipeline(battles: BattleRecord[], f: BattleFilters, sort: BattleSort): BattleRow[] {
     return sortBattles(

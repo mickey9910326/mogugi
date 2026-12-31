@@ -4,7 +4,7 @@ import {
     formatStartedAt, shortStartedAt, dungeonDisplayName, sortBattles, personalStats, statKey,
     flattenBattles, filterByBossName, filterByCleared, orderPartyArcana, splitOwnerArcana,
     mergeBattleCols, moveBattleCol, DEFAULT_BATTLE_COLS, clientOptions, totalSizeBytes,
-    type BattleRecord, type BattleRow, type BattlePlayer, type BattleColState, type BattleSortKey,
+    type BattleRecord, type BattleRow, type BattlePlayer, type BattleColState, type BattleColKey,
 } from './battleFilter';
 
 const b = (code: string, player: string, startedAtLocal: string) =>
@@ -192,7 +192,7 @@ describe('sortBattles', () => {
             { key: 'c', sortTime: 200, code: 'crombas', player: '乙', bossName: 'Alpha', ownerActiveDps: 9, partySize: 8, rewards: s(2) },
             { key: 'd', sortTime: 400, code: 'crombas', player: '乙', bossName: 'Beta', ownerActiveDps: 7, partySize: 8, rewards: s(0) },
         ] as unknown as BattleRow[];
-        const keys = (key: BattleSortKey, dir: 'asc' | 'desc') => sortBattles(more, key, dir).map(r => r.key).join('');
+        const keys = (key: BattleColKey, dir: 'asc' | 'desc') => sortBattles(more, key, dir).map(r => r.key).join('');
 
         it('sorts by active dps and party size, missing last', () => {
             expect(keys('activeDps', 'desc')).toBe('cdab');
@@ -212,6 +212,18 @@ describe('sortBattles', () => {
             expect(keys('rareDrop', 'desc')).toBe('cadb');
             expect(keys('rareDrop', 'asc')).toBe('acdb');
         });
+    });
+
+    it('sorts by result, own arcana, music, party chest and version, missing last', () => {
+        const chest = (n: number) => ({ PartyChest: { Members: [], Items: Array.from({ length: n }, () => ({ ItemClass: 1, Count: 1, Winner: '1' })) } });
+        const list = [
+            { key: 'a', sortTime: 1, cleared: false, ownerArcana: 9, musicPct: 98.2, rewards: chest(2), client: 'tw99' },
+            { key: 'b', sortTime: 2, cleared: true, ownerArcana: 3, musicPct: 60, rewards: chest(5), client: 'tw177' },
+            { key: 'c', sortTime: 3 },
+        ] as unknown as BattleRow[];
+        const keys = (key: BattleColKey, dir: 'asc' | 'desc') => sortBattles(list, key, dir).map(r => r.key).join('');
+        for (const key of ['cleared', 'partyChest', 'client'] as const) expect([key, keys(key, 'desc'), keys(key, 'asc')]).toEqual([key, 'bac', 'abc']);
+        for (const key of ['arcana', 'music'] as const) expect([key, keys(key, 'desc'), keys(key, 'asc')]).toEqual([key, 'abc', 'bac']);
     });
 
     it('does not mutate the input', () => {
