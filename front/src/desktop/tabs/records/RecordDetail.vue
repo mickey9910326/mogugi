@@ -86,8 +86,8 @@ const dirty = computed(() => text.value !== saved.value);
       <div class="buttons">
         <DButton size="sm" data-save-note :disabled="!dirty" @click="emit('save', text)">儲存筆記</DButton>
         <template v-if="row.gearAt">
-          <DButton size="sm" data-copy-gear title="開打時的裝備" @click="emit('copyGear')">複製裝備代碼</DButton>
-          <DButton size="sm" data-open-gear title="開打時的裝備" @click="emit('openGear')">在網頁開啟裝備</DButton>
+          <DButton size="sm" data-copy-gear title="進場時的裝備" @click="emit('copyGear')">複製裝備代碼</DButton>
+          <DButton size="sm" data-open-gear title="進場時的裝備" @click="emit('openGear')">在網頁開啟裝備</DButton>
         </template>
         <span v-else class="dim" data-no-gear>這場沒有存到裝備</span>
       </div>

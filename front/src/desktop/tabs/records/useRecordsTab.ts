@@ -222,7 +222,7 @@ export function useRecordsTab() {
         }
     }
 
-    /** The code of the gear the character had when the fight began; '' when it cannot be had. */
+    /** The code of the gear the character had on entering the dungeon; '' when it cannot be had. */
     async function gearCode(row: BattleRow): Promise<string> {
         if (!row.gearAt) return '';
         try {

@@ -11,7 +11,7 @@ import (
 )
 
 // battleGear is a line of a run file: what a gear code is made of, as the local
-// character was when a boss was first hit. The UI makes the code from it.
+// character was on entering the dungeon. The UI makes the code from it.
 type battleGear struct {
 	Kind   string `json:"Kind"` // always "gear"
 	At     int64  `json:"At"`
@@ -22,31 +22,12 @@ type battleGear struct {
 // gearLinePrefix tells the line from the others without parsing it.
 const gearLinePrefix = `{"Kind":"gear","At":`
 
-var stageRaces = func() map[uint32]bool {
-	out := map[uint32]bool{}
-	for _, def := range stageDefs {
-		for _, race := range def.races {
-			out[race] = true
-		}
-	}
-	return out
-}()
-
-// wantsGear tells whether the first hit on target asks for a gear line: each boss
-// does, and in a rewards-only run the first target of all.
-func (a *runAccum) wantsGear(target string) bool {
-	if a.rewardsOnly {
-		return len(a.gearAts) == 0
-	}
-	return stageRaces[a.races[target]]
-}
-
 // observeLine is observe for a recorded line.
 func (a *runAccum) observeLine(line []byte) {
 	if bytes.HasPrefix(line, []byte(gearLinePrefix)) {
 		var g struct{ At int64 }
 		if json.Unmarshal(line, &g) == nil {
-			a.gearAts = append(a.gearAts, g.At)
+			a.gearAt = g.At
 		}
 		return
 	}
@@ -55,17 +36,7 @@ func (a *runAccum) observeLine(line []byte) {
 	}
 }
 
-// gearDuring is the time of the first gear line in [start, end], 0 when none is.
-func (a *runAccum) gearDuring(start, end int64) int64 {
-	for _, at := range a.gearAts {
-		if at >= start && at <= end {
-			return at
-		}
-	}
-	return 0
-}
-
-// gearDue is when a boss was first hit since the last gear line, 0 when none was.
+// gearDue is when the run was entered, 0 once its gear line is written.
 func (d *dungeonLog) gearDue() int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -75,7 +46,7 @@ func (d *dungeonLog) gearDue() int64 {
 	return d.accum.gearDue
 }
 
-// writeGear answers gearDue; without events it only marks it as done.
+// writeGear answers gearDue.
 func (d *dungeonLog) writeGear(at int64, name string, events []event.IEvent) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -83,9 +54,6 @@ func (d *dungeonLog) writeGear(at int64, name string, events []event.IEvent) {
 		return // another run was opened in between
 	}
 	d.accum.gearDue = 0
-	if len(events) == 0 {
-		return
-	}
 	b, err := json.Marshal(battleGear{Kind: "gear", At: at, Name: name, Events: events})
 	if err != nil {
 		logger.Println("dungeon-log: gear not written:", err)
@@ -96,25 +64,26 @@ func (d *dungeonLog) writeGear(at int64, name string, events []event.IEvent) {
 		d.closeLocked()
 		return
 	}
-	d.accum.gearAts = append(d.accum.gearAts, at)
+	d.accum.gearAt = at
 }
 
-// recordBattleGear adds the gear to the run file when a boss was just hit. The
-// file never takes the publisher's lock, so it is asked and answered from here.
+// recordBattleGear adds the gear to a run file that has none yet. Called on entry,
+// and with each batch in case the character was not read by then. The file never
+// takes the publisher's lock, so it is asked and answered from here.
 func (t *eventPublisher) recordBattleGear() {
 	at := t.dgnLog.gearDue()
 	if at == 0 {
 		return
 	}
-	var events []event.IEvent
 	t.Lock()
-	name := t.ownerName
 	// Without a profile a code would claim "none" for what was never read.
-	if t.ownerProfile != nil {
-		events = t.ownerGearLocked(at)
-		if t.ownerConds != nil {
-			events = append(events, t.ownerConditionsEventLocked(at))
-		}
+	if t.ownerProfile == nil {
+		t.Unlock()
+		return
+	}
+	name, events := t.ownerName, t.ownerGearLocked(at)
+	if t.ownerConds != nil {
+		events = append(events, t.ownerConditionsEventLocked(at))
 	}
 	t.Unlock()
 	t.dgnLog.writeGear(at, name, events)

@@ -44,6 +44,7 @@ func gearRun(t *testing.T, code string, setup func(p *eventPublisher), batches .
 	if err := p.dgnLog.Open(code, "MRD_1S", "測試角色", time.Unix(100, 0), 717000, "", "", seed); err != nil {
 		t.Fatal(err)
 	}
+	p.recordBattleGear()
 	for _, b := range batches {
 		p.pendingEvents = b
 		p.flushNow()
@@ -80,57 +81,53 @@ func plainLogs(t *testing.T) {
 	t.Cleanup(func() { dungeonGzipEnabled = old })
 }
 
-func TestBattleGear_OncePerBoss(t *testing.T) {
+func TestBattleGear_OnePerRunFromTheEntry(t *testing.T) {
 	plainLogs(t)
-	path, p := gearRun(t, "brileith", nil,
-		[]event.IEvent{hitOn("add", 110)},
-		[]event.IEvent{hitOn("b1", 120), hitOn("b1", 121)},
-		[]event.IEvent{hitOn("b1x", 200)}, // a second try
-		[]event.IEvent{hitOn("b2", 260), hitOn("b1x", 261)},
-		[]event.IEvent{hitOn("c", 400)},
-	)
-	p.dgnLog.Close()
-	var ats []int64
-	for _, g := range gearLines(t, path) {
-		ats = append(ats, g.At)
-		if g.Name != "測試角色" || len(g.Events) == 0 {
-			t.Errorf("gear = %+v", g)
+	for _, code := range []string{"brileith", "crombas"} {
+		path, p := gearRun(t, code, nil, []event.IEvent{hitOn("b1", 120)}, []event.IEvent{hitOn("c", 400)})
+		p.dgnLog.Close()
+		if g := gearLines(t, path); len(g) != 1 || g[0].At != 100 || g[0].Name != "測試角色" || len(g[0].Events) == 0 {
+			t.Fatalf("%s: gear = %+v, want one of the entry", code, g)
 		}
-	}
-	if len(ats) != 4 || ats[0] != 120 || ats[1] != 200 || ats[2] != 260 || ats[3] != 400 {
-		t.Fatalf("gear at %v, want 120 200 260 400", ats)
-	}
-	recs, err := scanBattleRecords(dungeonLogDirPath)
-	if err != nil || len(recs) != 1 || len(recs[0].Fights) != 2 {
-		t.Fatalf("records = %+v, %v", recs, err)
-	}
-	if a, b := recs[0].Fights[0].GearAt, recs[0].Fights[1].GearAt; a != 200 || b != 400 {
-		t.Errorf("gearAt = %d and %d, want the start of each fight, 200 and 400", a, b)
+		if recs, err := scanBattleRecords(dungeonLogDirPath); err != nil || len(recs) != 1 || recs[0].GearAt != 100 {
+			t.Errorf("%s: records = %+v, %v", code, recs, err)
+		}
 	}
 }
 
-func TestBattleGear_RewardsOnlyRunTakesOne(t *testing.T) {
+func TestBattleGear_KeepsWhatWasWornOnEntry(t *testing.T) {
 	plainLogs(t)
-	path, p := gearRun(t, "crombas", nil, []event.IEvent{hitOn("add", 110)}, []event.IEvent{hitOn("b1", 120)})
+	path, p := gearRun(t, "brileith", nil, []event.IEvent{hitOn("b1", 120)})
+	p.setOwnerItemsLocked([]packet.InventoryItem{{EID: 2, ItemID: 40002, Pocket: 10}})
+	p.pendingEvents = []event.IEvent{hitOn("c", 400)}
+	p.flushNow()
 	p.dgnLog.Close()
-	if g := gearLines(t, path); len(g) != 1 || g[0].At != 110 {
-		t.Fatalf("gear = %+v, want one at the first hit", g)
+	b, _ := json.Marshal(gearLines(t, path))
+	if !strings.Contains(string(b), "40001") || strings.Contains(string(b), "40002") {
+		t.Errorf("gear = %s, want item 40001 only", b)
 	}
-	recs, _ := scanBattleRecords(dungeonLogDirPath)
-	if len(recs) != 1 || len(recs[0].Fights) != 0 || recs[0].GearAt != 110 {
-		t.Errorf("records = %+v", recs)
+}
+
+func TestBattleGear_WaitsForTheCharacter(t *testing.T) {
+	plainLogs(t)
+	path, p := gearRun(t, "brileith", func(p *eventPublisher) { p.ownerProfile = nil }, []event.IEvent{hitOn("b1", 120)})
+	if g := gearLines(t, path); len(g) != 0 {
+		t.Fatalf("gear = %+v, want none before the character is read", g)
+	}
+	p.ownerProfile = &packet.OwnerProfile{}
+	p.pendingEvents = []event.IEvent{hitOn("b1", 121)}
+	p.flushNow()
+	p.dgnLog.Close()
+	if g := gearLines(t, path); len(g) != 1 {
+		t.Errorf("gear = %+v, want one", g)
 	}
 }
 
 func TestBattleGear_NothingWithoutTheCharacter(t *testing.T) {
 	plainLogs(t)
-	path, p := gearRun(t, "brileith", func(p *eventPublisher) { p.ownerProfile = nil }, []event.IEvent{hitOn("b1", 120)})
+	_, p := gearRun(t, "brileith", func(p *eventPublisher) { p.ownerProfile = nil }, []event.IEvent{hitOn("b1", 120)})
 	p.dgnLog.Close()
-	if g := gearLines(t, path); len(g) != 0 {
-		t.Errorf("gear = %+v, want none", g)
-	}
-	recs, _ := scanBattleRecords(dungeonLogDirPath)
-	if len(recs) != 1 || len(recs[0].Fights) != 1 || recs[0].Fights[0].GearAt != 0 {
+	if recs, _ := scanBattleRecords(dungeonLogDirPath); len(recs) != 1 || len(recs[0].Fights) != 1 || recs[0].GearAt != 0 {
 		t.Errorf("records = %+v", recs)
 	}
 }
@@ -157,7 +154,7 @@ func TestBattleGear_Backfill(t *testing.T) {
 	}
 	backfillSummaries(dungeonLogDirPath)
 	recs, _ := scanBattleRecords(dungeonLogDirPath)
-	if len(recs) != 1 || len(recs[0].Fights) != 1 || recs[0].Fights[0].GearAt != 120 {
+	if len(recs) != 1 || len(recs[0].Fights) != 1 || recs[0].GearAt != 100 {
 		t.Errorf("records = %+v", recs)
 	}
 }
@@ -176,10 +173,10 @@ func TestHandlerBattleGear(t *testing.T) {
 			return w
 		}
 		var g readGear
-		if w := get(path, 400); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &g) != nil || g.At != 400 || len(g.Events) == 0 {
+		if w := get(path, 100); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &g) != nil || g.At != 100 || len(g.Events) == 0 {
 			t.Errorf("gz=%v: %d %s", gz, w.Code, w.Body)
 		}
-		if w := get(path, 401); w.Code != 404 {
+		if w := get(path, 10); w.Code != 404 {
 			t.Errorf("gz=%v: no such gear gave %d", gz, w.Code)
 		}
 		if w := get("x.ndjson", 400); w.Code != 404 {

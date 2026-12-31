@@ -108,10 +108,9 @@ type runAccum struct {
 	rosters     []*event.EventParty
 	ownerAt     []*event.EventOwnerCharacter
 	rosterNames map[string]string
-	// gearDue: when a boss was first hit and its gear line is still to write;
-	// gearAts: the times of those written.
-	gearDue int64
-	gearAts []int64
+	// gearDue: the entry time while the gear line is still to write; gearAt:
+	// that time once it is written.
+	gearDue, gearAt int64
 }
 
 func newRunAccum(code, tier string) *runAccum {
@@ -177,9 +176,6 @@ func (a *runAccum) observe(e event.IEvent) {
 		m[who] += float64(v.Damage)
 		if _, ok := a.firstHit[v.TargetId]; !ok {
 			a.firstHit[v.TargetId] = v.At
-			if a.gearDue == 0 && a.wantsGear(v.TargetId) {
-				a.gearDue = v.At
-			}
 		}
 		a.lastHit[v.TargetId] = v.At
 		a.hits[v.TargetId] = append(a.hits[v.TargetId], hitRec{At: v.At, Who: who, Damage: float64(v.Damage)})
@@ -336,8 +332,6 @@ type bossFight struct {
 	PartySize int            `json:"PartySize"`
 	Players   []battlePlayer `json:"Players"`
 	Rewards   *fightRewards  `json:"Rewards,omitempty"`
-	// GearAt is the At of the gear line of this fight, 0 when it has none.
-	GearAt int64 `json:"GearAt,omitempty"`
 }
 
 type chestReward struct {
@@ -362,10 +356,10 @@ type dungeonLogSummary struct {
 	Kind           string      `json:"Kind"` // always "summary"
 	SummaryVersion int         `json:"SummaryVersion"`
 	Fights         []bossFight `json:"Fights,omitempty"`
-	// Rewards: the whole run's chests, for rewards-only dungeons; GearAt is
-	// then that of the run.
+	// Rewards: the whole run's chests, for rewards-only dungeons.
 	Rewards *fightRewards `json:"Rewards,omitempty"`
-	GearAt  int64         `json:"GearAt,omitempty"`
+	// GearAt is the At of the run's gear line, 0 when it has none.
+	GearAt int64 `json:"GearAt,omitempty"`
 }
 
 // Rewards (chests) were added without a bump: old logs hold no chest
@@ -386,11 +380,10 @@ const summaryVersion = 8
 func (a *runAccum) buildSummary() *dungeonLogSummary {
 	if a.rewardsOnly {
 		r := a.runRewards()
-		at := a.gearDuring(0, math.MaxInt64)
-		if r == nil && at == 0 {
+		if r == nil && a.gearAt == 0 {
 			return nil
 		}
-		return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Rewards: r, GearAt: at}
+		return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Rewards: r, GearAt: a.gearAt}
 	}
 	var fights []bossFight
 	for _, def := range stageDefs {
@@ -398,11 +391,11 @@ func (a *runAccum) buildSummary() *dungeonLogSummary {
 			fights = append(fights, *f)
 		}
 	}
-	if fights == nil {
+	if fights == nil && a.gearAt == 0 {
 		return nil
 	}
 	a.attachRewards(fights)
-	return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Fights: fights}
+	return &dungeonLogSummary{Kind: "summary", SummaryVersion: summaryVersion, Fights: fights, GearAt: a.gearAt}
 }
 
 // attachRewards gives each chest to the fight with the greatest
@@ -528,7 +521,6 @@ func (a *runAccum) buildFight(def stageDef) *bossFight {
 		FightEndAt:   end,
 		DurationSec:  dur,
 		Cleared:      clearedPtr,
-		GearAt:       a.gearDuring(start, end),
 	}
 	members := a.partyDuring(start, end)
 	if members != nil {
@@ -697,6 +689,7 @@ func (d *dungeonLog) Open(code, tier, owner string, at time.Time, missionId uint
 	}
 	d.fd = fd
 	d.accum = newRunAccum(code, tier)
+	d.accum.gearDue = at.Unix()
 	d.thr = map[event.EventId]*throttleSlot{}
 	setOpenDungeonFile(filepath.Base(fd.Name()))
 	meta := dungeonLogMeta{

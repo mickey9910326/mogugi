@@ -197,7 +197,7 @@ describe('RecordsTab', () => {
         const LINE = { Kind: 'gear', At: 300, Name: '甲', Events: [{ EventId: 30, At: 300, Id: '1', Profile: { titles: null, talent: null, multiClass: null, ogham: null, skillRanks: null, egoWeapons: null } }] };
         const withGear = (reply: () => Response) => fetchMock.mockImplementation(async (url: string) => {
             if (url === '/api/battles') {
-                return new Response(JSON.stringify({ battles: DATA.map(r => (r.file === 'c.ndjson' ? { ...r, fights: [{ ...r.fights![0], gearAt: 300 }] } : r)) }));
+                return new Response(JSON.stringify({ battles: DATA.map(r => (r.file === 'c.ndjson' ? { ...r, gearAt: 300 } : r)) }));
             }
             return url === '/api/battles/gear?file=c.ndjson&at=300' ? reply() : new Response('{}', { status: 404 });
         });
@@ -209,7 +209,7 @@ describe('RecordsTab', () => {
         };
         const button = (name: string) => document.querySelector<HTMLButtonElement>(`[data-${name}-gear]`)!;
 
-        it('copies the code of the fight', async () => {
+        it('copies the code of the run', async () => {
             const writeText = vi.fn(async (_t: string) => {});
             vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
             withGear(() => new Response(JSON.stringify(LINE)));

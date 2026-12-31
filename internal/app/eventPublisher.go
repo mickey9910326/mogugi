@@ -2527,6 +2527,7 @@ func (t *eventPublisher) enterRegion(p *packet.GamePacket, id uint64, region uin
 		if err := t.dgnLog.Open(code, tier, owner, p.At, missionID, pcapng, t.dungeonClient(), t.snapshotEvents(true)); err != nil {
 			logger.Println("dungeon-log open failed:", err)
 		}
+		t.recordBattleGear()
 	} else {
 		t.dgnLog.Close()
 	}

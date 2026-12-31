@@ -1,9 +1,9 @@
-// recordGear.ts — the gear code of a recorded fight, from the gear line of its file.
+// recordGear.ts — the gear code of a recorded run, from the gear line of its file.
 import type { eventBase } from '@/protocols';
 import { dispatchEvents, type EventSink } from './eventDispatch';
 import { encodeGear, type GearInput } from './gearCode';
 
-/** A line of a run file: the character as it was when the fight began. */
+/** A line of a run file: the character as it was on entering the dungeon. */
 export interface RecordGear {
     At: number;
     Name: string;

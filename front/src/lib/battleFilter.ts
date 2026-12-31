@@ -24,8 +24,6 @@ export type BattleFight = {
     players: BattlePlayer[];
     // Absent on records from before chest logging.
     rewards?: FightRewards;
-    // Names the gear stored for the fight; absent when none was.
-    gearAt?: number;
 }
 
 export type BattleRecord = {
@@ -36,8 +34,9 @@ export type BattleRecord = {
     client?: string;
     // One fight per stage; absent while still recording.
     fights?: BattleFight[];
-    // The whole run's chests and gear, for rewards-only dungeons (no fights).
+    // The whole run's chests, for rewards-only dungeons (no fights).
     rewards?: FightRewards;
+    // Names the gear worn on entry; absent when none was stored.
     gearAt?: number;
 }
 
@@ -63,7 +62,7 @@ export function flattenBattles(records: BattleRecord[]): BattleRow[] {
     for (const r of records) {
         const base = {
             file: r.file, code: r.code, tier: r.tier, player: r.player,
-            startedAtLocal: r.startedAtLocal, sizeBytes: r.sizeBytes, note: r.note, client: r.client,
+            startedAtLocal: r.startedAtLocal, sizeBytes: r.sizeBytes, note: r.note, client: r.client, gearAt: r.gearAt,
         };
         if (r.fights?.length) {
             for (const f of r.fights) {
@@ -76,11 +75,11 @@ export function flattenBattles(records: BattleRecord[]): BattleRow[] {
                     partySize: f.partySize, ownerDps: f.ownerDps, ownerActiveDps: f.ownerActiveDps,
                     ownerArcana: f.ownerArcana, fightStartAt: f.fightStartAt,
                     musicCcId: f.musicCcId, musicPct: f.musicPct,
-                    players: f.players, rewards: f.rewards, gearAt: f.gearAt,
+                    players: f.players, rewards: f.rewards,
                 });
             }
         } else {
-            rows.push({ ...base, key: r.file, sortTime: Date.parse(r.startedAtLocal) / 1000 || 0, rewards: r.rewards, gearAt: r.gearAt });
+            rows.push({ ...base, key: r.file, sortTime: Date.parse(r.startedAtLocal) / 1000 || 0, rewards: r.rewards });
         }
     }
     return rows;
