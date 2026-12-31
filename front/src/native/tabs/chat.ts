@@ -58,7 +58,7 @@ export const chat: TabSetup = active => {
             pre += p.t;
         }
         return {
-            date: search ? mmdd(c.hits.value[i].date) : '', time: timeText(row.e.AtMs),
+            at: i, date: search ? mmdd(c.hits.value[i].date) : '', time: timeText(row.e.AtMs),
             badge: badgeLabel(row.kind), tip: badgeTitle(row), tone: TONES.indexOf(kindTone(row.kind)),
             name: displayName(row), from: !!row.e.From, text, marks, flash: !search && i === c.flashAt.value,
         };
@@ -83,11 +83,13 @@ export const chat: TabSetup = active => {
         const total = count.value;
         const n = size.value + 2 * OVERSCAN;
         const first = Math.max(0, Math.min(Math.floor(top.value) - OVERSCAN, total - n));
-        const rows = [];
-        for (let i = first; i < Math.min(total, first + n); i++) rows.push(rowView(i));
+        // A message keeps its place in the array while it is on screen, and so its selected text.
+        const rows: ReturnType<typeof rowView>[] = [];
+        const len = Math.min(n, total);
+        for (let i = first; i < first + len; i++) rows[i % len] = rowView(i);
         const search = c.crossSearch.value;
         return {
-            total, first, rows, top: top.value, seq: seq.value, search,
+            total, rows, top: top.value, seq: seq.value, search,
             follow: !search && c.follow.value && c.followable.value,
             badge: badge.value,
             head: search ? `在${c.scope.value === 'all' ? '全部日期' : '選定範圍'}裡找到 ${c.hits.value.length} 則，新的在上面；點一則跳到那天的那個位置。${c.hits.value.length >= 500 ? '只列出前 500 則。' : ''}`
@@ -191,7 +193,6 @@ export const chat: TabSetup = active => {
         clearWho: () => { c.who.value = ''; },
         name: (i: number) => { const from = rowAt(i)?.e.From; if (from) c.who.value = from; },
         hit: (i: number) => reading(c.jumpTo(c.hits.value[i])),
-        // Rows cannot be selected by dragging as in the web page; the menu copies them.
         menu: (p: { key: string; x: number; y: number }) => {
             const row = rowAt(+p.key);
             if (!row) return;
