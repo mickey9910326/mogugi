@@ -198,8 +198,9 @@ fn expand_dirty_region_for_alignment(
     // Inflating by the full alignment is deliberately more than the `alignment - 1` pixels that
     // snapping can add on each side: it stays a superset after the logical-to-physical rounding
     // and is cheaper than inverse-mapping the snapped physical region back to logical space.
-    let horizontal = (horizontal as f32 / factor).ceil() as Coord;
-    let vertical = (vertical as f32 / factor).ceil() as Coord;
+    // mogugi: half a pixel more, as an item's own edges are rounded too.
+    let horizontal = ((horizontal as f32 + 0.5) / factor).ceil() as Coord;
+    let vertical = ((vertical as f32 + 0.5) / factor).ceil() as Coord;
     let mut expanded = DirtyRegion::default();
     for dirty_box in dirty_region.iter() {
         expanded.add_box(dirty_box.inflate(horizontal, vertical));
@@ -412,8 +413,8 @@ fn dirty_region_alignment_uses_rotated_panel_axes() {
         alignment,
     );
     let expanded_box = expanded.iter().next().unwrap();
-    assert_eq!(expanded_box.min, euclid::point2(62.0, 26.0));
-    assert_eq!(expanded_box.max, euclid::point2(85.0, 41.0));
+    assert_eq!(expanded_box.min, euclid::point2(61.0, 25.0));
+    assert_eq!(expanded_box.max, euclid::point2(86.0, 42.0));
 }
 
 #[test]
@@ -717,9 +718,9 @@ impl SoftwareRenderer {
             size,
             alignment,
         );
-        if alignment != DirtyRegionAlignment::default()
-            && self.repaint_buffer_type.get() != RepaintBufferType::NewBuffer
-        {
+        // mogugi: also without an alignment. The region is rounded out to whole pixels, and an
+        // item next to it that has a share in such a pixel must be drawn again.
+        if self.repaint_buffer_type.get() != RepaintBufferType::NewBuffer {
             renderer.dirty_region = expand_dirty_region_for_alignment(
                 &renderer.dirty_region,
                 factor,

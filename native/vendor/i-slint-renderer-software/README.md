@@ -10,6 +10,8 @@ Version 1.19.1 from crates.io, changed so that text looks like the text Windows 
 - Rotated and stroked text and color glyphs are drawn as upstream does.
 - Paths are drawn once where dirty rectangles overlap (`disjoint` in `path.rs`); translucent ones
   flickered.
+- What touches the rim of a dirty rectangle is drawn again (`mogugi:` in `lib.rs`); at fractional
+  scales a hover wiped the 1px lines beside it. Tested by `tests/redraw.rs` in `native`.
 
 To move to a new version, copy the crate again and redo these changes. The licenses are unchanged.
 The normal build does not run its tests: `cargo test -p i-slint-renderer-software --lib` in `native`.
