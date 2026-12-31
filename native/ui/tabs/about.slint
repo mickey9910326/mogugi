@@ -127,7 +127,13 @@ export component AboutTab inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 spacing: 28px;
-                VerticalLayout { alignment: start; Card { width: 230px; } }
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Theme.gap;
+                    Card { width: 230px; }
+                    // Required by the Slint royalty-free licence.
+                    HorizontalLayout { alignment: center; AboutSlint { width: 120px; } }
+                }
                 VerticalLayout {
                     width: max(240px, min(560px, root.width - 230px - 28px - 2 * Theme.page - 12px));
                     alignment: start;
@@ -141,10 +147,8 @@ export component AboutTab inherits Rectangle {
                         DiscordButton { text: About.page.copied ? "已複製連結" : "分享 Discord 連結"; }
                     }
                     HorizontalLayout {
-                        alignment: space-between;
-                        VerticalLayout { alignment: center; Link { text: "第三方授權"; clicked => { Act.run("about.licenses"); } } }
-                        // Required by the Slint royalty-free licence.
-                        AboutSlint { width: 120px; }
+                        alignment: start;
+                        Link { text: "第三方授權"; clicked => { Act.run("about.licenses"); } }
                     }
                 }
             }
