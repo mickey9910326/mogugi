@@ -15,5 +15,6 @@ export function useMemberFilter() {
         memberCellDisabled(overlaySettings.value.members, name, key, isSelf, overlaySettings.value.ccParty.withSelf);
     const move = (from: number, to: number) => updateOverlaySettings(s => { s.members = moveMember(s.members, from, to); });
     const remove = (name: string) => updateOverlaySettings(s => { s.members = removeMember(s.members, name); });
-    return { rows, stored, set, disabled, move, remove };
+    const clear = () => updateOverlaySettings(s => { s.members = []; });
+    return { rows, stored, set, disabled, move, remove, clear };
 }

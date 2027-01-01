@@ -176,6 +176,17 @@ component ArmButton inherits Rectangle {
     Timer { interval: 3s; running: root.armed; triggered => { root.armed = false; } }
 }
 
+/// Clears on the second click within 3 seconds.
+component ClearButton inherits Btn {
+    property <bool> armed;
+    callback fire;
+    small: true;
+    danger: root.armed;
+    text: root.armed ? "再按一次清空" : "清空";
+    clicked => { if (root.armed) { root.armed = false; root.fire(); } else { root.armed = true; } }
+    Timer { interval: 3s; running: root.armed; triggered => { root.armed = false; } }
+}
+
 component Box inherits Rectangle {
     in property <string> title;
     /// Of no use now: shown pale, and nothing in it can be pressed.
@@ -415,7 +426,10 @@ component General inherits VerticalLayout {
         if root.g.party.length == 0: Dim { text: "沒有隊伍"; }
     }
     Box {
-        title: "記住的角色";
+        HorizontalLayout {
+            Label { text: "記住的角色"; font-weight: 600; horizontal-stretch: 1; }
+            if root.g.filtered.length > 0: ClearButton { fire => { Act.run("ovset.memberClear"); } }
+        }
         Dim { text: "勾選的才會顯示在 overlay。改過勾選的隊友會記在這裡，下次組隊沿用。「演奏中」獨立設定，不受「整體」影響。"; wrap: word-wrap; }
         Members { columns: root.g.columns; rows: root.g.filtered; sortable: true; }
         if root.g.filtered.length == 0: Dim { text: "還沒有改過勾選的隊友"; }

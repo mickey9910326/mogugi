@@ -145,6 +145,12 @@ describe('隊友', () => {
         expect(p.stored('B')).toMatchObject({ ccParty: false, cooldown: true, playing: true });
     });
 
+    it('forgets all at once', () => {
+        settings.value.members = flags('a', 'b');
+        use(useMemberFilter).clear();
+        expect(settings.value.members).toEqual([]);
+    });
+
     it('moves a member in the list', () => {
         settings.value.members = flags('a', 'b', 'c');
         use(useMemberFilter).move(0, 2);

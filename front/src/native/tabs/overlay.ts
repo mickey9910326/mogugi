@@ -806,6 +806,7 @@ export const overlay: TabSetup = active => {
         },
         memberSort: (p: { from: number; to: number }) => ctx.value.members?.move(p.from, p.to),
         memberRemove: (name: string) => ctx.value.members?.remove(name),
+        memberClear: () => ctx.value.members?.clear(),
 
         rows: (by: number) => ctx.value.dps?.stepRows(by),
         resetLook: () => ctx.value.dps?.resetLook(),
