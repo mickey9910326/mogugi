@@ -35,7 +35,7 @@ describe('the items of a CC page', () => {
         expect(settings.value.misc.look.size).not.toBe('s');
     });
 
-    it('自動延續 is only for music CCs', () => {
+    it('不提醒條件 is only for music CCs', () => {
         const p = page('ccSelf');
         expect([680, 476].map(id => p.isMusic(item('ccSelf', id)))).toEqual([true, false]);
     });
@@ -88,7 +88,7 @@ describe('the CC picker', () => {
         expect(p.openId.value).toBe(999);
     });
 
-    it('picks an icon, one more watched CC and the 自動延續 CC of an item', () => {
+    it('picks an icon, one more watched CC and the 不提醒條件 CC of an item', () => {
         const p = page('ccSelf');
         p.openPicker({ mode: 'icon', id: 680 });
         p.iconSrc.value = 'skill';

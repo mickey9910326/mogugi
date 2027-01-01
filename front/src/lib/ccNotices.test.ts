@@ -43,7 +43,7 @@ describe('createCcNotices', () => {
         const casts = (now: number): Cast[] => (now < 112 ? [[1, 90, 120]] : now < 112.25 ? [] : [[1, 112, 142]]);
         expect(run(it, casts, 138).map(r => r[2])).toEqual(['戰場 15 秒', '戰場 15 秒', '戰場 5 秒']);
     });
-    it('自動延續 holds the warning back, and tells it late once that CC drops', () => {
+    it('不提醒條件 holds the warning back, and tells it late once that CC drops', () => {
         const it = item({ renew: 2, notices: { warn: on() } });
         expect(run(it, () => [[1, 90, 115], [2, 90, 200]], 114)).toEqual([]);
         expect(run(it, now => (now < 110 ? [[1, 90, 115], [2, 90, 200]] : [[1, 90, 115]]), 114).map(r => [r[0], r[2]])).toEqual([[110, '戰場 5 秒']]);

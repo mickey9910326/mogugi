@@ -58,7 +58,7 @@ export function useCcSettings(section: () => CcSectionId) {
         if (Number.isFinite(n) && n >= 1) setItem(id, it => { it.warnSec = Math.min(600, n); });
     }
 
-    // The shared picker: a new item, an item's icon, a watched CC, the 自動延續 CC.
+    // The shared picker: a new item, an item's icon, a watched CC, the 不提醒條件 CC.
     type PickCtx = { mode: 'add' } | { mode: 'icon' | 'alt' | 'renew'; id: number };
     const pickCtx = ref<PickCtx | null>(null);
     const iconSrc = ref<'cc' | 'skill'>('cc');
@@ -91,7 +91,7 @@ export function useCcSettings(section: () => CcSectionId) {
             };
         }
         return {
-            title: c.mode === 'alt' ? `監測 CC（${nameOf(it)}）` : `自動延續條件（${nameOf(it)}）`, items: ccItems.value, iconKind: 'cc' as const,
+            title: c.mode === 'alt' ? `監測 CC（${nameOf(it)}）` : `不提醒條件（${nameOf(it)}）`, items: ccItems.value, iconKind: 'cc' as const,
             markOf: (id: number): PickerMark => c.mode === 'alt' ? (it.ids.includes(id) ? 'added' : '') : (it.renew === id ? 'cur' : ''),
         };
     });

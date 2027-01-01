@@ -115,7 +115,7 @@ export function createCcNotices() {
                     if (i.now - cond.At <= APPEAR_FRESH_SEC) fire('appear', 0, castKey);
                 } else {
                     for (const t of warnPoints(item)) if (was.left > t && t >= left) held.add(t);
-                    // Held back while the 自動延續 CC carries it past its end; told late if that one drops.
+                    // Held back while the 不提醒條件 CC carries it past its end; told late if that one drops.
                     if (held.size && !(item.renew > 0 && outlasts(conds, item.renew, cond.DisableAt, i.now))) {
                         const t = Math.min(...held);
                         held.clear();
