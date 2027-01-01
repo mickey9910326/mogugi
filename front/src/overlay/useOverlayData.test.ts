@@ -44,7 +44,8 @@ import { eventIdEntityDown, type eventBase } from '@/protocols';
 // sayAll is one call per tick; `say` records each line of it.
 const speechMock = vi.hoisted(() => {
     const say = vi.fn();
-    return { say, cancel: vi.fn(), sayAll: (l: { text: string; sound?: string }[], v: unknown) => l.forEach(x => say(x.text, v, x.sound)) };
+    const lines: { text: string; over?: () => boolean }[] = [];
+    return { say, lines, cancel: vi.fn(), sayAll: (l: { text: string; sound?: string; over?: () => boolean }[], v: unknown) => l.forEach(x => { lines.push(x); say(x.text, v, x.sound); }) };
 });
 const prepareMock = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => ({ clips: [], left: 1, ready: true })));
 vi.mock('@/lib/voiceApi', async real => ({ ...await real<object>(), prepareVoice: prepareMock }));
@@ -71,6 +72,7 @@ beforeEach(() => {
     bridge.emitted.length = 0;
     sessionMock.created = 0;
     speechMock.say.mockClear();
+    speechMock.lines.length = 0;
     actorManager.value.clear();
     actorManager.value.partyHistory.length = 0;
     for (const id of Object.keys(actorManager.value.entityMap)) delete actorManager.value.entityMap[id];
@@ -1096,6 +1098,8 @@ describe('useOverlayData, casts and mechanics', () => {
         ball(10);
         await tick(250);
         expect([said(), lit()]).toEqual([['籠罩出現 20 秒'], [true]]);
+        const over = speechMock.lines.at(-1)!.over!;
+        expect(over()).toBe(false);
         await tick(5000);
         ball(3);
         await tick(250);
@@ -1104,7 +1108,61 @@ describe('useOverlayData, casts and mechanics', () => {
         expect([said(), lit()]).toEqual([['籠罩出現 20 秒', '剩 3 下'], [true]]);
         ball(0, true);
         await tick(250);
-        expect([data.alerts.value, lit()]).toEqual([[], []]);
+        expect([data.alerts.value, lit(), over()]).toEqual([[], [], true]);
+    });
+
+    it('a BOSS CC reminds in dungeons only, and no more once the boss is down', async () => {
+        await mountHook();
+        const s = testSettings();
+        s.ccBoss.items[0].notices = { appear: { ...emptyNotice(), voice: true } };
+        fire(OV.settings, s);
+        const now = Date.now() / 1000;
+        appear('boss', BOSS_RACE, now);
+        cc('boss', 1164, now, now + 60);
+        await tick(250);
+        expect(speechMock.lines).toEqual([]);
+        sessionMock.inDungeon.value = true;
+        await tick(250);
+        cc('boss', 1164, now + 1, now + 90);
+        cc('boss', 1164, Date.now() / 1000, 0);
+        await tick(250);
+        appear('b2', BOSS_RACE, Date.now() / 1000);
+        await tick(250);
+        cc('b2', 1164, Date.now() / 1000, Date.now() / 1000 + 60);
+        await tick(250);
+        const last = speechMock.lines.at(-1)!;
+        expect(last.over!()).toBe(false);
+        ev({ EventId: eventIdEntityDown, At: Date.now() / 1000, Id: 'b2' });
+        await tick(250);
+        expect(last.over!()).toBe(true);
+    });
+
+    it('信念 is silent once the boss is down', async () => {
+        await mountHook();
+        const now = Math.floor(Date.now() / 1000);
+        sessionMock.inDungeon.value = true;
+        appear('me', 8001, now, 'Me');
+        me(now);
+        cc('me', 425, now, 0);
+        appear('boss', BOSS_RACE, now);
+        ev({ EventId: eventIdEntityDown, At: now, Id: 'boss' });
+        tuairim.value = { value: 98, max: 100, at: now };
+        await tick(5000);
+        expect(speechMock.say).not.toHaveBeenCalled();
+        tuairim.value = null;
+    });
+
+    it('a dead boss takes its marks away', async () => {
+        await mountHook();
+        sessionMock.inDungeon.value = true;
+        const At = Math.floor(Date.now() / 1000);
+        appear('boss', 7602, At);
+        ev({ EventId: 48, At, Id: 'r', Kind: 'rock', Clock: 3, State: 'on' });
+        await tick(250);
+        expect(data.field.value.rocks).toHaveLength(1);
+        ev({ EventId: eventIdEntityDown, At, Id: 'boss' });
+        await tick(250);
+        expect(data.field.value.rocks).toEqual([]);
     });
 
     it('makes sentences in the first 30 s of a room, also with its boss there', async () => {
@@ -1120,6 +1178,10 @@ describe('useOverlayData, casts and mechanics', () => {
         await tick(10_000);
         expect(prepareMock.mock.calls.length).toBeGreaterThan(0);
         expect(prepareMock.mock.calls.every(c => c[3] === false)).toBe(true);
+        // The main window may look at another target.
+        ev({ EventId: 1, At: At - 100, Id: 'old', Name: 'old', RaceId: BOSS_RACE });
+        ev({ EventId: eventIdEntityDown, At: At - 50, Id: 'old' });
+        fire(OV.target, { targetId: 'old' });
         await tick(25_000);
         expect(prepareMock.mock.lastCall![3]).toBe(true);
     });

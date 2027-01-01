@@ -2,6 +2,8 @@
 import type { eventFieldMark } from '@/protocols';
 
 const ROCK_KEPT_SEC = 90;
+/** An orb whose entity has not turned up by then is not coming. */
+const ORB_WAIT_SEC = 10;
 
 export type RockState = 'on' | 'lit' | 'done';
 export interface RockView { clock: number; state: RockState }
@@ -39,7 +41,7 @@ export function createFieldMarks() {
             }
             const l = lookup(id);
             // An entity seen before and now dropped is gone too.
-            if (l === null || (l === undefined && m.seen)) { marks.delete(id); continue; }
+            if (l === null || (l === undefined && (m.seen || now - m.at >= ORB_WAIT_SEC))) { marks.delete(id); continue; }
             m.seen ||= l !== undefined;
             out.orbs.push({ clock: m.clock, life: l?.life ?? null, max: l?.max ?? null });
         }

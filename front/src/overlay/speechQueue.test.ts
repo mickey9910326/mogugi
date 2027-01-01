@@ -26,6 +26,18 @@ describe('speechQueue', () => {
         expect(spoken.map(x => [x.text, x.sound])).toEqual([['一', 'made.wav'], ['一', 'own.wav'], ['二', undefined]]);
     });
 
+    it('leaves out what has ended by its turn', () => {
+        const { synth, spoken } = fakeSynth();
+        const q = createSpeechQueue(synth, () => 0);
+        let dead = false;
+        q.say('一', voice);
+        q.say('二', voice, { over: () => dead });
+        q.say('三', voice, { over: () => false });
+        dead = true;
+        spoken[0].onend!();
+        expect(spoken.map(u => u.text)).toEqual(['一', '三']);
+    });
+
     it('a stuck utterance is cancelled and the queue moves on', () => {
         vi.useFakeTimers();
         const { synth, spoken } = fakeSynth();

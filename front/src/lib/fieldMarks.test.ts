@@ -45,6 +45,11 @@ describe('orbs', () => {
         const f = orbs();
         f.view(101, id => lives[id]);
         expect(f.view(102, id => (id === 'x' ? null : id === 'y' ? undefined : lives[id])).orbs.map(o => o.clock)).toEqual([11]);
-        expect(f.view(300, id => lives[id]).orbs.map(o => o.clock)).toEqual([11]);
+        expect(f.view(105, id => lives[id]).orbs.map(o => o.clock)).toEqual([11]);
+    });
+    it('gives up on one whose entity never turns up', () => {
+        const f = orbs();
+        expect(f.view(109, () => undefined).orbs).toHaveLength(3);
+        expect(f.view(110, () => undefined).orbs).toEqual([]);
     });
 });

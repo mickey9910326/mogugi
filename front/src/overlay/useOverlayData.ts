@@ -131,6 +131,7 @@ export function dedupeFires(fires: AlertFire[]): AlertFire[] {
 }
 
 const ROOM_START_SEC = 30;
+const BALL_RULE = `cc:misc:${BALL_ITEM}`;
 
 export function useOverlayData(): OverlayData {
     const settings = ref(loadOverlaySettings());
@@ -161,6 +162,8 @@ export function useOverlayData(): OverlayData {
     /** When a dungeon was last left: a boss from before that is over. */
     let leftAt = -Infinity;
     let alertKey = 0;
+    // As of the last tick, of the latest boss whatever the main window has selected.
+    let bossDead = false, fighting = false, ballsUp = false;
     // null until the main window announces; '' means all targets.
     let announced: string | null = null;
 
@@ -289,21 +292,22 @@ export function useOverlayData(): OverlayData {
         const alive = !!b && isAlive(b);
         if (bossAlive.value !== alive) bossAlive.value = alive;
         if (bossPresent.value !== !!b) bossPresent.value = !!b;
+        const latest = titleBoss({ selected: null, actors: real, isBoss: isBossRace });
+        bossDead = !!latest && !inFight(latest);
+        fighting = !!latest && !bossDead;
+        const dungeon = session.inDungeon.value;
         const mechanics = computeMechanics(now);
+        ballsUp = mechanics.balls.some(x => x.hits > 0);
         const holders = holdersOf(ownerId, party, alive ? b : null);
         const next = buildTiles({ now, actors, ownerId, party, boss: alive ? b : null, mechanics, holders });
         const sig = sigOf(next);
         if (sig !== tileSig) { tileSig = sig; tiles.value = next; }
         if (am.currentOnly) dropRead(real);
 
-        // The latest boss, whatever the main window has selected.
-        const latest = titleBoss({ selected: null, actors: real, isBoss: isBossRace });
-        const bossDead = !!latest && !inFight(latest);
         // Filtered after the tracker has stepped, so nothing held back here is caught up later.
-        const dungeon = session.inDungeon.value;
         const each = notices.step({
             now, actors, ownArcana: arcana.of(ownerId), arcanaOf: arcana.of, nameOf: it => itemName('ccSelf', String(it.id), it),
-            sections: NOTICE_SECTIONS.filter(id => id === 'ccBoss' || dungeon).map(id => ({ id, sec: settings.value[id], holders: holders[id] })),
+            sections: (dungeon ? NOTICE_SECTIONS : []).map(id => ({ id, sec: settings.value[id], holders: holders[id] })),
         });
         const told = grouped.step({
             ...each, now, fires: each.fires.filter(f => !hiddenIn(f.actorId, 'all')), ownerId, partySize: new Set([ownerId, ...party]).size,
@@ -314,9 +318,17 @@ export function useOverlayData(): OverlayData {
         const ballItem = settings.value.misc.items.find(i => i.id === BALL_ITEM);
         const ball = ballNotices.step({ item: ballItem, balls: mechanics.balls, nameOf, ccName: ballItem ? itemName('misc', String(BALL_ITEM), ballItem) : '' });
         const fires = [
-            ...dedupeFires(step.fires).filter(f => inPlay(f, bossDead)), ...(dungeon && bossDead ? [] : told.fires), ...(dungeon && !bossDead ? [...done.fires, ...ball.fires] : []),
+            ...dedupeFires(step.fires).filter(f => inPlay(f)), ...(dungeon && !bossDead ? [...told.fires, ...done.fires, ...ball.fires] : []),
         ];
         announce(fires.filter(f => !hiddenIn(f.actorId, 'all')), { ...step, ccLive: new Set([...step.ccLive, ...told.ccLive, ...done.ccLive, ...ball.ccLive]) });
+    }
+
+    const roomOver = () => !session.inDungeon.value || bossDead;
+
+    /** Whether a reminder waiting to be spoken has come to nothing. */
+    function isOver(f: AlertFire): boolean {
+        if (settings.value.rules.some(r => r.id === f.ruleId)) return !inPlay(f);
+        return roomOver() || (f.ruleId.startsWith(BALL_RULE) && !ballsUp);
     }
 
     /** Whose CCs each section shows. */
@@ -355,8 +367,9 @@ export function useOverlayData(): OverlayData {
     function resetMarks() { fieldMarks.reset(); rocksSoon.reset(); balls.reset(); }
 
     function fieldView(now: number): FieldView {
-        const view = fieldMarks.view(now, orbLife);
         const boss = titleBoss({ selected: null, actors: actorManager.value.entityMap, isBoss: isBossRace });
+        if (boss && !isAlive(boss)) fieldMarks.reset();
+        const view = fieldMarks.view(now, orbLife);
         const life = boss?.lifeAt(null);
         const near = boss?.raceId === ROCK_BOSS && inFight(boss) && life !== undefined && boss.maxLife
             ? { id: boss.id, pct: life / boss.maxLife * 100 } : null;
@@ -395,8 +408,9 @@ export function useOverlayData(): OverlayData {
         const active = !!owner && !!activeCondition(owner.conditionMap, TUAIRIM_CC, now);
         if (gauge && !active) {
             const left = secondsToFull(gauge);
-            const on = cfg.voice && !settings.value.voice.muted && itemEnabled(settings.value, 'misc', String(TUAIRIM_CC));
-            if (faithAlarm.step(left, cfg.lead, gaining) && on) speech.say(`信念 ${Math.ceil(left)} 秒`, settings.value.voice, { sound: cfg.sound, own: ownVoice('faith') });
+            const over = () => session.inDungeon.value && bossDead;
+            const on = cfg.voice && !over() && !settings.value.voice.muted && itemEnabled(settings.value, 'misc', String(TUAIRIM_CC));
+            if (faithAlarm.step(left, cfg.lead, gaining) && on) speech.say(`信念 ${Math.ceil(left)} 秒`, settings.value.voice, { sound: cfg.sound, own: ownVoice('faith'), over });
         }
         return { holder: { id, name: nameOf(id), isSelf: true }, gauge, active };
     }
@@ -420,7 +434,7 @@ export function useOverlayData(): OverlayData {
         const name = playerName(id);
         // Events replayed on connecting are old.
         if (!name || now - at > 3 || !session.inDungeon.value || !mechanics.safeRoom.sayName || voice.muted) return;
-        speech.say(name, voice, { first: true, own: ownVoice('roomName') });
+        speech.say(name, voice, { first: true, own: ownVoice('roomName'), over: roomOver });
     }
 
     /** Speaks by its own setting, whether or not the 雜項 item is on. */
@@ -435,7 +449,7 @@ export function useOverlayData(): OverlayData {
         const next = safeRoom.step(actors, now, cfg.lead);
         if (!next) return null;
         if (next.speak && cfg.voice && !settings.value.voice.muted) {
-            speech.say(`安全屋 ${Math.round(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound, own: ownVoice('safeRoom') });
+            speech.say(`安全屋 ${Math.round(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound, own: ownVoice('safeRoom'), over: roomOver });
         }
         const id = safeRoom.target(actors, now);
         return {
@@ -445,7 +459,7 @@ export function useOverlayData(): OverlayData {
     }
 
     // In a dungeon a dead boss ends all reminders until the next one appears.
-    function inPlay(f: AlertFire, bossDead: boolean): boolean {
+    function inPlay(f: AlertFire): boolean {
         const rule = settings.value.rules.find(r => r.id === f.ruleId);
         if (!rule) return true;
         if (!session.inDungeon.value) return !rule.dungeonOnly && !(rule.target === 'boss' && bossDead);
@@ -506,7 +520,7 @@ export function useOverlayData(): OverlayData {
             : alerts.value.length ? [] : alerts.value;
         if (next !== alerts.value) alerts.value = next;
         if (settings.value.voice.muted) return;
-        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound, own: ownVoice(f.key ?? f.ruleId), ...(f.count ? { count: true, first: true } : {}) }));
+        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound, own: ownVoice(f.key ?? f.ruleId), over: () => isOver(f), ...(f.count ? { count: true, first: true } : {}) }));
         if (lines.length) speech.sayAll(lines, settings.value.voice);
     }
 
@@ -519,7 +533,7 @@ export function useOverlayData(): OverlayData {
             mates: partyIds().filter(id => id !== ownerId && !hiddenIn(id, 'all')).map(playerName).filter(x => x),
             ccNameOf: id => ccName(condNameMap.value, id), itemNameOf: it => itemName('ccSelf', String(it.id), it),
             skillNameOf: id => skillNameMap.value[id] ?? `技能 ${id}`,
-        }), bossAlive.value && nowSec() - session.zoneAt.value > ROOM_START_SEC, Date.now());
+        }), fighting && nowSec() - session.zoneAt.value > ROOM_START_SEC, Date.now());
     }
 
     // Replay data never reaches the overlay or its trackers.

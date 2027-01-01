@@ -9,8 +9,8 @@ const STUCK_MS_PER_CHAR = 600;
 const SOUND_STUCK_MS = 60_000;
 const FALLBACK_LANG = 'zh-TW';
 
-/** `sound`: a .wav played instead, `text` the fallback. `first`: ahead of the others waiting. `own`: its speed and volume where they differ. `count`: a second of a countdown. */
-export interface SpeechOptions { sound?: string; first?: boolean; own?: OwnVoice; count?: boolean }
+/** `sound`: a .wav played instead, `text` the fallback. `first`: ahead of the others waiting. `own`: its speed and volume where they differ. `count`: a second of a countdown. `over`: asked at its turn, whether what it tells of has ended. */
+export interface SpeechOptions { sound?: string; first?: boolean; own?: OwnVoice; count?: boolean; over?: () => boolean }
 export interface SpeechLine extends SpeechOptions { text: string }
 
 interface Pending extends SpeechLine { v: VoiceSettings; queuedAt: number }
@@ -49,7 +49,7 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
 
     function next() {
         if (!synth) return;
-        const fresh = queue.splice(0).filter(x => now() - x.queuedAt <= (x.count ? COUNT_WAIT_MS : MAX_WAIT_MS));
+        const fresh = queue.splice(0).filter(x => now() - x.queuedAt <= (x.count ? COUNT_WAIT_MS : MAX_WAIT_MS) && !x.over?.());
         const item = fresh[0];
         if (!item) { speaking = false; clearWatchdog(); return; }
         // A sound plays alone; else every waiting text said alike goes now and the rest keep their place.
