@@ -284,8 +284,9 @@ export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: numbe
         const size = labelSize(s);
         const full = textWidth(label, size);
         // A name wider than its icon is cut, not shortened with dots.
-        text(l, x, y + s.px + 1, size * 1.2, label, size, {
-            w, center: full <= w, color: color >= 0 && lit !== 'ready' ? color : C.text, bold: lit === 'gone', alpha,
+        const room = t.wide ? Math.max(w, Math.ceil(full) + 1) : w;
+        text(l, x - (room - w) / 2, y + s.px + 1, size * 1.2, label, size, {
+            w: room, center: full <= room, color: color >= 0 && lit !== 'ready' ? color : C.text, bold: lit === 'gone', alpha,
         });
     }
     return { l: x, t: y, w, h };
@@ -300,7 +301,9 @@ function hug(layer: Layer, right: number, bottom: number, keys: Box['keys'], o: 
     if (right > 0) panelFirst(layer, r, o.bg);
     // Highlighted tiles glow a little past their border.
     const g = Math.max(p, 5);
-    return { h, ink: right > 0 ? { l: -g, t: -g, w: right + 2 * g, h: h + 2 * g } : r, layer, keys };
+    const ink = right > 0 ? { l: -g, t: -g, w: right + 2 * g, h: h + 2 * g } : r;
+    // A wide label reaches past the panel.
+    return { h, ink: layer.texts.map(t => ({ l: t.x, t: t.y, w: t.w, h: t.h })).reduce(union, ink), layer, keys };
 }
 function titleOn(layer: Layer, o: HugOpts): { right: number; y: number } {
     if (!o.title) return { right: 0, y: 0 };

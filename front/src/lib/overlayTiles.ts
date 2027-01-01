@@ -16,6 +16,8 @@ export interface TileVM {
     /** Cooldown left as a 0..1 fraction for the sweep mask; 0 = none. */
     mask: number;
     isSelf: boolean;
+    /** The label is shown whole, also past the edges of the icon. */
+    wide?: true;
     /** Colour of its state, lit at all times; absent follows the highlight options. */
     tone?: string;
 }
@@ -138,7 +140,7 @@ export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m:
             const { bossId, left, target } = m.safeRoom;
             if (target) {
                 map.set(key, [{
-                    ...base, holderId: target.id, holderName: target.name, isSelf: target.isSelf, label: target.name, fixedLabel: true,
+                    ...base, holderId: target.id, holderName: target.name, isSelf: target.isSelf, label: target.name, fixedLabel: true, wide: true,
                     sec: cooldownText(left, tenths), state: 'warn', hl: true, mask: 0, ...(target.isSelf && selfTone ? { tone: selfTone } : {}),
                 }]);
                 continue;
