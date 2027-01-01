@@ -268,6 +268,15 @@ export component Field inherits Rectangle {
     callback cancelled;
     callback entered;
     public function grab() { input.focus(); input.select-all(); }
+    out property <string> now: input.text;
+    /// The selected bytes, -1 without the cursor.
+    out property <int> from: input.has-focus ? min(input.cursor-position-byte-offset, input.anchor-position-byte-offset) : -1;
+    out property <int> to: input.has-focus ? max(input.cursor-position-byte-offset, input.anchor-position-byte-offset) : -1;
+    /// The next stored text comes in even with the cursor here, which goes to `behind`.
+    public function take(behind: int) { root.behind = behind; root.taking = true; }
+    private property <int> behind;
+    private property <bool> taking;
+    public function write(text: string) { input.text = text; }
     height: 32px;
     min-width: 69px;
     vertical-stretch: 0;
@@ -314,7 +323,11 @@ export component Field inherits Rectangle {
         }
     }
     // The user's typing breaks the binding above, so a new stored text is put in by hand.
-    changed value => { if (!input.has-focus || root.value == "") { input.text = root.value; } }
+    changed value => {
+        if (root.taking || !input.has-focus || root.value == "") { input.text = root.value; }
+        if (root.taking && input.has-focus) { input.set-selection-offsets(root.behind, root.behind); }
+        root.taking = false;
+    }
 }
 
 export struct Option { label: string, note: string, glyph: string, icon-kind: string, icon: int, marked: bool }

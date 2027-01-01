@@ -29,9 +29,9 @@ import { useShareImport } from '@/desktop/tabs/overlay/useShareImport';
 import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import type { MemberKey } from '@/lib/memberFilter';
 import { ownerCharacterName, condNameMap, skillNameMap } from '@/store';
-import { spokenWords } from '@/lib/alertRules';
-import { noticeKey, NOTICE_SECTIONS, noticeTemplate, noticeWords, readyKey } from '@/lib/ccNotices';
-import { readyTemplate, readyWords } from '@/lib/cooldownReady';
+import { ruleSentence } from '@/lib/alertRules';
+import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey } from '@/lib/ccNotices';
+import { readySentence, readyTemplate } from '@/lib/cooldownReady';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
 import {
@@ -41,9 +41,10 @@ import {
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
 import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
 import { ALERT_FONT_PX, alertPx, DEFAULT_BG, defaultAiVoice, type AlertRule } from '@/lib/overlaySettings';
+import { insertAt, partsText, utf8Size, type Part, type Token } from '@/lib/sentence';
 import { ccName } from '@/lib/util';
 import { itemName } from '@/overlay/sectionView';
-import { SAMPLE_NAMES } from '@/overlay/sampleData';
+import { SAMPLE_BOSS, SAMPLE_NAMES } from '@/overlay/sampleData';
 import { clipKey, voiceLines } from '@/overlay/voiceClips';
 import { at } from '../menus';
 import { fontChanged } from '../overlayDraw';
@@ -66,6 +67,7 @@ const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM
 const ORB_COLOR_NAMES: Record<OrbColor, string> = { text: '文字顏色', clock: '鐘點顏色', bar: '血條顏色' };
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
+const TOKEN_NAMES: Record<Token, string> = { 名字: '玩家名稱', CC: 'CC 名稱', 技能: '技能名稱', 秒: '剩餘秒數' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
 const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
@@ -214,16 +216,21 @@ export const overlay: TabSetup = active => {
         ...ARCANA.map(a => ({ id: a.id, label: a.name, on: chosen.includes(a.id) }))];
     /** 文字＋語音 of one reminder; '' when it does neither. */
     const waysOf = (n?: { text: boolean; voice: boolean }) => [n?.text && '文字', n?.voice && '語音'].filter(Boolean).join('＋');
-    const noticeView = (key: string, target: string, saved: CcNotice | undefined, textHint: string, voiceHint: string) => {
-        const n = saved ?? emptyNotice();
+    const noticeView = (key: string, target: string, n: CcNotice, textHint: string, voiceHint: string, parts: (way: Way) => Part[]) => {
         return {
             key, text: n.text, voice: n.voice, textMessage: n.textMessage, voiceMessage: n.voiceMessage, textHint, voiceHint,
+            textParts: n.text ? parts('text') : [], voiceParts: n.voice && !n.sound ? parts('voice') : [],
             target, ...soundView(target, n.sound),
         };
     };
+    /** What a reminder of a CC item says, with made-up values. */
+    const noticeParts = (way: Way, n: CcNotice, kind: NoticeKind, it: CcItem, section: string) => noticeSentence(way, n, kind, section === 'ccParty', {
+        name: section === 'ccBoss' ? SAMPLE_BOSS : SAMPLE_NAMES[0], cc: ctx.value.cc?.nameOf(it) ?? '', label: it.label, sec: warnPoints(it)[0],
+    });
     const noticeViews = (it: CcItem, section: CcSectionId) => NOTICE_KINDS.map(k => {
         const party = section === 'ccParty';
-        return noticeView(k, noticeKey(section, it.id, k), it.notices?.[k], noticeTemplate('text', k, party), noticeTemplate('voice', k, party));
+        const n = { ...emptyNotice(), ...it.notices?.[k] };
+        return noticeView(k, noticeKey(section, it.id, k), n, noticeTemplate('text', k, party), noticeTemplate('voice', k, party), way => noticeParts(way, n, k, it, section));
     });
     const ccView = (it: CcItem) => ({ key: itemKey(it), iconKind: it.icon.kind, icon: it.icon.id });
 
@@ -274,11 +281,13 @@ export const overlay: TabSetup = active => {
                     key: itemKey(it), block: f.id, iconKind: 'skill', icon: it.skillId,
                     name: cd!.nameOf(it.skillId), enabled: it.enabled, open, jump: jump.value === itemKey(it), ways: waysOf(it.ready).split('＋').filter(Boolean).join('、'),
                 };
-                const hint = readyTemplate(it.who !== 'self');
-                return open ? {
+                if (!open) return view;
+                const mate = it.who !== 'self';
+                const n = { ...emptyNotice(), ...it.ready };
+                return {
                     ...view, secs: `${it.cooldownSec}`, who: indexOf(WHO, it.who), arcana: chips(it.arcana),
-                    notices: [noticeView('ready', readyKey(it.skillId), it.ready, hint, hint)],
-                } : view;
+                    notices: [noticeView('ready', readyKey(it.skillId), n, readyTemplate(mate), readyTemplate(mate), way => readySentence(way, n, mate, SAMPLE_NAMES[0], cd!.nameOf(it.skillId)))],
+                };
             });
         };
         return {
@@ -354,8 +363,7 @@ export const overlay: TabSetup = active => {
         if (!cc) return;
         const n = { ...emptyNotice(), ...it.notices?.[kind] };
         if (field === 'try') {
-            const words = noticeWords(n, kind, id === 'ccParty', { name: '測試', cc: cc.nameOf(it), label: it.label, sec: warnPoints(it)[0] });
-            voice?.speak(words.voiceText, n.sound, { key: noticeKey(id, it.id, kind) });
+            voice?.speak(partsText(noticeParts('voice', n, kind, it, id)), n.sound, { key: noticeKey(id, it.id, kind) });
             return;
         }
         const next = field === 'text' || field === 'voice' ? { ...n, [field]: value === '1' } : { ...n, [field]: value };
@@ -370,7 +378,7 @@ export const overlay: TabSetup = active => {
         if (!cd || !it) return;
         const n = { ...emptyNotice(), ...it.ready };
         if (field === 'try') {
-            voice?.speak(readyWords(n, it.who !== 'self', '測試', cd.nameOf(skillId)).voiceText, n.sound, { key: readyKey(skillId) });
+            voice?.speak(partsText(readySentence('voice', n, it.who !== 'self', SAMPLE_NAMES[0], cd.nameOf(skillId))), n.sound, { key: readyKey(skillId) });
             return;
         }
         const on = value === '1';
@@ -495,7 +503,7 @@ export const overlay: TabSetup = active => {
     const rows = computed((): Reminder[] => {
         const way = wayOf(ctx.value.id);
         return way ? reminderRows(overlaySettings.value, way, {
-            ccNameOf: id => ccName(condNameMap.value, id), player: SAMPLE_NAMES[0],
+            ccNameOf: id => ccName(condNameMap.value, id), player: SAMPLE_NAMES[0], bossName: SAMPLE_BOSS,
             itemNameOf: (sec, it) => itemName(sec, itemKey(it), it) || ccName(condNameMap.value, it.id), skillNameOf,
         }, keptRows.value) : [];
     });
@@ -529,7 +537,8 @@ export const overlay: TabSetup = active => {
         const ink = r.look.color ?? overlaySettings.value.alerts.color;
         return {
             key: r.key, iconKind: r.icon.kind, icon: r.icon.id, name: r.name, when: r.live ? r.when : `${r.when}（已關閉）`, on: r.on, live: r.live,
-            message: r.message, hint: r.hint, fixed: r.fixed, open: openRow.value === r.key, jump: jump.value === r.key, named: r.key === ROOM_NAME,
+            parts: r.parts, message: r.message || r.hint, hint: r.hint, fixed: r.fixed,
+            tokens: r.tokens.map(t => ({ token: `{${t}}`, label: t === '名字' && r.boss ? '目標名稱' : TOKEN_NAMES[t], size: utf8Size(`{${t}}`) })), open: openRow.value === r.key, jump: jump.value === r.key, named: r.key === ROOM_NAME,
             px: r.look.px ? `${r.look.px}` : '', keep: r.look.keep ? `${r.look.keep}` : '', loud: !!r.look.loud,
             ownColor: !!r.look.color, color: rgb(ink), hex: ink,
             ...soundView(r.key, r.sound), ...(way === 'voice' ? { ...voiceState(r), ...ownView(r) } : {}),
@@ -572,7 +581,12 @@ export const overlay: TabSetup = active => {
                 // The text has nowhere to go while its frame is off.
                 if (way === 'text' && value === '1' && !frameOn('alerts')) setFrame('alerts', true);
                 break;
-            case 'message': patch({ message: value }); break;
+            case 'message': patch({ message: value === r.hint ? '' : value }); break;
+            case 'insert': {
+                const [from, to, token, ...text] = value.split(':');
+                patch({ message: insertAt(text.join(':'), Number(from), Number(to), token) });
+                break;
+            }
             case 'loud': patch({ look: { loud: value === '1' ? true : undefined } }); break;
             case 'color': patch({ look: { color: value || undefined } }); break;
             case 'ownColor': patch({ look: { color: value === '1' ? overlaySettings.value.alerts.color : undefined } }); break;
@@ -580,6 +594,9 @@ export const overlay: TabSetup = active => {
             case 'keep': patch({ look: { keep: whole(1, 600) } }); break;
         }
     }
+    const ruleParts = (way: Way, r: AlertRule) => ruleSentence(way, r, {
+        sec: r.times[0] ?? 0, name: r.target === 'boss' ? SAMPLE_BOSS : SAMPLE_NAMES[0], cc: ccName(condNameMap.value, r.ccId),
+    });
     publish('overlay.alerts', () => {
         const c = ctx.value.alerts;
         if (!c) return null;
@@ -596,6 +613,7 @@ export const overlay: TabSetup = active => {
                 conds: r.conds.map((x, i) => ({ mode: indexOf(COND_MODES, x.mode), cc: cc(x.ccId, i) })),
                 join: indexOf(JOINS, r.join), text: r.text, voice: r.voice, loud: r.loud,
                 textMessage: r.textMessage, voiceMessage: r.voiceMessage, sentence: defaultSentence(r),
+                textParts: r.text ? ruleParts('text', r) : [], voiceParts: r.voice && !r.sound ? ruleParts('voice', r) : [],
                 textHint: `可用 ${placeholders(r)}；留空用預設句`, voiceHint: `可用 ${placeholders(r)}${r.target === 'boss' ? '；留空時名字念「目標」' : ''}`,
                 keep: `${r.textKeep}`, condFails: r.dismiss.condFails, ccEnds: r.dismiss.ccEnds, replaced: r.dismiss.replaced,
                 dungeonOnly: r.dungeonOnly, ...soundView(r.id, r.sound),
@@ -644,7 +662,7 @@ export const overlay: TabSetup = active => {
             case 'enabled': patch({ enabled: on }); break;
             case 'edit': c.editing.value = c.editing.value === id ? null : id; ccPick.value = ''; break;
             case 'remove': c.removeRule(id); break;
-            case 'preview': c.speak(spokenWords(r, { sec: 15, name: '測試', cc: c.nameOf(r.ccId) }), r.sound, { key: r.id }); break;
+            case 'preview': c.speak(partsText(ruleParts('voice', r)), r.sound, { key: r.id }); break;
             case 'kind': patch(kindPatch(r, KINDS[i].value)); break;
             case 'target': patch({ target: TARGETS[i].value }); break;
             case 'cc': ccPick.value = ccPick.value === `${id}/${i}` ? '' : `${id}/${i}`; ccQuery.value = ''; break;

@@ -1,13 +1,14 @@
 // Every reminder as one row of 文字提醒 or 語音提醒, whatever page it is set up on.
-import { spokenWords, fillMessage } from '@/lib/alertRules';
-import { noticeKey, NOTICE_SECTIONS, noticeTemplate, noticeWords, readyKey, skillOfKey } from '@/lib/ccNotices';
-import { readyTemplate, readyWords } from '@/lib/cooldownReady';
+import { ruleSentence } from '@/lib/alertRules';
+import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey, skillOfKey } from '@/lib/ccNotices';
+import { readySentence, readyTemplate } from '@/lib/cooldownReady';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
     emptyNotice, FAITH_ITEM, NOTICE_KINDS, SAFE_ROOM_ITEM, warnPoints, type CcItem, type CcNotice, type CcSectionId, type IconRef, type NoticeKind, type TextLook,
 } from '@/lib/overlaySections';
 import type { OverlaySettings } from '@/lib/overlaySettings';
-import { defaultSentence } from './ruleEdit';
+import { partsText, type Part, type Token } from '@/lib/sentence';
+import { defaultSentence, ruleTokens } from './ruleEdit';
 
 export type Way = 'text' | 'voice';
 /** The row that says who the 安全屋 comes to. */
@@ -28,7 +29,11 @@ export interface Reminder {
     /** The words are fixed. */
     fixed: boolean;
     /** What it says, with made-up values. */
+    parts: Part[];
     sample: string;
+    /** What can be put into its words, and whose name it is. */
+    tokens: readonly Token[];
+    boss: boolean;
     look: TextLook;
     sound: string;
     /** Where it is set up. */
@@ -36,7 +41,7 @@ export interface Reminder {
     item: string;
 }
 
-export interface ReminderNames { ccNameOf: (id: number) => string; itemNameOf: (sec: CcSectionId, it: CcItem) => string; skillNameOf: (id: number) => string; player: string }
+export interface ReminderNames { ccNameOf: (id: number) => string; itemNameOf: (sec: CcSectionId, it: CcItem) => string; skillNameOf: (id: number) => string; player: string; bossName: string }
 
 const KIND_NAMES: Record<NoticeKind, string> = { appear: '出現', warn: '到期', gone: '失效' };
 const secs = (list: number[]) => `剩 ${list.join('、')} 秒`;
@@ -44,22 +49,24 @@ const secs = (list: number[]) => `剩 ${list.join('、')} 秒`;
 /** `kept`: rows to list although they are off, so that one just turned off can be turned on again. */
 export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kept: ReadonlySet<string> = new Set()): Reminder[] {
     const out: Reminder[] = [];
-    const add = (r: Reminder) => {
-        if (r.on || r.message || (way === 'voice' && r.sound) || kept.has(r.key)) out.push(r);
+    const add = (x: Omit<Reminder, 'sample'>) => {
+        const r = { ...x, sample: partsText(x.parts) };
+        if (r.on || r.message || (way === 'voice' && r.sound) || kept.has(r.key) || r.page === 'rules') out.push(r);
     };
     const spoken = way === 'voice';
     for (const sec of NOTICE_SECTIONS) for (const it of s[sec].items) {
         const name = n.itemNameOf(sec, it);
         const party = sec === 'ccParty';
-        const base = { icon: it.icon, name, live: it.enabled, fixed: false, page: sec, item: String(it.id) };
+        const boss = sec === 'ccBoss';
+        const base = { icon: it.icon, name, live: it.enabled, fixed: false, page: sec, item: String(it.id), boss };
         for (const kind of NOTICE_KINDS) {
             const x = { ...emptyNotice(), ...it.notices?.[kind] };
             const at = kind === 'warn' ? warnPoints(it) : [0];
-            const words = noticeWords(x, kind, party, { name: n.player, cc: name, label: it.label, sec: at[0] });
             add({
                 ...base, key: noticeKey(sec, it.id, kind), when: `${COMPONENT_NAMES[sec]}・${kind === 'warn' ? secs(at) : KIND_NAMES[kind]}`,
                 on: x[way], message: spoken ? x.voiceMessage : x.textMessage, hint: noticeTemplate(way, kind, party),
-                sample: spoken ? words.voiceText : words.text, look: x.textLook ?? {}, sound: x.sound,
+                parts: noticeSentence(way, x, kind, party, { name: boss ? n.bossName : n.player, cc: name, label: it.label, sec: at[0] }),
+                tokens: kind === 'warn' ? ['名字', 'CC', '秒'] : ['名字', 'CC'], look: x.textLook ?? {}, sound: x.sound,
             });
         }
         if (!spoken || sec !== 'misc' || (it.id !== SAFE_ROOM_ITEM && it.id !== FAITH_ITEM)) continue;
@@ -67,32 +74,32 @@ export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kep
         const m = s.mechanics[room ? 'safeRoom' : 'faith'];
         const words = `${room ? '安全屋' : '信念'} ${m.lead} 秒`;
         // 安全屋 speaks even while its tile is off.
-        const own = { ...base, live: room || it.enabled, message: '', fixed: true, look: {} };
-        add({ ...own, key: room ? 'safeRoom' : 'faith', when: `${COMPONENT_NAMES.misc}・${room ? '剩' : '觸發前'} ${m.lead} 秒`, on: m.voice, hint: words, sample: words, sound: m.sound });
+        const own = { ...base, live: room || it.enabled, message: '', fixed: true, look: {}, tokens: [] };
+        add({ ...own, key: room ? 'safeRoom' : 'faith', when: `${COMPONENT_NAMES.misc}・${room ? '剩' : '觸發前'} ${m.lead} 秒`, on: m.voice, hint: words, parts: [{ text: words, filled: false }], sound: m.sound });
         if (room) {
-            add({ ...own, key: ROOM_NAME, when: `${COMPONENT_NAMES.misc}・被指定的玩家`, on: s.mechanics.safeRoom.sayName, hint: '念出玩家名稱', sample: n.player, sound: '' });
+            add({ ...own, key: ROOM_NAME, when: `${COMPONENT_NAMES.misc}・被指定的玩家`, on: s.mechanics.safeRoom.sayName, hint: '念出玩家名稱', parts: [{ text: n.player, filled: true }], sound: '' });
         }
     }
     for (const it of s.cooldown.items) {
         const x = { ...emptyNotice(), ...it.ready };
         const name = n.skillNameOf(it.skillId);
         const mate = it.who !== 'self';
-        const words = readyWords(x, mate, n.player, name);
         add({
             key: readyKey(it.skillId), icon: { kind: 'skill', id: it.skillId }, name, when: '技能冷卻・好了', on: x[way], live: it.enabled,
-            message: spoken ? x.voiceMessage : x.textMessage, hint: readyTemplate(mate), fixed: false, sample: spoken ? words.voiceText : words.text,
+            message: spoken ? x.voiceMessage : x.textMessage, hint: readyTemplate(mate), fixed: false, parts: readySentence(way, x, mate, n.player, name), tokens: ['名字', '技能'], boss: false,
             look: x.textLook ?? {}, sound: x.sound, page: 'cooldown', item: String(it.skillId),
         });
     }
     for (const r of s.rules) {
-        const v = { sec: r.times[0] ?? 0, name: n.player, cc: n.ccNameOf(r.ccId) };
+        const boss = r.target === 'boss';
+        const cc = n.ccNameOf(r.ccId);
         const text = r.textMessage || defaultSentence(r);
-        out.push({
-            key: r.id, icon: { kind: 'cc', id: r.ccId }, name: r.kind === 'periodic' ? '定時檢查' : v.cc, live: r.enabled,
+        add({
+            key: r.id, icon: { kind: 'cc', id: r.ccId }, name: r.kind === 'periodic' ? '定時檢查' : cc, live: r.enabled,
             when: `進階提醒・${r.kind === 'countdown' ? secs(r.times) : r.kind === 'appear' ? '出現' : `每 ${r.every} 秒`}`,
             on: r[way], message: spoken ? r.voiceMessage : r.textMessage, fixed: false,
-            hint: spoken ? (r.target === 'boss' ? text.replaceAll('{名字}', '目標') : text) : defaultSentence(r),
-            sample: spoken ? spokenWords(r, v) : fillMessage(r.textMessage, v, r.kind),
+            hint: spoken ? (boss ? text.replaceAll('{名字}', '目標') : text) : defaultSentence(r),
+            parts: ruleSentence(way, r, { sec: r.times[0] ?? 0, name: boss ? n.bossName : n.player, cc }), tokens: ruleTokens(r), boss,
             look: { ...r.textLook, keep: r.textKeep, ...(r.loud ? { loud: true as const } : {}) }, sound: r.sound, page: 'rules', item: r.id,
         });
     }

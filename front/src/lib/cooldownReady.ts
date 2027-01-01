@@ -1,18 +1,20 @@
 // Text and voice when a tracked cooldown ends.
 import type { AlertFire } from './alertRules';
-import { fillNotice, readyKey } from './ccNotices';
+import { readyKey } from './ccNotices';
 import { cooldownShown } from './overlayTiles';
 import type { CcNotice, CooldownItem, CooldownSection } from './overlaySections';
+import { partsText, sentenceParts, type Part } from './sentence';
 import type { CooldownRowVM } from './skillCooldown';
 
 export const readyOn = (it: CooldownItem): boolean => !!(it.ready?.text || it.ready?.voice);
 
 /** The sentence used while the player has written none. */
 export const readyTemplate = (mate: boolean): string => `${mate ? '{名字} ' : ''}{技能} 好了`;
-export function readyWords(n: CcNotice, mate: boolean, name: string, skill: string) {
-    const fill = (own: string) => fillNotice(own || readyTemplate(mate), { name, cc: skill, sec: 0 }).replaceAll('{技能}', skill);
-    return { text: fill(n.textMessage), voiceText: fill(n.voiceMessage) };
-}
+export const readySentence = (way: 'text' | 'voice', n: CcNotice, mate: boolean, name: string, skill: string): Part[] =>
+    sentenceParts((way === 'text' ? n.textMessage : n.voiceMessage) || readyTemplate(mate), { 名字: name, CC: skill, 技能: skill, 秒: '0' });
+export const readyWords = (n: CcNotice, mate: boolean, name: string, skill: string) => ({
+    text: partsText(readySentence('text', n, mate, name, skill)), voiceText: partsText(readySentence('voice', n, mate, name, skill)),
+});
 
 export function createCooldownReady() {
     /** The uses still cooling at the last step. */

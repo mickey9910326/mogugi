@@ -2,6 +2,7 @@ import type { EntityActor } from '@/eventActor';
 import type { AlertKind, AlertRule } from './overlaySettings';
 import { activeCondition, outlasts } from './overlayModel';
 import { MUSIC_CC, TUAN_CC, type TextLook } from './overlaySections';
+import { partsText, sentenceParts, type Part } from './sentence';
 
 export interface AlertFire {
     ruleId: string;
@@ -51,21 +52,19 @@ const DEFAULT_MESSAGE: Record<AlertKind, string> = {
     appear: '{名字} {CC}',
 };
 
-export function fillMessage(
-    tpl: string, v: { sec: number; name: string; cc: string }, kind: AlertKind = 'countdown',
-): string {
-    const periodic = kind === 'periodic';
-    return (tpl || DEFAULT_MESSAGE[kind])
-        .replaceAll('{名字}', v.name)
-        .replaceAll('{CC}', periodic ? '' : v.cc)
-        .replaceAll('{秒}', kind === 'countdown' ? String(v.sec) : '');
-}
+interface RuleValues { sec: number; name: string; cc: string }
+const messageParts = (tpl: string, v: RuleValues, kind: AlertKind): Part[] => sentenceParts(
+    tpl || DEFAULT_MESSAGE[kind], { 名字: v.name, CC: kind === 'periodic' ? '' : v.cc, 秒: kind === 'countdown' ? `${v.sec}` : '' },
+);
+export const fillMessage = (tpl: string, v: RuleValues, kind: AlertKind = 'countdown'): string => partsText(messageParts(tpl, v, kind));
 
+type RuleWords = Pick<AlertRule, 'kind' | 'target' | 'voiceMessage' | 'textMessage'>;
 /** What a rule says. Without words of its own the voice reads the text, with 目標 for the name of a boss. */
-export function spokenWords(r: Pick<AlertRule, 'kind' | 'target' | 'voiceMessage' | 'textMessage'>, v: { sec: number; name: string; cc: string }): string {
-    if (r.voiceMessage) return fillMessage(r.voiceMessage, v, r.kind);
-    return fillMessage(r.textMessage, r.target === 'boss' ? { ...v, name: '目標' } : v, r.kind);
+export function ruleSentence(way: 'text' | 'voice', r: RuleWords, v: RuleValues): Part[] {
+    if (way === 'voice' && r.voiceMessage) return messageParts(r.voiceMessage, v, r.kind);
+    return messageParts(r.textMessage, way === 'voice' && r.target === 'boss' ? { ...v, name: '目標' } : v, r.kind);
 }
+export const spokenWords = (r: RuleWords, v: RuleValues): string => partsText(ruleSentence('voice', r, v));
 
 function targetIds(rule: AlertRule, i: AlertStepInput): string[] {
     switch (rule.target) {

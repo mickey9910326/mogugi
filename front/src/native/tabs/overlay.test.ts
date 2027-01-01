@@ -78,6 +78,23 @@ describe('overlay settings views', () => {
         expect(check()).toEqual([]);
     });
 
+    it('a row shows its whole sentence; its words can be edited and put back', () => {
+        act('page', 3);
+        const item = (view('section').blocks as unknown as { items: { key: string }[] }[])[0].items[0];
+        const key = `cc/ccSelf/${item.key}/gone`;
+        act('toRow', ['text', key]);
+        const row = () => (view('alerts').rows as unknown as { key: string; message: string; parts: { text: string; filled: boolean }[] }[]).find(r => r.key === key)!;
+        const own = row().message;
+        expect(own).toBe('{CC} 消失了');
+        expect(row().parts.map(p => p.filled)).toEqual([true, false]);
+        act('remind', [key, `insert=5:5:{名字}:${own}`]);
+        expect(row().message).toBe('{CC} {名字}消失了');
+        expect(row().parts.at(-1)).toEqual({ text: '消失了', filled: false });
+        act('remind', [key, 'message=']);
+        expect(row().message).toBe(own);
+        expect(check()).toEqual([]);
+    });
+
     it.each(['text', 'voice'])('links lead from an item to its %s row and back', way => {
         act('page', 3);
         const item = (view('section').blocks as unknown as { items: { key: string }[] }[])[0].items[0];

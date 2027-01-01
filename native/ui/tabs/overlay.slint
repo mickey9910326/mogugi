@@ -37,9 +37,14 @@ export struct OsLook {
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsChip { id: int, label: string, on: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+/// A piece of a sentence; the filled ones stand where a {…} is.
+export struct OsPart { text: string, filled: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsToken { token: string, label: string, size: int }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsNotice {
     key: string, text: bool, voice: bool, text-message: string, voice-message: string, text-hint: string, voice-hint: string, target: string,
-    sound-name: string, sound-error: string,
+    sound-name: string, sound-error: string, text-parts: [OsPart], voice-parts: [OsPart],
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsItem {
@@ -69,7 +74,7 @@ export struct OsCond { mode: int, cc: OsCc }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsEditor {
     kind: int, target: int, watches: bool, countdown: bool, cc: OsCc, times: string, every: string, conds: [OsCond], join: int,
-    text: bool, voice: bool, loud: bool, text-message: string, voice-message: string, sentence: string, text-hint: string,
+    text: bool, voice: bool, loud: bool, text-message: string, voice-message: string, text-parts: [OsPart], voice-parts: [OsPart], sentence: string, text-hint: string,
     voice-hint: string, keep: string, cond-fails: bool, cc-ends: bool, replaced: bool, dungeon-only: bool, sound-name: string,
     sound-error: string,
 }
@@ -83,6 +88,7 @@ export struct OsReminder {
     open: bool, jump: bool, named: bool, px: string, keep: string, loud: bool, own-color: bool, color: int, hex: string,
     state: string, tone: int, sound-name: string, sound-error: string,
     own-rate: bool, rate: int, rate-text: string, own-volume: bool, volume: int, can-make: bool,
+    parts: [OsPart], tokens: [OsToken],
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSpace { total: string, clips: string, clip-size: string, models: string, runtime: string, any: bool }
@@ -513,6 +519,25 @@ component RowLink inherits Text {
     TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+/// A sentence as it will be told; what was filled in stands out.
+component Sentence inherits Rectangle {
+    in property <[OsPart]> parts;
+    in property <length> size: Theme.md;
+    height: 26px;
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    clip: true;
+    HorizontalLayout {
+        x: 0;
+        width: self.preferred-width;
+        for p in root.parts: Rectangle {
+            Text { text: p.text; font-size: root.size; color: p.filled ? Theme.accent : Theme.text; vertical-alignment: center; }
+            if p.filled: Rectangle { y: parent.height - 3px; height: 1px; background: Theme.accent; opacity: 0.6; }
+        }
+    }
+}
+
 /// The ways a CC item reminds; the sentences are edited in NoticeEdit below it.
 component NoticeWays inherits HorizontalLayout {
     in property <OsNotice> n;
@@ -535,12 +560,14 @@ component NoticeEdit inherits VerticalLayout {
         Dim { width: 34px; text: "文字"; }
         Field { horizontal-stretch: 1; value: root.n.text-message; placeholder: root.n.text-hint; edited(t) => { root.set("textMessage", t); } }
     }
+    if root.n.text: HorizontalLayout { padding-left: 42px; Sentence { parts: root.n.text-parts; } }
     if root.n.voice: HorizontalLayout {
         spacing: 8px;
         Dim { width: 34px; text: "念"; }
         Field { horizontal-stretch: 1; value: root.n.voice-message; placeholder: root.n.voice-hint; edited(t) => { root.set("voiceMessage", t); } }
         Btn { small: true; text: "試聽"; clicked => { root.set("try", ""); } }
     }
+    if root.n.voice && root.n.voice-parts.length > 0: HorizontalLayout { padding-left: 42px; Sentence { parts: root.n.voice-parts; } }
     if root.n.voice: HorizontalLayout {
         padding-left: 42px;
         SoundPick { target: root.n.target; file: root.n.sound-name; error: root.n.sound-error; }
@@ -1089,11 +1116,13 @@ component Editor inherits Rectangle {
         if root.e.text: Field-row {
             name: "文字內容";
             Field { value: root.e.text-message; placeholder: root.e.sentence; edited(t) => { root.set("textMessage=" + t); } }
+            Sentence { parts: root.e.text-parts; }
             Dim { text: root.e.text-hint; }
         }
         if root.e.voice: Field-row {
             name: "語音內容";
             Field { value: root.e.voice-message; placeholder: "留空念文字內容"; edited(t) => { root.set("voiceMessage=" + t); } }
+            if root.e.voice-parts.length > 0: Sentence { parts: root.e.voice-parts; }
             Dim { text: root.e.voice-hint; }
         }
         if root.e.voice: Field-row { name: "音檔"; SoundPick { target: root.rule; file: root.e.sound-name; error: root.e.sound-error; } }
@@ -1253,6 +1282,40 @@ component FoldHead inherits Rectangle {
 }
 
 /// One reminder of 文字提醒 or 語音提醒; its own settings open below it.
+/// A small button that leaves the cursor in the text box.
+component TokenBtn inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 26px;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 4px;
+    background: area.has-hover ? Theme.line : Theme.surface-2;
+    accessible-role: button;
+    accessible-label: root.text;
+    HorizontalLayout { padding-left: 8px; padding-right: 8px; Label { text: root.text; font-size: Theme.sm; } }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// The words of a reminder, and what can be put into them.
+component WordsEdit inherits VerticalLayout {
+    in property <OsReminder> r;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        Dim { width: 97px; text: "內容"; }
+        box := Field { horizontal-stretch: 1; value: root.r.message; placeholder: root.r.hint; edited(t) => { Act.pair("ovset.remind", root.r.key, "message=" + t); } }
+    }
+    Row {
+        name: "插入";
+        for t in root.r.tokens: TokenBtn {
+            text: "＋ " + t.label;
+            clicked => { Act.pair("ovset.remind", root.r.key, "insert=" + box.from + ":" + box.to + ":" + t.token + ":" + box.now); box.take(box.from + t.size); }
+        }
+        RowLink { text: "還原預設句"; clicked => { box.write(root.r.hint); Act.pair("ovset.remind", root.r.key, "message="); } }
+    }
+}
+
 component ReminderRow inherits Rectangle {
     in property <OsReminder> r;
     in property <bool> voice;
@@ -1276,16 +1339,28 @@ component ReminderRow inherits Rectangle {
                 Label { text: root.r.name; overflow: elide; color: root.r.on && root.r.live ? Theme.text : Theme.dim; }
                 Dim { text: root.r.when; overflow: elide; font-size: Theme.xs; }
             }
-            if !root.r.fixed: VerticalLayout {
+            VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                Field { value: root.r.message; placeholder: root.r.hint; edited(t) => { root.set("message=" + t); } }
+                Rectangle {
+                    height: 32px;
+                    border-radius: 4px;
+                    background: words.has-hover && !root.r.fixed ? Theme.surface-2 : transparent;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 6px;
+                        VerticalLayout { alignment: center; Sentence { parts: root.r.parts; opacity: root.r.on && root.r.live ? 1 : 0.5; } }
+                        if words.has-hover && !root.r.fixed: Icon { width: 16px; glyph: Mdi.pencil; font-size: 15px; color: Theme.dim; }
+                    }
+                    words := TouchArea { enabled: !root.r.fixed; mouse-cursor: pointer; clicked => { root.set("open"); } }
+                }
             }
-            if root.r.fixed: Dim { text: root.r.hint; horizontal-stretch: 1; overflow: elide; }
             if root.r.state != "": Dim { text: root.r.state; font-size: Theme.xs; color: root.r.tone == 1 ? Theme.ok : root.r.tone == 2 ? Theme.accent : Theme.dim; }
             if root.voice: VerticalLayout { alignment: center; IconBtn { size: 20px; glyph: Mdi.play-circle-outline; tip: "試聽"; clicked => { root.set("try"); } } }
             RowLink { text: "原設定 ›"; clicked => { root.set("back"); } }
         }
+        if root.r.open && !root.r.fixed: HorizontalLayout { padding-left: 72px; WordsEdit { r: root.r; } }
         if root.r.open && root.voice: VerticalLayout {
             padding-left: 72px;
             spacing: 6px;
@@ -1331,7 +1406,7 @@ component ReminderList inherits Box {
     in property <bool> voice;
     property <OsAlerts> a: OverlayPage.alerts;
     title: "提醒列表";
-    Dim { text: "在 CC、雜項或進階提醒裡勾選" + (root.voice ? "「語音」" : "「文字」") + "就會列在這裡。內容留空用灰字的預設句，可用 {名字}、{CC}、{技能}、{秒}。"; wrap: word-wrap; }
+    Dim { text: "在 CC、雜項或進階提醒裡勾選" + (root.voice ? "「語音」" : "「文字」") + "就會列在這裡。點句子可以改內容，有底線的字會依當時狀況填入。"; wrap: word-wrap; }
     for r in root.a.rows: ReminderRow { r: r; voice: root.voice; panel-keep: root.a.keep; }
     if root.a.rows.length == 0: Dim { text: root.voice ? "還沒有語音提醒" : "還沒有文字提醒"; }
 }

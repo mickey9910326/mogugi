@@ -2,6 +2,7 @@
 import type { EntityActor } from '@/eventActor';
 import { APPEAR_FRESH_SEC, type AlertFire } from './alertRules';
 import { activeCondition, outlasts } from './overlayModel';
+import { partsText, sentenceParts, type Part } from './sentence';
 import type { AlertRule, OverlaySettings } from './overlaySettings';
 import {
     itemKey, NOTICE_KINDS, warnPoints, type CcItem, type CcNotice, type CcSection, type CcSectionId, type NoticeKind,
@@ -21,16 +22,15 @@ const SPOKEN: Record<NoticeKind, string> = { appear: '{CC}', warn: '{CC} {秒} �
 export const noticeTemplate = (way: 'text' | 'voice', kind: NoticeKind, party: boolean): string =>
     (party ? '{名字} ' : '') + (way === 'text' ? TEXT : SPOKEN)[kind];
 
-export const fillNotice = (tpl: string, v: { name: string; cc: string; sec: number }): string =>
-    tpl.replaceAll('{名字}', v.name).replaceAll('{CC}', v.cc).replaceAll('{秒}', String(v.sec));
-
+export interface NoticeValues { name: string; cc: string; label: string; sec: number }
 /** What a notice says: the text names the CC in full, the voice by the short label of the item. */
-export function noticeWords(n: CcNotice, kind: NoticeKind, party: boolean, v: { name: string; cc: string; label: string; sec: number }) {
-    return {
-        text: fillNotice(n.textMessage || noticeTemplate('text', kind, party), { ...v, cc: v.cc }),
-        voiceText: fillNotice(n.voiceMessage || noticeTemplate('voice', kind, party), { ...v, cc: v.label || v.cc }),
-    };
+export function noticeSentence(way: 'text' | 'voice', n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues): Part[] {
+    const own = way === 'text' ? n.textMessage : n.voiceMessage;
+    return sentenceParts(own || noticeTemplate(way, kind, party), { 名字: v.name, CC: way === 'text' ? v.cc : v.label || v.cc, 秒: `${v.sec}` });
 }
+export const noticeWords = (n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues) => ({
+    text: partsText(noticeSentence('text', n, kind, party, v)), voiceText: partsText(noticeSentence('voice', n, kind, party, v)),
+});
 
 export const noticeRuleId = (section: CcSectionId, item: CcItem): string => `cc:${section}:${itemKey(item)}`;
 /** One reminder of an item, also its sound target; a rule id never has this form. */

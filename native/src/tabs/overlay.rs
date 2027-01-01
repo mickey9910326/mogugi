@@ -14,8 +14,10 @@ adopt! {
     OsDps { font, columns, top, preview };
     OsLook { follow_options, size, text, names, preview };
     OsChip {};
-    OsNotice {};
-    OsReminder {};
+    OsPart {};
+    OsToken {};
+    OsNotice { text_parts, voice_parts };
+    OsReminder { parts, tokens };
     OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
     OsPreview { layer };
@@ -26,7 +28,7 @@ adopt! {
     OsPicker { views, sources, items };
     OsCc {};
     OsCond { cc };
-    OsEditor { cc, conds };
+    OsEditor { cc, conds, text_parts, voice_parts };
     OsRule { editor };
     OsFound {};
     OsVoiceModel {};

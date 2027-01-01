@@ -3,7 +3,7 @@ import { patchReminder, reminderRows, ROOM_NAME, type ReminderNames } from './re
 import { defaultOverlaySettings, normalizeOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
 import { emptyNotice, SAFE_ROOM_ITEM } from '@/lib/overlaySections';
 
-const names: ReminderNames = { ccNameOf: id => `狀態${id}`, itemNameOf: (_s, it) => `項目${it.id}`, skillNameOf: id => `技能${id}`, player: '甲' };
+const names: ReminderNames = { ccNameOf: id => `狀態${id}`, itemNameOf: (_s, it) => `項目${it.id}`, skillNameOf: id => `技能${id}`, player: '甲', bossName: '王' };
 const rule = (o: Partial<AlertRule> = {}): AlertRule => ({
     id: 'r', enabled: true, kind: 'countdown', target: 'boss', ccId: 9, times: [30], every: 1, conds: [], join: 'and', text: true, textMessage: '',
     voice: true, voiceMessage: '', textKeep: 5, loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false }, dungeonOnly: true, sound: '', ...o,
@@ -26,7 +26,7 @@ describe('reminderRows', () => {
         s.rules = [rule()];
         const key = `cc/ccSelf/${it0.id}`;
         expect(reminderRows(s, 'text', names).map(r => [r.key, r.page, r.sample])).toEqual([
-            [`${key}/gone`, 'ccSelf', `項目${it0.id} 消失了`], ['r', 'rules', '甲 狀態9 剩 30 秒'],
+            [`${key}/gone`, 'ccSelf', `項目${it0.id} 消失了`], ['r', 'rules', '王 狀態9 剩 30 秒'],
         ]);
         const voice = reminderRows(s, 'voice', names);
         expect(voice.map(r => [r.key, r.sample])).toEqual([[`${key}/warn`, '快 30'], ['safeRoom', '安全屋 10 秒'], ['r', '目標 狀態9 剩 30 秒']]);
