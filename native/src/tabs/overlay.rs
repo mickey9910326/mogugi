@@ -18,6 +18,7 @@ adopt! {
     OsGeneralAlert {};
     OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
+    OsField { font };
     OsSafeRoom {};
     OsSection { who, blocks, burst, fields };
     OsPick {};
