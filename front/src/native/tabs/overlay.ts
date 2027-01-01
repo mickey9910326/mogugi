@@ -572,12 +572,13 @@ export const overlay: TabSetup = active => {
             voices: c.voiceItems.value.slice(1).map(v => v.title),
             voice: c.voiceItems.value.findIndex(v => v.value === s.voice.voiceName) - 1,
             rate: Math.round(s.voice.rate * 10), rateText: `${s.voice.rate.toFixed(1)}x`, volume: s.voice.volume,
-            ai: a && {
+            // The windows take no null for a part of a view.
+            ai: a ? {
                 space: a.space.value, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
                 speaker: s.voice.ai.model === 'kokoro' ? SPEAKERS.findIndex(x => x.sid === s.voice.ai.sid) : -1,
                 pitch: s.voice.ai.pitch, names: s.voice.ai.names, progress: a.progress.value, percent: a.percent.value,
                 complete: a.complete.value, other: a.other.value, inUse: a.inUse.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
-            },
+            } : undefined,
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({
                 id: r.id, enabled: r.enabled, jump: jump.value === r.id, summary: ruleSummary(r, c.nameOf), open: c.editing.value === r.id,
