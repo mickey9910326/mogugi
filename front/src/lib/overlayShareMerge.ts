@@ -16,8 +16,8 @@ export const REGIONS: readonly { id: RegionId; label: string; hasPosition: boole
     { id: 'ccParty', label: '隊伍 CC', hasPosition: true },
     { id: 'cooldown', label: '技能冷卻', hasPosition: true },
     { id: 'misc', label: '雜項', hasPosition: true },
-    { id: 'burst', label: '爆發提示（開發中）', hasPosition: true },
-    { id: 'alerts', label: '提醒（開發中）', hasPosition: true },
+    { id: 'burst', label: '爆發提示', hasPosition: true },
+    { id: 'alerts', label: '提醒', hasPosition: true },
 ];
 
 export type Layouts = Partial<Record<string, OverlayLayout>>;

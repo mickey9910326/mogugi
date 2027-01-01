@@ -58,8 +58,8 @@ type Page = 'general' | 'dps' | SectionId | 'alertText' | 'alertVoice' | 'rules'
 const PAGES: { id: Page; label: string }[] = [
     { id: 'general', label: '通用' }, { id: 'dps', label: '簡易戰鬥資訊' }, { id: 'ccBoss', label: 'BOSS CC' },
     { id: 'ccSelf', label: '自身 CC' }, { id: 'ccParty', label: '隊伍 CC' }, { id: 'cooldown', label: '技能冷卻' },
-    { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alertText', label: '文字提醒（開發中）' },
-    { id: 'alertVoice', label: '語音提醒（開發中）' }, { id: 'rules', label: '進階提醒（開發中）' },
+    { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示' }, { id: 'alertText', label: '文字提醒' },
+    { id: 'alertVoice', label: '語音提醒' }, { id: 'rules', label: '進階提醒' },
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
 /** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 三四王紅球 (icon and arcana only), 3 信念. */
