@@ -33,8 +33,9 @@ export const emptyLayer = (): Layer => ({ paths: [], rects: [], tiles: [], texts
 
 const widths = new Map<string, number>();
 const fonts = ref(0);
+let drop: number | undefined;
 /** Forgets the widths, and works out again what was placed by them. */
-export function fontChanged(): void { widths.clear(); fonts.value++; }
+export function fontChanged(): void { widths.clear(); drop = undefined; fonts.value++; }
 
 /** The width of a text in px. */
 export function textWidth(text: string, size: number, bold = false, mono = false): number {
@@ -51,6 +52,7 @@ export function textWidth(text: string, size: number, bold = false, mono = false
 type TextOpts = Partial<Omit<DrawText, 'x' | 'y' | 'h' | 'text' | 'size'>>;
 export function text(l: Layer, x: number, y: number, h: number, s: string, size: number, o: TextOpts = {}): number {
     const w = o.w ?? Math.ceil(textWidth(s, size, o.bold, o.mono) + 0.5);
+    if (o.mono) y += (drop ??= __host.figureDrop()) * size;
     l.texts.push({ x, y, h, text: s, size, bold: false, mono: false, color: C.text, alpha: 1, center: false, elide: false, shadow: true, pulse: 0, ...o, w });
     return w;
 }
@@ -98,18 +100,23 @@ export function dpsBox(vm: DpsOverlayVM, look: DpsLook, rowsMax: number, size: n
         rect(layer, { l: 6, t: y, w: width - 12, h: 1 }, C.white, 0.15);
         y += 4;
     }
-    for (const r of vm.rows.slice(0, Math.max(0, rowsMax))) {
-        const cols = [
-            look.columns.dps && humanReadableNumber(r.dps), look.columns.total && humanReadableNumber(r.total),
-            look.columns.share && `${(r.share * 100).toFixed(1)}%`,
-        ].filter((c): c is string => typeof c === 'string');
+    const figure = { bold: true, mono: true, color: C.number };
+    const wide = (s: string) => Math.ceil(textWidth(s, size, true, true) + 0.5);
+    const rows = vm.rows.slice(0, Math.max(0, rowsMax)).map(r => ({
+        r, cols: [
+            look.columns.share && `${(r.share * 100).toFixed(1)}%`, look.columns.total && humanReadableNumber(r.total),
+            look.columns.dps && humanReadableNumber(r.dps),
+        ].filter((c): c is string => typeof c === 'string'),
+    }));
+    // From the right: each column is as wide as its widest figure.
+    const widest = (rows[0]?.cols ?? []).map((_, i) => Math.max(...rows.map(x => wide(x.cols[i]))));
+    for (const { r, cols } of rows) {
         let x = right;
-        for (const c of cols.reverse()) {
-            const w = Math.ceil(textWidth(c, size, true, true) + 0.5);
-            x -= w;
-            text(layer, x, y, row, c, size, { bold: true, mono: true, color: C.number });
-            x -= 10;
-        }
+        cols.forEach((c, i) => {
+            const w = wide(c);
+            text(layer, x - w, y, row, c, size, { ...figure, w });
+            x -= widest[i] + 10;
+        });
         text(layer, 6, y, row, r.name, size, { w: Math.max(0, x - 6), elide: true, color: r.isSelf ? C.accent : C.text });
         y += row;
     }

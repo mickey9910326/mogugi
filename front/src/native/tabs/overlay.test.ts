@@ -49,7 +49,7 @@ type View = Record<string, never>;
 const view = (c: string) => link.views.get(`overlay.${c}`)!() as View;
 
 beforeAll(async () => {
-    vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 });
+    vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2, figureDrop: () => 0.1 });
     vi.stubGlobal('location', { hostname: 'mogugi.native', search: '' });
     vi.stubGlobal('window', globalThis);
     vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ models: [], ready: 0, total: 0, space: { clips: 1, clipBytes: 9, models: 9, runtime: 9 } }) }));

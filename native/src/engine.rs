@@ -201,6 +201,7 @@ fn install<'a>(c: &Ctx<'a>, s: &Setup, owner: u32, tx: Sender<Msg>, out: Rc<dyn 
     host.set("voices", Function::new(c.clone(), || serde_json::to_string(&crate::speech::voices()).unwrap_or_default())?)?;
     host.set("fonts", Function::new(c.clone(), || serde_json::to_string(&crate::fonts::chinese()).unwrap_or_default())?)?;
     host.set("textWidth", Function::new(c.clone(), |t: String, bold: bool, mono: bool| crate::text::width(&t, bold, mono))?)?;
+    host.set("figureDrop", Function::new(c.clone(), crate::text::figure_drop)?)?;
 
     let open: Rc<RefCell<Sockets>> = Default::default();
     let o = open.clone();

@@ -4,7 +4,7 @@ import type { TileVM } from '@/lib/overlayTiles';
 import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, orbsBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
 
 // Every letter is half as wide as the text is high.
-beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
+beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2, figureDrop: () => 0.1 }); });
 
 const tile = (key: string, o: Partial<TileVM> = {}): TileVM => ({
     key, holderId: 'a', hl: false, mask: 0, isSelf: false, holderName: '', fixedLabel: false, label: '', itemLabel: '',
@@ -131,6 +131,14 @@ describe('texts', () => {
         const b = dpsBox({ boss: null, fightSec: null, partyDps: 0, rows }, look as never, 1, 10, 100, 'rgba(0,0,0,0)');
         expect(b.layer.texts.map(t => [t.text, t.x, t.w])).toEqual([['50.0%', 68, 26], ['甲', 6, 52]]);
     });
+    it('keeps the figures in columns, level with the names', () => {
+        const rows = [{ id: '1', name: '甲', dps: 1, total: 2, share: 0.5, isSelf: true }, { id: '2', name: '乙', dps: 1, total: 2, share: 0.05, isSelf: false }];
+        const look = { top: {}, columns: { dps: true, total: false, share: true } };
+        const t = dpsBox({ boss: null, fightSec: null, partyDps: 0, rows }, look as never, 2, 10, 200, 'rgba(0,0,0,0)').layer.texts;
+        expect([t[0].x + t[0].w, t[3].x + t[3].w]).toEqual([194, 194]);
+        expect(t[1].x + t[1].w).toBe(t[4].x + t[4].w);
+        expect(t[0].y - t[2].y).toBeCloseTo(1);
+    });
     it('reads the panel colours', () => expect(panelColor('rgba(1, 2, 3, 0.25)')).toEqual({ color: 0x010203, alpha: 0.25 }));
 });
 
@@ -160,6 +168,6 @@ it('measures again after the font changed', () => {
     expect(w.value).toBe(20);
     fontChanged();
     expect(w.value).toBe(40);
-    vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 });
+    vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2, figureDrop: () => 0.1 });
     fontChanged();
 });

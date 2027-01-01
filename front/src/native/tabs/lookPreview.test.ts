@@ -4,7 +4,7 @@ import { itemKey, type SectionId } from '@/lib/overlaySections';
 import { sectionOf } from '@/overlay/sectionView';
 import { alertsPreview, dpsPreview, fieldPreview, framePreview, pagePreview, type Preview } from './lookPreview';
 
-beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
+beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2, figureDrop: () => 0.1 }); });
 
 const show = (section: SectionId, only?: string, change: (s: ReturnType<typeof defaultOverlaySettings>) => void = () => {}) => {
     const s = defaultOverlaySettings();

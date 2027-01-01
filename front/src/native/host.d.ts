@@ -20,6 +20,8 @@ interface NativeHost {
     inflate(b64: string, max: number): string;
     /** The width of a text at a size of 1 px. */
     textWidth(text: string, bold: boolean, mono: boolean): number;
+    /** How far down `mono` texts go to stand level with Chinese, at 1 px. */
+    figureDrop(): number;
     /** Names of the installed fonts with Traditional Chinese, as JSON. */
     fonts(): string;
     /** Names and languages of the installed voices, as JSON. */
