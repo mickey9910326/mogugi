@@ -85,6 +85,14 @@ describe('speechQueue', () => {
         expect(spoken.map(u => u.text)).toEqual(['一', '二']);
     });
 
+    it('leaves a Chinese text to a Chinese voice', () => {
+        const { synth, spoken } = fakeSynth([{ name: 'A', lang: 'en-US' }, { name: 'B', lang: 'zh-TW' }]);
+        const q = createSpeechQueue(synth, () => 0);
+        for (const text of ['安全屋', 'Mogu']) q.say(text, { ...voice, voiceName: 'A' });
+        spoken[0].onend!();
+        expect(spoken.map(x => x.voice?.name)).toEqual(['B', 'A']);
+    });
+
     it('picks the named voice, else the first zh-TW one', () => {
         const voices = [{ name: 'A', lang: 'en-US' }, { name: 'B', lang: 'zh-TW' }, { name: 'C', lang: 'zh-TW' }];
         const a = fakeSynth(voices);

@@ -933,7 +933,7 @@ describe('useOverlayData, casts and mechanics', () => {
         await tick(250);
         expect(room()).toMatchObject([{ label: '安全屋', sec: '9', state: 'warn', hl: true }]);
         await tick(3000);
-        expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(['安全屋 9 秒']);
+        expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(['安全屋 8 秒']);
         sessionMock.inDungeon.value = false;
         await tick(250);
         expect(room()).toEqual([]);

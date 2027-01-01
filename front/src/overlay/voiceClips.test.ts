@@ -30,6 +30,20 @@ describe('voiceTexts', () => {
         expect(voiceTexts(s, names).texts).toContain('信念 10 秒');
     });
 
+    it('has the seconds of the first safe room too when told earlier than it can be', () => {
+        const s = quiet();
+        s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: true, lead: 10 };
+        expect(voiceTexts(s, names).texts).toEqual(['安全屋 10 秒', '安全屋 9 秒', '安全屋 8 秒', '安全屋 7 秒']);
+    });
+
+    it('makes the own name by itself along with the others', () => {
+        const s = quiet();
+        s.mechanics.safeRoom.sayName = true;
+        expect(voiceTexts(s, names)).toEqual({ texts: ['我'], named: [] });
+        s.voice.ai.names = true;
+        expect(voiceTexts(s, names)).toEqual({ texts: ['我', '甲', '乙'], named: ['我', '甲', '乙'] });
+    });
+
     it('makes the names of teammates last, and only when wanted', () => {
         const s = quiet();
         s.ccParty.items = [spoken()];

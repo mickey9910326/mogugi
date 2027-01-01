@@ -409,7 +409,7 @@ export function useOverlayData(): OverlayData {
         const next = safeRoom.step(actors, now, cfg.lead);
         if (!next) return null;
         if (next.speak && cfg.voice && !settings.value.voice.muted) {
-            speech.say(`安全屋 ${Math.ceil(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
+            speech.say(`安全屋 ${Math.round(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
         }
         const id = safeRoom.target(actors, now);
         const name = id ? playerName(id) : '';

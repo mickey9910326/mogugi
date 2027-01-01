@@ -132,7 +132,7 @@ func (s *Service) runtimeDir() string        { return filepath.Join(s.dir, "runt
 func (s *Service) cacheDir() string          { return filepath.Join(s.dir, "cache") }
 
 func (s *Service) file(v Voice, text string) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "1|%s|%d|%d|%.2f|%s", v.Model, v.Sid, v.Pitch, v.Rate, text))
+	sum := sha256.Sum256(fmt.Appendf(nil, "2|%s|%d|%d|%.2f|%s", v.Model, v.Sid, v.Pitch, v.Rate, text))
 	return filepath.Join(s.cacheDir(), hex.EncodeToString(sum[:12])+".wav")
 }
 

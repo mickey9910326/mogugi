@@ -247,7 +247,7 @@ func (e *engine) make(j job) error {
 	up := 1 + float64(j.Pitch)/100
 	// Raising the pitch shortens the sound, so it is spoken slower first.
 	g := generation{silenceScale: 0.2, speed: float32(j.Rate / up), sid: int32(j.Sid)}
-	r, _, _ := e.generate.Call(e.tts, uintptr(unsafe.Pointer(cstr(simplified(j.Text)))), uintptr(unsafe.Pointer(&g)), 0, 0)
+	r, _, _ := e.generate.Call(e.tts, uintptr(unsafe.Pointer(cstr(simplified(readable(j.Text))))), uintptr(unsafe.Pointer(&g)), 0, 0)
 	runtime.KeepAlive(&g)
 	if r == 0 {
 		return errors.New("這句話無法生成")

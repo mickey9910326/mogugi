@@ -12,7 +12,20 @@ describe('safe room', () => {
         expect(left(t, [b], 100)).toBeCloseTo(8.4);
         const nine = [room('r1', 103), room('r2', 103)];
         expect(left(t, [b, ...nine], 104)).toBeCloseTo(4.4);
-        expect(left(t, [b, ...nine, room('s1', 108)], 109)).toBeCloseTo(108 + 62.7 - 109);
+        expect(left(t, [b, ...nine, room('s1', 108)], 108)).toBeCloseTo(62.7);
+    });
+    it('times the first one from the moment the boss is seen, not from its whole second', () => {
+        const t = createSafeRoom();
+        expect(left(t, [boss()], 100.8)).toBeCloseTo(8.4);
+        expect(left(t, [boss()], 102)).toBeCloseTo(7.2);
+    });
+    it('goes by the pick, before and after the room comes', () => {
+        const t = createSafeRoom();
+        left(t, [boss()], 100.5);
+        t.pick('p', 107.2);
+        expect(left(t, [boss()], 107.3)).toBeCloseTo(1.5);
+        const s1 = room('s1', 108);
+        expect(left(t, [boss(), s1], 109)).toBeCloseTo(107.2 + 1.6 + 62.7 - 109);
     });
     it('rolls on when a predicted one passed unseen', () => {
         const t = createSafeRoom();

@@ -13,9 +13,12 @@ export interface SpeechLine extends SpeechOptions { text: string }
 
 interface Pending extends SpeechLine { v: VoiceSettings; queuedAt: number }
 
-function pickVoice(synth: SpeechSynthesis, name: string): SpeechSynthesisVoice | undefined {
+/** A voice of another language says nothing of a Chinese text. */
+function pickVoice(synth: SpeechSynthesis, name: string, text: string): SpeechSynthesisVoice | undefined {
     const voices = synth.getVoices();
-    return voices.find(x => x.name === name) ?? voices.find(x => x.lang.startsWith(FALLBACK_LANG));
+    const picked = voices.find(x => x.name === name);
+    if (picked && (picked.lang.startsWith('zh') || !/\p{Script=Han}/u.test(text))) return picked;
+    return voices.find(x => x.lang.startsWith(FALLBACK_LANG)) ?? voices.find(x => x.lang.startsWith('zh')) ?? picked;
 }
 
 function makeUtterance(text: string): SpeechSynthesisUtterance {
@@ -52,7 +55,7 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
         const u = makeUtterance(text);
         // Not a Web Speech property: the native side plays this file.
         if (item.sound) (u as SpeechSynthesisUtterance & { sound?: string }).sound = item.sound;
-        const voice = pickVoice(synth, item.v.voiceName);
+        const voice = pickVoice(synth, item.v.voiceName, text);
         if (voice) u.voice = voice;
         u.rate = item.v.rate;
         u.volume = item.v.volume / 100;

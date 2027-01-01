@@ -2,6 +2,7 @@
 import { spokenWords } from '@/lib/alertRules';
 import { noticeWords, NOTICE_SECTIONS } from '@/lib/ccNotices';
 import { FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
+import { FIRST_SEC } from '@/lib/safeRoom';
 import { pickedVoice, type OverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice } from '@/lib/voiceApi';
 
@@ -12,7 +13,7 @@ const RETRY_MS = 10_000;
 
 export interface VoiceNames { own: string; mates: string[]; ccNameOf: (id: number) => string; itemNameOf: (item: CcItem) => string }
 
-/** One sentence of a reminder; `key` as its sound target. `named`: it has a teammate's name. */
+/** One sentence of a reminder; `key` as its sound target. `named`: it has a name that is made by itself. */
 export interface VoiceLine { key: string; text: string; named: boolean }
 
 /** Every sentence known beforehand, by reminder. */
@@ -25,16 +26,17 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
     const add = (names: string[], say: (name: string) => string) => {
         const probe = say('\0');
         if (!probe.includes('\0')) put(probe);
-        else for (const x of names) put(say(x), x !== n.own);
+        else for (const x of names) put(say(x), s.voice.ai.names || x !== n.own);
     };
     // Told up to two seconds late, a mechanic says what is really left.
-    const counted = (id: string, name: string, lead: number) => {
+    const counted = (id: string, name: string, lead: number, first = lead) => {
         key = id;
-        for (const sec of [lead, lead - 1, lead - 2]) if (sec > 0) put(`${name} ${sec} 秒`);
+        const late = [lead, lead - 1, lead - 2, ...(first < lead ? [first, first - 1] : [])];
+        for (const sec of new Set(late)) if (sec > 0) put(`${name} ${sec} 秒`);
     };
 
     const { safeRoom, faith } = s.mechanics;
-    if (safeRoom.voice && !safeRoom.sound) counted('safeRoom', '安全屋', safeRoom.lead);
+    if (safeRoom.voice && !safeRoom.sound) counted('safeRoom', '安全屋', safeRoom.lead, FIRST_SEC);
     if (faith.voice && !faith.sound && s.misc.items.some(i => i.id === FAITH_ITEM && i.enabled)) counted('faith', '信念', faith.lead);
     key = 'roomName';
     if (safeRoom.sayName) add([...own, ...mates], x => x);
