@@ -60,7 +60,7 @@ export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kep
         const party = sec === 'ccParty';
         const boss = sec === 'ccBoss';
         const base = { icon: it.icon, name, live: it.enabled && !(sec === 'ccSelf' && s.ccParty.withSelf), fixed: false, page: sec, item: String(it.id), boss };
-        for (const kind of noticeKindsOf(it.id)) {
+        for (const kind of noticeKindsOf(sec, it.id)) {
             const x = { ...emptyNotice(), ...it.notices?.[kind] };
             add({
                 ...base, key: noticeKey(sec, it.id, kind), when: `${COMPONENT_NAMES[sec]}・${kind === 'warn' ? secs(warnPoints(it)) + (it.count ? '起倒數' : '') : KIND_NAMES[kind]}`,

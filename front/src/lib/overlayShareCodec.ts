@@ -1,4 +1,5 @@
-import { defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
+import { withOldLayouts } from './overlayLegacy';
+import { defaultAiVoice, defaultOverlaySettings, isOldSettings, normalizeOverlaySettings, SETTINGS_VERSION, upgradeSettings, type OverlaySettings } from './overlaySettings';
 import { itemsToShare, withReadySounds, withSounds } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
@@ -91,7 +92,11 @@ async function decodeToken(token: string): Promise<Result> {
     if (!isPlain(root)) return fail('broken');
     if (typeof root.settingsV === 'number' && root.settingsV > SETTINGS_VERSION) return fail('newer');
 
-    const settings = isPlain(root.settings) ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
+    const known = isPlain(root.settings);
+    const old = known && isOldSettings(root.settings);
+    let settings = known ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
+    if (old) settings = upgradeSettings(settings);
+    const layouts = isPlain(root.layouts) ? root.layouts : {};
     settings.voice.voiceName = '';
     settings.voice.ai = defaultAiVoice();
     delete settings.voice.own;
@@ -104,8 +109,8 @@ async function decodeToken(token: string): Promise<Result> {
         payload: {
             settingsV: typeof root.settingsV === 'number' ? root.settingsV : SETTINGS_VERSION,
             settings,
-            layouts: isPlain(root.layouts) ? root.layouts : {},
-            mechanics: isPlain(root.settings) && 'mechanics' in root.settings,
+            layouts: old ? withOldLayouts(layouts) : layouts,
+            mechanics: known && !old,
         },
     };
 }

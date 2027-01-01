@@ -146,8 +146,32 @@ describe('new settings', () => {
     });
     it('drops the old built-in rules that were never used, keeps those turned on or edited', () => {
         const [a, c, d] = defaultRules();
-        expect(rulesOf(a, { ...c, enabled: true }, { ...d, times: [20] }).map(r => r.id)).toEqual(['d-lively', 'd-march']);
+        saveSetting('overlay', { v: 2, rules: [a, { ...c, enabled: true }, { ...d, times: [20] }] });
+        const s = loadOverlaySettings();
+        expect(s.rules.map(r => r.id)).toEqual(['d-lively', 'd-march']);
+        // One turned off later stays listed.
+        s.rules[0].enabled = false;
+        saveOverlaySettings(normalizeOverlaySettings(s));
+        expect(loadOverlaySettings().rules.map(r => r.id)).toEqual(['d-lively', 'd-march']);
         expect(normalizeOverlaySettings({}).rules).toEqual([]);
+    });
+    it('settings from v0.8.2 get no voice or reminder they never had, and keep 信念 outside dungeons', () => {
+        const { mechanics: _m, ...old } = defaultOverlaySettings();
+        old.voice.muted = false;
+        old.misc.items = old.misc.items.slice(0, 1);
+        saveSetting('overlay', old);
+        const s = loadOverlaySettings();
+        expect([s.voice.muted, s.mechanics.safeRoom.voice, s.mechanics.faith.voice, s.mechanics.faith.outside]).toEqual([false, false, false, true]);
+        expect(s.misc.items.map(i => [i.id, i.notices])).toEqual([[428, undefined], [907622, undefined], [952407, undefined]]);
+        // Turned on since, it stays so.
+        s.mechanics.safeRoom.voice = true;
+        saveOverlaySettings(s);
+        expect(loadOverlaySettings().mechanics.safeRoom.voice).toBe(true);
+    });
+    it('信念 added to another section is a CC like any other', () => {
+        const notices = { gone: { text: true, voice: false, textMessage: '', voiceMessage: '', sound: '' } };
+        const at = (sec: 'ccSelf' | 'misc') => normalizeOverlaySettings({ [sec]: { items: [{ id: 428, notices }] } })[sec].items[0].notices;
+        expect([at('ccSelf'), at('misc')]).toEqual([notices, undefined]);
     });
     it('keeps the whole-party target', () => {
         expect(rulesOf({ id: 'a', kind: 'countdown', target: 'all', ccId: 1, times: [3] })[0].target).toBe('all');

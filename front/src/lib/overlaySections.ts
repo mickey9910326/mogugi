@@ -97,8 +97,8 @@ export const MECHANIC_NAMES: Record<number, string> = { [FAITH_ITEM]: '信念', 
 /** The longest 籠罩之神的奇蹟 stays up. */
 export const BALL_MAX_SEC = 20;
 /** What an item can remind of; 信念 and 安全屋 speak by settings of their own. */
-export const noticeKindsOf = (id: number): readonly NoticeKind[] =>
-    id === BALL_ITEM ? ['appear', 'warn'] : id in MECHANIC_NAMES ? [] : NOTICE_KINDS;
+export const noticeKindsOf = (section: SectionId, id: number): readonly NoticeKind[] =>
+    section !== 'misc' ? NOTICE_KINDS : id === BALL_ITEM ? ['appear', 'warn'] : id in MECHANIC_NAMES ? [] : NOTICE_KINDS;
 
 const DEFAULT_PANEL = '#0e1013';
 export const DEFAULT_ALERT_COLOR = '#ffffff';
@@ -316,7 +316,8 @@ function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
     const label = typeof r.label === 'string' ? Array.from(r.label).slice(0, LABEL_MAX).join('') : d.label;
     const warnSec = int(r.warnSec, d.warnSec, 1, 600);
     // Saved before the ball had a highlight: with the 30 s and the 'off' every item started from.
-    const old = id === BALL_ITEM && warnSec > BALL_MAX_SEC;
+    const mech = section === 'misc' && id in MECHANIC_NAMES;
+    const old = mech && id === BALL_ITEM && warnSec > BALL_MAX_SEC;
     return {
         id,
         ids: [id, ...idArray(r.ids).filter(x => x !== id)],
@@ -329,7 +330,7 @@ function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
         renew: posInt(r.renew) ?? 0,
         arcana: idArray(r.arcana, ARCANA_MAX),
         mateArcana: idArray(r.mateArcana, ARCANA_MAX),
-        ...(section === 'burst' ? burstFields(r, id) : id === BALL_ITEM ? { ...cleanNotices(r.notices), ...(r.count === true ? { count: true as const } : {}) } : id in MECHANIC_NAMES ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
+        ...(section === 'burst' ? burstFields(r, id) : mech && id === BALL_ITEM ? { ...cleanNotices(r.notices), ...(r.count === true ? { count: true as const } : {}) } : mech ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
     };
 }
 

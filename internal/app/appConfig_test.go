@@ -318,7 +318,7 @@ func TestOverlayLayoutIgnoresOldGeometry(t *testing.T) {
 }
 
 func TestOverlayLayoutBadValues(t *testing.T) {
-	text := "overlayLayoutVersion = 2\n[overlays.cc]\nenabled = true\nanchor = \"middle\"\nx = 0\ny = 0\nwidth = 260\nmaxRows = 8\n" +
+	text := "overlayLayoutVersion = 2\noverlayDefaults = 2\n[overlays.cc]\nenabled = true\nanchor = \"middle\"\nx = 0\ny = 0\nwidth = 260\nmaxRows = 8\n" +
 		"[overlays.dps]\nenabled = true\nanchor = \"tl\"\nx = 0\ny = 0\nwidth = -1\nmaxRows = 8\n" +
 		"[overlays.ccSelf]\nenabled = true\nanchor = \"tl\"\nx = 0\ny = 0\nwidth = 260\nmaxRows = 1\ndock = \"a b\"\n" +
 		"[overlays.cooldown]\nenabled = true\nanchor = \"bl\"\nx = 3\ny = -4\nwidth = 200\nmaxRows = 5\n"
@@ -337,12 +337,39 @@ func TestOverlayLayoutOlderVersionDropped(t *testing.T) {
 	if got, _ := parseAppConfig(lay); len(got.Overlays) != 0 {
 		t.Fatalf("unversioned layouts kept: %+v", got.Overlays)
 	}
-	got, _ := parseAppConfig("overlayLayoutVersion = 2\n" + lay)
+	got, _ := parseAppConfig("overlayLayoutVersion = 2\noverlayDefaults = 2\n" + lay)
 	if len(got.Overlays) != 1 {
 		t.Fatalf("current layouts dropped: %+v", got.Overlays)
 	}
 	if !strings.Contains(renderAppConfig(got), "overlayLayoutVersion = 2") {
 		t.Fatal("version not written")
+	}
+}
+
+func TestOldOverlaysStayWhereTheyWere(t *testing.T) {
+	lay := "[overlays.ccSelf]\nenabled = true\nanchor = \"bl\"\nx = 3\ny = -4\nwidth = 200\nmaxRows = 5\n"
+	got, _ := parseAppConfig("overlayLayoutVersion = 2\n" + lay)
+	if o := got.Overlays; len(o) != 6 || o["ccSelf"].X != 3 || o["ccBoss"].Enabled || o["alerts"].Enabled || o["burst"].Enabled || o["ccParty"].Y != -175 {
+		t.Fatalf("got %+v", o)
+	}
+	again, _ := parseAppConfig(renderAppConfig(got))
+	delete(again.Overlays, "burst")
+	again, _ = parseAppConfig(renderAppConfig(again))
+	if len(again.Overlays) != 5 {
+		t.Fatalf("a layout reset later came back: %+v", again.Overlays)
+	}
+	for name, text := range map[string]string{
+		"new file":    renderAppConfig(defaultAppConfig()),
+		"no overlays": "port = 8035\n",
+		"later build": "overlayLayoutVersion = 2\n[ui.overlay]\nv = 2\n[ui.overlay.mechanics.faith]\nlead = 10\n",
+	} {
+		if got, _ := parseAppConfig(text); len(got.Overlays) != 0 {
+			t.Errorf("%s: %+v", name, got.Overlays)
+		}
+	}
+	cc, _ := parseAppConfig("overlayLayoutVersion = 2\n" + strings.Replace(lay, "ccSelf", "cc", 1))
+	if _, ok := cc.Overlays["ccBoss"]; ok || len(cc.Overlays) != 6 {
+		t.Fatalf("got %+v", cc.Overlays)
 	}
 }
 

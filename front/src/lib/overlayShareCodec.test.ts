@@ -116,6 +116,11 @@ describe('overlayShareCodec', () => {
         expect(await decodeShare(big)).toEqual({ ok: false, error: 'tooBig' });
     });
 
+    it('fills in what a sender of v0.8.2 saw but had not stored', async () => {
+        const { mechanics: _m, ...old } = defaultOverlaySettings();
+        const r = await decodeShare(await rawEncode({ settingsV: 2, settings: old, layouts: { misc: { x: 1 } } }));
+        expect(r.ok && r.payload).toMatchObject({ mechanics: false, layouts: { misc: { x: 1 }, ccBoss: { enabled: false, x: 249 } } });
+    });
     it('falls back to defaults for junk settings', async () => {
         const t = await rawEncode({ settingsV: 2, settings: 5, layouts: [] });
         const r = await decodeShare(t);

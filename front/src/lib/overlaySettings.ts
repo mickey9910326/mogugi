@@ -1,7 +1,7 @@
 import { normalizeMembers, type MemberFilter } from './memberFilter';
 import { loadSetting, saveSetting } from './settingsStorage';
 import {
-    cleanTextLook, type TextLook, defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
+    BALL_ITEM, cleanTextLook, type TextLook, defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
     normalizeCooldownSection, normalizeDpsLook, normalizeFieldLook, normalizeOrbsLook, defaultOrbsLook, type OrbsLook, normalizeGeneral,
     DEFAULT_ALERT_COLOR, type SizeChoice,
     type CcSection as CcSectionData, type CcSectionId, type CooldownSection, type DpsLook, type FieldLook, type OverlayGeneral,
@@ -251,12 +251,8 @@ function shortVoice(r: AlertRule): AlertRule {
     return d && r.voiceMessage === old && (old || !r.textMessage) ? { ...r, voiceMessage: d.voiceMessage } : r;
 }
 
-/** Saved rules, without the old built-in ones that were never turned on or edited. */
-function normalizeRules(v: unknown): AlertRule[] {
-    if (!Array.isArray(v)) return [];
-    const unused = new Set(defaultRules().map(r => JSON.stringify(normalizeRule(r))));
-    return v.map(normalizeRule).filter((r): r is AlertRule => r !== null && !unused.has(JSON.stringify(r)));
-}
+const normalizeRules = (v: unknown): AlertRule[] =>
+    Array.isArray(v) ? v.map(normalizeRule).filter(r => r !== null) : [];
 
 /** A saved CC section; v1 settings carry only `cc.iconSize`, which sets the three CC sections' size. */
 function normalizeSection(root: Record<string, unknown>, id: CcSectionId): CcSectionData {
@@ -348,13 +344,31 @@ export function normalizeOverlaySettings(v: unknown): OverlaySettings {
     };
 }
 
+/** Settings of v0.8.2 or older, which had no mechanics. */
+export const isOldSettings = (v: unknown): boolean => !('mechanics' in rec(v));
+
+/** Settings from before the mechanics, already normalized: what is new stays silent, and 信念 shows where it did. */
+export function upgradeSettings(s: OverlaySettings): OverlaySettings {
+    // The built-in rules that were never turned on or edited go.
+    const unused = new Set(defaultRules().map(r => JSON.stringify(normalizeRule(r))));
+    const { safeRoom, faith } = s.mechanics;
+    return {
+        ...s,
+        rules: s.rules.filter(r => !unused.has(JSON.stringify(r))),
+        misc: { ...s.misc, items: s.misc.items.map(it => (it.id === BALL_ITEM ? { ...it, notices: undefined } : it)) },
+        mechanics: { ...s.mechanics, safeRoom: { ...safeRoom, voice: false }, faith: { ...faith, voice: false, outside: true } },
+    };
+}
+
 const KEY = 'overlay';
 const isAny = (_v: unknown): _v is unknown => true;
 
 export function loadOverlaySettings(): OverlaySettings {
     const saved = loadSetting<unknown>(KEY, null, isAny);
     const old = typeof saved !== 'object' || saved === null || (saved as { v?: unknown }).v !== SETTINGS_VERSION;
-    return old ? defaultOverlaySettings() : normalizeOverlaySettings(saved);
+    if (old) return defaultOverlaySettings();
+    const s = normalizeOverlaySettings(saved);
+    return isOldSettings(saved) ? upgradeSettings(s) : s;
 }
 
 export function saveOverlaySettings(s: OverlaySettings): void {

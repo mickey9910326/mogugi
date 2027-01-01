@@ -63,7 +63,7 @@ const PAGES: { id: Page; label: string }[] = [
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
 /** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 三四王紅球 (icon and arcana only), 3 信念. */
-const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : id === FAITH_ITEM ? 3 : 0);
+const mechanicOf = (section: string, id: number) => (section !== 'misc' ? 0 : id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : id === FAITH_ITEM ? 3 : 0);
 const ORB_COLOR_NAMES: Record<OrbColor, string> = { text: '文字顏色', clock: '鐘點顏色', bar: '血條顏色' };
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 /** The sliders count whole steps: 0.05 each. */
@@ -232,7 +232,7 @@ export const overlay: TabSetup = active => {
     const valuesOf = (it: CcItem, kind: NoticeKind, section: string) => ({
         name: section === 'ccBoss' ? SAMPLE_BOSS : SAMPLE_NAMES[0], cc: ctx.value.cc?.nameOf(it) ?? '', label: it.label, ...sampleValues(it, kind),
     });
-    const noticeViews = (it: CcItem, section: CcSectionId) => noticeKindsOf(it.id).map(k => {
+    const noticeViews = (it: CcItem, section: CcSectionId) => noticeKindsOf(section, it.id).map(k => {
         const party = section === 'ccParty', ball = it.id === BALL_ITEM && (it.count ? 'count' : 'once');
         const n = { ...emptyNotice(), ...it.notices?.[k] };
         return noticeView(k, noticeKey(section, it.id, k), n, noticeTemplate('text', k, party, ball), noticeTemplate('voice', k, party, ball), way => noticeParts(way, n, k, it, section));
@@ -267,7 +267,7 @@ export const overlay: TabSetup = active => {
             if (cc) {
                 return section === 'burst' ? [] : cc.itemsOf(f.keys).map(it => {
                     const open = cc.openId.value === it.id;
-                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open, jump: jump.value === itemKey(it), mechanic: mechanicOf(it.id), ways: [...new Set(NOTICE_KINDS.flatMap(k => waysOf(it.notices?.[k]).split('＋')))].filter(Boolean).sort().join('、') };
+                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open, jump: jump.value === itemKey(it), mechanic: mechanicOf(section, it.id), ways: [...new Set(NOTICE_KINDS.flatMap(k => waysOf(it.notices?.[k]).split('＋')))].filter(Boolean).sort().join('、') };
                     if (!open) return view;
                     return {
                         ...view, label: it.label,

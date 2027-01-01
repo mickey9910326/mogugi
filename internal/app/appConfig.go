@@ -95,6 +95,40 @@ const maxOverlayFrame = 2048
 // older version are dropped on load so everyone starts from the new defaults.
 const overlayLayoutVersion = 2
 
+// overlayDefaults says which default layouts the file goes with. A file without
+// it is from v0.8.2 or older, where a layout left alone was not written.
+const overlayDefaults = 2
+
+// oldOverlayDefaults are the v0.8.2 defaults that changed; the front end has
+// the same in overlayLegacy.ts.
+var oldOverlayDefaults = map[string]OverlayLayout{
+	"ccBoss":  {Enabled: false, Anchor: "tl", X: 249, Y: 107, Width: 300, MaxRows: 1},
+	"ccSelf":  {Enabled: true, Anchor: "tl", X: 249, Y: 232, Width: 300, MaxRows: 1},
+	"ccParty": {Enabled: true, Anchor: "bl", X: 26, Y: -175, Width: 300, MaxRows: 8, Order: []string{"680", "192", "193", "1225", "1150", "1121", "63", "476", "1120", "1122"}},
+	"burst":   {Enabled: false, Anchor: "tr", X: -966, Y: 122, Width: 120, MaxRows: 1, Order: []string{"900206", "516"}},
+	"misc":    {Enabled: true, Anchor: "center", X: 0, Y: -309, Width: 123, MaxRows: 1},
+	"alerts":  {Enabled: false, Anchor: "tr", X: -765, Y: 33, Width: 320, MaxRows: 4},
+}
+
+// keepOldOverlays writes down the layouts a player of an older version saw
+// without having saved them, so that new defaults move nothing.
+func keepOldOverlays(c *appConfig) {
+	if saved, ok := c.UI["ui"]["overlay"].(map[string]any); ok && saved["mechanics"] != nil {
+		return // a build after v0.8.2
+	}
+	for id, l := range oldOverlayDefaults {
+		_, has := c.Overlays[id]
+		// The older single CC frame is where ccBoss goes.
+		if _, cc := c.Overlays["cc"]; has || (cc && id == "ccBoss") {
+			continue
+		}
+		if c.Overlays == nil {
+			c.Overlays = map[string]OverlayLayout{}
+		}
+		c.Overlays[id] = l
+	}
+}
+
 // ValidOverlayLayout reports whether l has a known anchor and in-range size.
 func ValidOverlayLayout(l OverlayLayout) bool {
 	switch l.Anchor {
@@ -169,6 +203,7 @@ func parseAppConfig(text string) (appConfig, string) {
 		} `toml:"overlay"`
 		Overlays             map[string]OverlayLayout `toml:"overlays"`
 		OverlayLayoutVersion int                      `toml:"overlayLayoutVersion"`
+		OverlayDefaults      int                      `toml:"overlayDefaults"`
 	}
 	if _, err := toml.Decode(text, &raw); err != nil {
 		return defaultAppConfig(), fmt.Sprintf("設定檔格式錯誤：%v", err)
@@ -221,6 +256,9 @@ func parseAppConfig(text string) (appConfig, string) {
 		}
 	}
 	cfg.UI = parseUiSettings(all)
+	if raw.OverlayLayoutVersion == overlayLayoutVersion && raw.OverlayDefaults == 0 {
+		keepOldOverlays(&cfg)
+	}
 	// An invalid value falls back to its default; the other keys still apply.
 	msg := ""
 	if raw.DpsDisplay != nil {
@@ -294,6 +332,7 @@ contributeDrops = %t
 # 以下由 mogugi 自動維護，不需要手動修改。
 trayHintShown = %t
 overlayLayoutVersion = %d
+overlayDefaults = %d
 `
 
 // dpsMode maps an unset value to the default mode.
@@ -314,7 +353,7 @@ func memoryLimitOrDefault(mb int) int {
 
 // renderAppConfig prints the file from the template with CRLF line endings.
 func renderAppConfig(c appConfig) string {
-	s := fmt.Sprintf(appConfigTemplate, c.SavePcapng, c.SavePacketLog, c.AutoOpenBrowser, c.AutoPort, c.Port, c.AllowLan, dpsMode(c.DpsDisplay), memoryLimitOrDefault(c.MemoryLimitMB), c.AutoCheckUpdate, c.ContributeDrops, c.TrayHintShown, overlayLayoutVersion)
+	s := fmt.Sprintf(appConfigTemplate, c.SavePcapng, c.SavePacketLog, c.AutoOpenBrowser, c.AutoPort, c.Port, c.AllowLan, dpsMode(c.DpsDisplay), memoryLimitOrDefault(c.MemoryLimitMB), c.AutoCheckUpdate, c.ContributeDrops, c.TrayHintShown, overlayLayoutVersion, overlayDefaults)
 	if w := c.Window; w.Width > 0 {
 		s += fmt.Sprintf("\n[window]\nx = %d\ny = %d\nwidth = %d\nheight = %d\nmaximized = %t\n", w.X, w.Y, w.Width, w.Height, w.Maximized)
 	}

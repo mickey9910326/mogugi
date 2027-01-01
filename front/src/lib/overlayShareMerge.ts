@@ -1,7 +1,8 @@
 // Decides what an imported share changes: new settings plus layout saves/removes.
+import { miscLayouts } from './overlayFrames';
 import { layoutOf, MIN_WIDTH, SECTION_ORDER } from './overlayComponents';
 import type { Anchor, OverlayLayout } from './overlayProtocol';
-import { withReadySounds, withSounds, type CcSection } from './overlaySections';
+import { BALL_ITEM, itemKey, SAFE_ROOM_ITEM, unitId, withReadySounds, withSounds, type CcSection } from './overlaySections';
 import type { OverlaySettings } from './overlaySettings';
 import type { SharePayload } from './overlayShareCodec';
 
@@ -27,6 +28,9 @@ export interface MergeResult extends LayoutOps { settings: OverlaySettings }
 
 /** Frames the 雜項 region carries beside those of its items; 'field' is the older frame of both. */
 const MECHANIC_IDS: readonly string[] = ['rocks', 'orbs', 'field'];
+/** 雜項 items older versions did not have, and their frames. */
+const NEW_ITEMS: readonly number[] = [SAFE_ROOM_ITEM, BALL_ITEM];
+const NEW_UNITS: readonly string[] = NEW_ITEMS.map(id => unitId('misc', `${id}`));
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 const ANCHORS: readonly string[] = ['tl', 'tr', 'bl', 'br', 'center'];
 const FIXED_IDS = ['dps', 'alerts', ...MECHANIC_IDS, ...SECTION_ORDER];
@@ -109,7 +113,10 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
             break;
         case 'misc':
             next.misc = mine(from.misc, own.misc);
-            if (hasMechanics) {
+            if (!hasMechanics) {
+                const kept = (id: number) => NEW_ITEMS.includes(id) && own.misc.items.find(o => o.id === id);
+                next.misc.items = next.misc.items.map(it => c(kept(it.id) || it));
+            } else {
                 next.mechanics = c(from.mechanics);
                 for (const k of ['safeRoom', 'faith'] as const) next.mechanics[k].sound = own.mechanics[k].sound;
             }
@@ -148,6 +155,35 @@ function findCycle(layouts: Layouts): string[] | null {
     return null;
 }
 
+/** 雜項 is one frame for each item and the two boss mechanics; an older sender has nothing to say of the newer ones. */
+function mergeMisc(target: Layouts, own: OverlaySettings, ownLayouts: Layouts, p: SharePayload, sent: Layouts, position: boolean) {
+    const old = p.mechanics === false;
+    const unsaid = (id: string) => old && (MECHANIC_IDS.includes(id) || NEW_UNITS.includes(id));
+    const theirs: Layouts = { ...sent, ...miscLayouts(p.settings, sent) };
+    const mine: Layouts = { ...ownLayouts, ...miscLayouts(own, ownLayouts) };
+    const units = p.settings.misc.items.map(it => unitId('misc', itemKey(it)));
+    if (position) {
+        for (const id of Object.keys(target)) if (regionOfLayoutId(id) === 'misc' && !unsaid(id)) delete target[id];
+        for (const [id, l] of Object.entries(old ? theirs : sent)) if (l && regionOfLayoutId(id) === 'misc' && !unsaid(id)) target[id] = l;
+        // A frame of one's own that had no record yet would move with the row it is laid out in.
+        if (old) for (const id of NEW_UNITS) if (mine[id]) target[id] = mine[id];
+        return;
+    }
+    for (const id of units) {
+        const from = theirs[id];
+        const to = mine[id] ?? from;
+        if (!from || !to || unsaid(id)) continue;
+        const next = { ...to, enabled: from.enabled, frame: from.frame };
+        if (!next.frame) delete next.frame;
+        target[id] = next;
+    }
+    for (const id of old ? [] : ['rocks', 'orbs']) {
+        const l = layoutOf(id, ownLayouts);
+        const { enabled } = layoutOf(id, sent);
+        if (enabled !== l.enabled) target[id] = { ...l, enabled };
+    }
+}
+
 /** `keep`: where the parts come from that are never taken from the payload. */
 export function mergeImport(
     own: OverlaySettings, ownLayouts: Layouts, p: SharePayload, picks: Partial<Record<RegionId, RegionPick>>, keep: OverlaySettings = own,
@@ -162,10 +198,13 @@ export function mergeImport(
         if (!pick?.import) continue;
         applySettings(settings, keep, p.settings, r.id, p.mechanics !== false);
         if (r.id === 'general') continue;
+        if (r.id === 'misc') {
+            mergeMisc(target, own, ownLayouts, p, sent, pick.position);
+            continue;
+        }
         const theirs = layoutOf(r.id, sent);
         if (pick.position) {
             for (const id of Object.keys(target)) {
-                if (p.mechanics === false && MECHANIC_IDS.includes(id)) continue;
                 if (regionOfLayoutId(id) === r.id || (r.id === 'ccBoss' && id === 'cc')) delete target[id];
             }
             for (const [id, l] of Object.entries(sent)) if (l && regionOfLayoutId(id) === r.id) target[id] = l;
@@ -176,11 +215,6 @@ export function mergeImport(
             delete main.order;
             if (theirs.order) main.order = theirs.order;
             target[r.id] = main;
-            for (const id of r.id === 'misc' && p.mechanics !== false ? ['rocks', 'orbs'] : []) {
-                const mine = layoutOf(id, ownLayouts);
-                const { enabled } = layoutOf(id, sent);
-                if (enabled !== mine.enabled) target[id] = { ...mine, enabled };
-            }
         }
     }
     repairDocks(target);
