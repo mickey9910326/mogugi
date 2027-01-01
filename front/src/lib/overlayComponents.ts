@@ -35,7 +35,7 @@ export const COMPONENT_NAMES: Record<SectionId | FixedId, string> = {
 type FixedId = 'dps' | 'alerts' | 'rocks' | 'orbs';
 const FIXED: Record<FixedId, OverlayLayout> = {
     dps: { enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 },
-    alerts: { enabled: false, anchor: 'tr', x: -672, y: 301, width: 320, maxRows: 4 },
+    alerts: { enabled: true, anchor: 'tr', x: -672, y: 301, width: 320, maxRows: 4 },
     rocks: { enabled: false, anchor: 'center', x: 330, y: -60, width: 200, maxRows: 1 },
     orbs: { enabled: true, anchor: 'center', x: 364, y: 90, width: 267, maxRows: 1 },
 };

@@ -12,7 +12,7 @@ describe('layoutOf', () => {
         expect(layoutOf('cooldown', {})).toEqual({
             enabled: true, anchor: 'bl', x: 26, y: -38, width: 149, maxRows: 6, order: ['59005', '59143', '59123', '59163'],
         });
-        expect(layoutOf('alerts', undefined)).toEqual({ enabled: false, anchor: 'tr', x: -672, y: 301, width: 320, maxRows: 4 });
+        expect(layoutOf('alerts', undefined)).toEqual({ enabled: true, anchor: 'tr', x: -672, y: 301, width: 320, maxRows: 4 });
     });
     it('returns the stored layout when present', () => {
         const stored: OverlayLayout = { enabled: false, anchor: 'br', x: 5, y: 6, width: 100, maxRows: 2 };
