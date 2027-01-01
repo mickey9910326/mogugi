@@ -94,6 +94,11 @@ describe('mechanics', () => {
         expect([a, c, d].map(r => r.map(t => t.text).join(' '))).toEqual(['3點 5% - 9.0M/200.0M', '11點 100% - 200.0M/200.0M', '12點']);
         for (const i of [0, 1]) expect(a[i].x + a[i].w).toBe(c[i].x + c[i].w);
         expect(b.h).toBe(49);
+        // The panel, then a track and a bar for each known life.
+        const [, track, low, , full, ...rest] = b.layer.rects;
+        expect(rest).toEqual([]);
+        expect(low.w / track.w).toBeCloseTo(0.045);
+        expect(full.w).toBe(track.w);
         expect(orbsBox([], 10, 220, bg).h).toBe(0);
     });
 });
