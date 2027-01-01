@@ -32,6 +32,8 @@ type Request struct {
 	Voice
 	Who   string   `json:"who"`
 	Texts []string `json:"texts"`
+	// Auto are those of Texts made without the player asking, as for a new party.
+	Auto []string `json:"auto"`
 	// Hold keeps the computer free, as in a fight: nothing new is made.
 	Hold bool `json:"hold"`
 }
@@ -87,6 +89,8 @@ type Service struct {
 	failed  map[string]bool
 	working bool
 	busy    string
+	// run is set while the sentences of the overlay are made for the player.
+	run     bool
 	current speaker
 	lastErr string
 	// Only one download runs, as all need the same library.
@@ -158,6 +162,9 @@ func (s *Service) Prepare(r Request) (Clips, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	kept := r.Texts[:0:0]
+	if r.Who == "overlay" && r.Voice != s.want[r.Who].Voice {
+		s.run = false
+	}
 	for _, t := range r.Texts {
 		if strings.TrimSpace(t) == "" || len([]rune(t)) > maxRunes {
 			continue
@@ -184,10 +191,17 @@ func (s *Service) next() (v Voice, text, file string, ok bool) {
 		if r.Hold || r.Model == "" || s.state[r.Model].State != "ready" {
 			continue
 		}
-		for _, t := range r.Texts {
+		list := r.Texts
+		if who == "overlay" && !s.run {
+			list = r.Auto
+		}
+		for _, t := range list {
 			if f := s.file(r.Voice, t); !s.failed[f] && !exists(f) {
 				return r.Voice, t, f, true
 			}
+		}
+		if who == "overlay" {
+			s.run = false
 		}
 	}
 	return Voice{}, "", "", false
@@ -352,13 +366,26 @@ func (s *Service) Delete(id string) error {
 	return err
 }
 
-// Clear drops every file made, so that all are made again.
-func (s *Service) Clear() error {
+// Generate makes the missing sentences of the overlay in this voice; again makes all of them anew.
+func (s *Service) Generate(v Voice, again bool) error {
+	if !v.valid() {
+		return fmt.Errorf("bad request")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	r := s.want["overlay"]
+	r.Voice = v
+	s.want["overlay"] = r
 	clear(s.failed)
 	s.lastErr = ""
-	err := os.RemoveAll(s.cacheDir())
+	if again {
+		for _, t := range r.Texts {
+			if err := os.Remove(s.file(v, t)); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	s.run = true
 	s.wake()
-	return err
+	return nil
 }

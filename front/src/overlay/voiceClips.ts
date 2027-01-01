@@ -2,7 +2,7 @@
 import { spokenWords } from '@/lib/alertRules';
 import { noticeWords, NOTICE_SECTIONS } from '@/lib/ccNotices';
 import { FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
-import type { OverlaySettings, VoiceSettings } from '@/lib/overlaySettings';
+import { voiceKey, type OverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice } from '@/lib/voiceApi';
 
 /** The most the backend takes in one request. */
@@ -13,7 +13,7 @@ const RETRY_MS = 10_000;
 export interface VoiceNames { own: string; mates: string[]; ccNameOf: (id: number) => string; itemNameOf: (item: CcItem) => string }
 
 /** The sentences known beforehand; those with a teammate's name come last, and only when wanted. */
-export function voiceTexts(s: OverlaySettings, n: VoiceNames): string[] {
+export function voiceTexts(s: OverlaySettings, n: VoiceNames): { texts: string[]; named: string[] } {
     const plain = new Set<string>();
     const named = new Set<string>();
     const own = n.own ? [n.own] : [];
@@ -51,7 +51,8 @@ export function voiceTexts(s: OverlaySettings, n: VoiceNames): string[] {
             add(names, name => spokenWords(r, { sec, name, cc: n.ccNameOf(r.ccId) }));
         }
     }
-    return [...plain, ...named].filter(t => t.trim()).slice(0, MAX_TEXTS);
+    const texts = [...plain, ...named].filter(t => t.trim()).slice(0, MAX_TEXTS);
+    return { texts, named: texts.filter(t => named.has(t)) };
 }
 
 /** Keeps the files of the sentences at hand. Off, or without a file, a sentence goes to the Windows voice. */
@@ -64,20 +65,21 @@ export function createVoiceClips(prepare: typeof prepareVoice = prepareVoice) {
     let busy = false;
     let turn = 0;
 
-    async function update(v: VoiceSettings, texts: () => string[], hold: boolean, nowMs: number) {
+    async function update(v: VoiceSettings, texts: () => { texts: string[]; named: string[] }, hold: boolean, nowMs: number) {
         // Never used: the backend need not hear of it.
         if (!v.ai.on && !sig) return;
         if (busy || (nowMs < nextAt && hold === held)) return;
         nextAt = nowMs + CHECK_MS;
-        const list = v.ai.on ? texts() : [];
-        const { model, sid, pitch } = v.ai;
-        const next = JSON.stringify([v.ai.on, model, sid, pitch, v.rate, list]);
+        const list = v.ai.on ? texts() : { texts: [], named: [] };
+        // The names of a new party follow by themselves, once the player has generated this voice.
+        const auto = v.ai.made === voiceKey(v) ? list.named : [];
+        const next = JSON.stringify([v.ai.on, voiceKey(v), list.texts, auto]);
         if (next === sig && hold === held && (hold || left === 0)) return;
         if (next !== sig) clips = {};
         busy = true;
         const mine = turn;
         try {
-            const r = await prepare('overlay', v, list, hold);
+            const r = await prepare('overlay', v, list.texts, hold, auto);
             if (mine !== turn) return;
             ({ clips, left } = r);
             sig = v.ai.on ? next : '';

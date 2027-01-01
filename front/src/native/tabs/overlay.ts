@@ -512,7 +512,7 @@ export const overlay: TabSetup = active => {
                 on: s.voice.ai.on, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
                 speaker: s.voice.ai.model === 'kokoro' ? SPEAKERS.findIndex(x => x.sid === s.voice.ai.sid) : -1,
                 pitch: s.voice.ai.pitch, names: s.voice.ai.names, progress: a.progress.value, percent: a.percent.value,
-                canClear: a.canClear.value, error: a.error.value, making: c.making.value,
+                complete: a.complete.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
             },
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({
@@ -736,7 +736,7 @@ export const overlay: TabSetup = active => {
             else if (act === 'remove') void a.remove(m.id);
             else a.pick(m.id);
         },
-        voiceClear: () => { void ctx.value.ai?.clear(); },
+        voiceGenerate: () => { void ctx.value.ai?.generate(); },
         tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
         lead: ([id, v]: [string, string]) => { if (isSpoken(id)) setLead(id, v); },
         tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', ''),

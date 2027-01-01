@@ -57,10 +57,11 @@ export interface MechanicsSettings { safeRoom: SafeRoomSettings; faith: FaithSet
 
 export const VOICE_MODEL_IDS = ['kokoro', 'melo', 'matcha'] as const;
 export type VoiceModel = (typeof VOICE_MODEL_IDS)[number];
-/** Files made by a downloaded model replace the Windows voice. `sid`: the voice of kokoro. `names`: also makes the teammates' names. Local to this machine. */
-export interface AiVoice { on: boolean; model: VoiceModel; sid: number; pitch: number; names: boolean }
+/** Files made by a downloaded model replace the Windows voice. `sid`: the voice of kokoro. `names`: also makes the teammates' names. `made`: the voice last generated, as voiceKey. Local to this machine. */
+export interface AiVoice { on: boolean; model: VoiceModel; sid: number; pitch: number; names: boolean; made: string }
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean; ai: AiVoice }
-export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false });
+export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false, made: '' });
+export const voiceKey = (v: VoiceSettings): string => [v.ai.model, v.ai.model === 'kokoro' ? v.ai.sid : 0, v.ai.pitch, v.rate].join('|');
 
 export interface OverlaySettings {
     v: typeof SETTINGS_VERSION;
@@ -279,7 +280,7 @@ function normalizeAiVoice(v: unknown): AiVoice {
     const d = defaultAiVoice();
     return {
         on: bool(r.on, d.on), model: VOICE_MODEL_IDS.find(m => m === r.model) ?? d.model, sid: intIn(r.sid, d.sid, 0, 102),
-        pitch: intIn(r.pitch, d.pitch, -20, 40), names: bool(r.names, d.names),
+        pitch: intIn(r.pitch, d.pitch, -20, 40), names: bool(r.names, d.names), made: str(r.made),
     };
 }
 

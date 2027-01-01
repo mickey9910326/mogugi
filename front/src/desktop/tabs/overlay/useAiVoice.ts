@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import type { AiVoice, VoiceModel } from '@/lib/overlaySettings';
-import { getVoiceStatus, postVoice, type VoiceStatus } from '@/lib/voiceApi';
+import { voiceKey, type AiVoice, type VoiceModel } from '@/lib/overlaySettings';
+import { generateVoice, getVoiceStatus, postVoice, type VoiceStatus } from '@/lib/voiceApi';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 
 export const VOICE_MODELS: { id: VoiceModel; name: string; note: string }[] = [
@@ -59,21 +59,28 @@ export function useAiVoice() {
     const progress = computed(() => {
         const s = status.value;
         if (!s) return '';
-        if (s.total === 0) return '開啟 Overlay 後會開始生成提醒語音';
+        if (s.total === 0) return '開啟 Overlay 後才能生成提醒語音';
         const done = `已生成 ${s.ready}／${s.total} 句`;
         if (s.ready === s.total) return done;
         if (stateOf(ai.value.model)?.state !== 'ready') return `${done}，模型還沒下載，缺的先用 Windows 語音`;
-        return s.held ? `${done}，戰鬥結束後繼續` : s.working ? `${done}，生成中…` : done;
+        return s.working ? `${done}，生成中…` : s.held ? `${done}，打王時暫停生成` : `${done}，其餘先用 Windows 語音`;
     });
+    const complete = computed(() => !!status.value?.total && status.value.ready === status.value.total);
     const percent = computed(() => (status.value?.total ? Math.round(status.value.ready / status.value.total * 100) : 0));
     return {
         models, progress, percent,
         error: computed(() => error.value || (status.value?.error ? `生成失敗：${status.value.error}` : '')),
-        canClear: computed(() => !!status.value?.ready),
+        /** All are there: the button makes them anew. */
+        complete,
+        canGenerate: computed(() => !!status.value?.total && !status.value.working && stateOf(ai.value.model)?.state === 'ready'),
         turn: (on: boolean) => { setAiVoice(a => { a.on = on; }); poll(); },
         pick: (id: VoiceModel) => setAiVoice(a => { a.model = id; }),
         download: (id: VoiceModel) => { setAiVoice(a => { a.model = id; }); void take(postVoice('download', id)); },
         remove: (id: VoiceModel) => take(postVoice('delete', id)),
-        clear: () => take(postVoice('clear')),
+        generate: () => {
+            const v = overlaySettings.value.voice;
+            setAiVoice(a => { a.made = voiceKey(v); });
+            return take(generateVoice(v, complete.value));
+        },
     };
 }

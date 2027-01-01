@@ -84,7 +84,7 @@ export struct OsVoiceModel { id: string, name: string, note: string, state: int,
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAiVoice {
     on: bool, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, progress: string, percent: int,
-    can-clear: bool, error: string, making: bool,
+    complete: bool, can-generate: bool, error: string, making: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
@@ -203,6 +203,29 @@ component Swatch inherits ColorField {
     }
 }
 
+/// The value of a slider, which can be typed too.
+component Amount inherits HorizontalLayout {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum: 100;
+    in property <string> unit: "%";
+    callback picked(int);
+    spacing: 4px;
+    Field {
+        width: 50px;
+        height: 28px;
+        number: root.minimum >= 0;
+        value: root.value;
+        committed(t) => {
+            if (t.is-float()) {
+                root.typed(clamp(round(t.to-float()), root.minimum, root.maximum));
+            }
+        }
+    }
+    Value { text: root.unit; }
+    function typed(v: int) { if (v != root.value) { root.picked(v); } }
+}
+
 /// A slider with its value, reporting to ovset.slide.
 component Slide inherits HorizontalLayout {
     in property <string> target;
@@ -210,13 +233,19 @@ component Slide inherits HorizontalLayout {
     in property <int> minimum;
     in property <int> maximum: 100;
     in property <int> step: 5;
-    in property <string> shown: root.value + "%";
+    in property <string> unit: "%";
+    /// Shown in place of the number, which then cannot be typed.
+    in property <string> shown;
     spacing: 8px;
     Slider {
         value: root.value; minimum: root.minimum; maximum: root.maximum; step: root.step;
         picked(v) => { Act.pair("ovset.slide", root.target, v); }
     }
-    Value { width: 51px; text: root.shown; color: Theme.text; }
+    if root.shown != "": Value { width: 51px; text: root.shown; color: Theme.text; }
+    if root.shown == "": Amount {
+        value: root.value; minimum: root.minimum; maximum: root.maximum; unit: root.unit;
+        picked(v) => { Act.pair("ovset.slide", root.target, v); }
+    }
 }
 
 component Choice inherits Segmented { }
@@ -245,12 +274,12 @@ component PanelBg inherits VerticalLayout {
         name: "自訂底色";
         Swatch { value: Theme.rgb(root.bg.color); hex: root.bg.hex; picked(c) => { Act.pair("ovset.color", "panel=" + root.owner, c); } }
         Slider { value: root.bg.alpha; step: 5; picked(v) => { root.set("bgAlpha", v); } }
-        Value { text: root.bg.alpha + "%"; color: Theme.text; }
+        Amount { value: root.bg.alpha; picked(v) => { root.set("bgAlpha", v); } }
     }
     if root.bg.own && root.padded: Row {
         name: "圖示邊距";
         Slider { value: root.bg.pad; maximum: 20; picked(v) => { root.set("bgPad", v); } }
-        Value { text: root.bg.pad + " px"; color: Theme.text; }
+        Amount { value: root.bg.pad; maximum: 20; unit: "px"; picked(v) => { root.set("bgPad", v); } }
     }
 }
 
@@ -335,7 +364,7 @@ component General inherits VerticalLayout {
         reset => { Act.run("ovset.resetBg"); }
         Row { name: "面板底色"; Swatch { value: Theme.rgb(root.g.bg.color); hex: root.g.bg.hex; picked(c) => { Act.pair("ovset.color", "general", c); } } }
         Row { name: "不透明度"; Slide { target: "alpha"; value: root.g.bg.alpha; } }
-        Row { name: "圖示邊距"; Slide { target: "pad"; value: root.g.bg.pad; maximum: 20; step: 1; shown: root.g.bg.pad + " px"; } }
+        Row { name: "圖示邊距"; Slide { target: "pad"; value: root.g.bg.pad; maximum: 20; step: 1; unit: "px"; } }
     }
     Box {
         title: "提醒顏色";
@@ -658,7 +687,7 @@ component BurstItem inherits Rectangle {
                 name: c.label;
                 Swatch { value: Theme.rgb(c.color); hex: c.hex; picked(v) => { root.set("tone." + c.key + "=" + v); } }
                 Slider { value: c.alpha; minimum: 10; step: 5; picked(v) => { root.set("dim." + c.key + "=" + v); } }
-                Value { text: c.alpha + "%"; color: Theme.text; }
+                Amount { value: c.alpha; minimum: 10; picked(v) => { root.set("dim." + c.key + "=" + v); } }
                 }
             Row { name: ""; Check { text: "沒有時也在副本內顯示"; checked: root.it.none-shown; toggled(v) => { root.set(v ? "noneShown=1" : "noneShown=0"); } } }
         }
@@ -736,7 +765,7 @@ component Look inherits Previewed {
     if root.own && root.look.dim >= 0: Row {
         name: root.look.dim-label;
         Slider { value: root.look.dim; minimum: 10; step: 5; picked(v) => { root.set("dim=" + v); } }
-        Value { text: root.look.dim + "%"; color: Theme.text; }
+        Amount { value: root.look.dim; minimum: 10; picked(v) => { root.set("dim=" + v); } }
     }
     if root.own: PanelBg { bg: root.look.bg; owner: root.owner; padded: true; }
 }
@@ -769,8 +798,8 @@ component Fold inherits Rectangle {
 component Section inherits VerticalLayout {
     property <OsSection> s: OverlayPage.section;
     spacing: 10px;
-    Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; }
-    if root.s.preview.h > 0: Box { title: "預覽"; Scene { height: root.s.preview.h; layer: root.s.preview.layer; } }
+    // With a preview the title stands above it, in Pinned.
+    if root.s.preview.h == 0: Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; }
     if root.s.look-only: Box { FrameRow { name: "顯示外框"; frame: "burst"; on: root.s.frame-on; } }
     for b in root.s.blocks: Box {
         if !root.s.solo: Label { text: b.title; font-weight: 700; }
@@ -816,6 +845,33 @@ component Section inherits VerticalLayout {
     Dim {
         text: "要調整位置，按上方的「解鎖以編輯版面」，再到遊戲畫面上拖曳。" + (root.s.solo ? "每個項目各自一塊，位置與外觀分開設定。" : "把一個圖示拖出來，它就會變成獨立的一塊。");
         wrap: word-wrap;
+    }
+}
+
+component BackBtn inherits Btn { small: true; text: "‹ 返回"; clicked => { Act.run("ovset.back"); } }
+
+/// The title and the preview of a page, above the settings that scroll.
+component Pinned inherits VerticalLayout {
+    in property <bool> narrow;
+    /// A taller preview scrolls by itself.
+    in property <length> room;
+    property <OsSection> s: OverlayPage.section;
+    padding: 14px;
+    padding-bottom: 10px;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 10px;
+        if root.narrow: BackBtn { }
+        Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
+    }
+    Box {
+        title: "預覽";
+        view := ScrollView {
+            height: min(root.s.preview.h, root.room);
+            content-width: self.visible-width;
+            content-height: root.s.preview.h;
+            Scene { width: view.visible-width; height: root.s.preview.h; layer: root.s.preview.layer; }
+        }
     }
 }
 
@@ -1060,24 +1116,30 @@ component VoiceModel inherits VerticalLayout {
 component AiVoice inherits VerticalLayout {
     in property <OsAiVoice> v;
     spacing: 6px;
-    Dim { text: "先在你的電腦生成提醒的語音，戰鬥中只播放音檔。模型從 GitHub 下載，生成時會占用一些處理器與記憶體，打王時會暫停。沒有音檔的句子用 Windows 語音。"; wrap: word-wrap; }
+    Dim { text: "先在你的電腦生成提醒的語音，戰鬥中只播放音檔。選好聲音後要按「生成」；換了聲音、音調、語速或提醒內容，也要再按一次。生成時會占用一些處理器與記憶體，打王時會暫停。模型從 GitHub 下載。"; wrap: word-wrap; }
     for m in root.v.models: VoiceModel { m: m; }
     Row {
         name: "聲音";
         if root.v.speaker >= 0: FilterSelect { width: 300px; options: root.v.speakers; index: root.v.speaker; picked(i) => { Act.int("ovset.speaker", i); } }
         Btn { small: true; text: root.v.making ? "生成中…" : "試聽"; enabled: !root.v.making; clicked => { Act.run("ovset.tryVoice"); } }
     }
-    Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 5; shown: (root.v.pitch > 0 ? "+" : "") + root.v.pitch + "%"; } }
+    Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 5; } }
     Row {
         name: "隊友名字";
         Switch { checked: root.v.names; toggled(v) => { Act.pair("ovset.check", "aiNames", v ? "1" : "0"); } }
         Value { text: "組隊時先生成隊友的名字"; }
     }
-    Dim { text: "每次組隊都要多生成許多句，會造成電腦負擔。關閉時，有隊友名字的句子用 Windows 語音。"; wrap: word-wrap; }
+    Dim { text: "開啟後每次組隊都會自動多生成許多句，會造成電腦負擔。關閉時，有隊友名字的句子用 Windows 語音。"; wrap: word-wrap; }
     HorizontalLayout {
         spacing: 8px;
         Dim { text: root.v.progress; horizontal-stretch: 1; wrap: word-wrap; }
-        if root.v.can-clear: Btn { small: true; text: "重新生成"; clicked => { Act.run("ovset.voiceClear"); } }
+        Btn {
+            small: true;
+            primary: !root.v.complete;
+            enabled: root.v.can-generate;
+            text: root.v.complete ? "重新生成" : "生成";
+            clicked => { Act.run("ovset.voiceGenerate"); }
+        }
     }
     Rectangle {
         height: 4px;
@@ -1506,7 +1568,21 @@ export component OverlayTab inherits Rectangle {
                 }
                 if !root.narrow || OverlayPage.page.detail: Rectangle {
                     horizontal-stretch: 1;
+                    property <bool> pinned: root.current >= 2 && root.current <= 7 && OverlayPage.section.preview.h > 0;
+                    head := Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: parent.pinned ? pin.preferred-height : 0px;
+                        visible: parent.pinned;
+                        pin := Pinned { width: 100%; height: self.preferred-height; narrow: root.narrow; room: body.height * 0.4; }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                    }
                     pane := ScrollView {
+                        x: 0;
+                        y: head.height;
+                        width: 100%;
+                        height: parent.height - head.height;
                         content-width: self.visible-width;
                         content-height: content.preferred-height;
                         content := VerticalLayout {
@@ -1514,7 +1590,7 @@ export component OverlayTab inherits Rectangle {
                             padding: 14px;
                             spacing: 10px;
                             alignment: start;
-                            if root.narrow: HorizontalLayout { alignment: start; Btn { small: true; text: "‹ 返回"; clicked => { Act.run("ovset.back"); } } }
+                            if root.narrow && !head.visible: HorizontalLayout { alignment: start; BackBtn { } }
                             if root.current == 0: General {}
                             if root.current == 1: Dps {}
                             if root.current >= 2 && root.current <= 7: Section {}

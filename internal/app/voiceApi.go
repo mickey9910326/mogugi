@@ -47,5 +47,14 @@ func registerVoiceRoutes(mux *http.ServeMux) {
 	}
 	post("/api/voice/download", then(func(id string) error { return voiceService().Download(id) }))
 	post("/api/voice/delete", then(func(id string) error { return voiceService().Delete(id) }))
-	post("/api/voice/clear", then(func(string) error { return voiceService().Clear() }))
+	post("/api/voice/generate", func(w http.ResponseWriter, r *http.Request) error {
+		var v tts.Voice
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&v); err != nil {
+			return err
+		}
+		if err := voiceService().Generate(v, r.URL.Query().Get("again") == "1"); err != nil {
+			return err
+		}
+		return status(w)
+	})
 }

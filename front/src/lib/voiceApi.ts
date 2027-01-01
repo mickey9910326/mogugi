@@ -15,16 +15,18 @@ async function answer<T>(r: Response): Promise<T> {
 }
 
 export const getVoiceStatus = async (): Promise<VoiceStatus> => answer(await fetch('/api/voice'));
-export const postVoice = async (action: 'download' | 'delete' | 'clear', model = ''): Promise<VoiceStatus> =>
+export const postVoice = async (action: 'download' | 'delete', model: string): Promise<VoiceStatus> =>
     answer(await fetch(`/api/voice/${action}?model=${encodeURIComponent(model)}`, { method: 'POST' }));
 
-/** Names the files that exist and has the others made; `hold` makes none now. */
-export async function prepareVoice(who: 'overlay' | 'settings', v: VoiceSettings, texts: string[], hold = false): Promise<VoiceClips> {
-    return answer(await fetch('/api/voice/prepare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            who, texts, hold, model: v.ai.model, sid: v.ai.model === 'kokoro' ? v.ai.sid : 0, pitch: v.ai.pitch, rate: v.rate,
-        }),
-    }));
+const voiceOf = (v: VoiceSettings) => ({ model: v.ai.model, sid: v.ai.model === 'kokoro' ? v.ai.sid : 0, pitch: v.ai.pitch, rate: v.rate });
+const post = (path: string, body: unknown) =>
+    fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/** Makes the missing sentences of the overlay; `again` all of them. */
+export const generateVoice = async (v: VoiceSettings, again: boolean): Promise<VoiceStatus> =>
+    answer(await post(`/api/voice/generate${again ? '?again=1' : ''}`, voiceOf(v)));
+
+/** Names the files that exist. For the overlay only those of `auto` are made, and none during `hold`. */
+export async function prepareVoice(who: 'overlay' | 'settings', v: VoiceSettings, texts: string[], hold = false, auto: string[] = []): Promise<VoiceClips> {
+    return answer(await post('/api/voice/prepare', { who, texts, hold, auto, ...voiceOf(v) }));
 }

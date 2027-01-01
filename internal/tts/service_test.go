@@ -62,6 +62,11 @@ func TestPrepareMakesEachTextOnceAndFreesTheModel(t *testing.T) {
 		t.Fatal(c, err)
 	}
 	idle(t, s)
+	if made.Load() != 0 {
+		t.Fatal("made without being asked")
+	}
+	_ = s.Generate(melo, false)
+	idle(t, s)
 	if c, _ = s.Prepare(r); c.Left != 0 || len(c.Clips) != 2 {
 		t.Fatal(c)
 	}
@@ -77,11 +82,44 @@ func TestPrepareMakesEachTextOnceAndFreesTheModel(t *testing.T) {
 		t.Fatal("another voice needs its own files", c)
 	}
 	idle(t, s)
+	if made.Load() != 2 {
+		t.Fatal("another voice was made without being asked")
+	}
+	r.Auto = []string{"二"}
+	_, _ = s.Prepare(r)
+	idle(t, s)
+	if made.Load() != 3 {
+		t.Fatal("the automatic text was not made alone", made.Load())
+	}
+}
+
+func TestGenerateAgainKeepsOtherVoices(t *testing.T) {
+	s, made, _ := testService(t, "")
+	r := Request{Voice: melo, Who: "overlay", Texts: []string{"一"}}
+	low := Voice{Model: "melo", Rate: 1, Pitch: -10}
+	_, _ = s.Prepare(r)
+	_ = s.Generate(melo, false)
+	idle(t, s)
+	_ = s.Generate(low, false)
+	idle(t, s)
+	_ = s.Generate(low, true)
+	idle(t, s)
+	if c, _ := s.Prepare(r); made.Load() != 3 || len(c.Clips) != 1 {
+		t.Fatal(made.Load(), c)
+	}
+	// A reminder added later waits for the player.
+	r.Texts = []string{"一", "二"}
+	_, _ = s.Prepare(r)
+	idle(t, s)
+	if made.Load() != 3 {
+		t.Fatal("made without being asked")
+	}
 }
 
 func TestPrepareWaitsInAFightAndWithoutTheModel(t *testing.T) {
 	s, made, _ := testService(t, "")
 	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Texts: []string{"一"}, Hold: true})
+	_ = s.Generate(melo, false)
 	idle(t, s)
 	_, _ = s.Prepare(Request{Voice: Voice{Model: "kokoro", Rate: 1}, Who: "overlay", Texts: []string{"一"}})
 	idle(t, s)
@@ -97,17 +135,13 @@ func TestPrepareWaitsInAFightAndWithoutTheModel(t *testing.T) {
 
 func TestDeleteKeepsTheClips(t *testing.T) {
 	s, _, _ := testService(t, "")
-	r := Request{Voice: melo, Who: "overlay", Texts: []string{"一"}}
+	r := Request{Voice: melo, Who: "settings", Texts: []string{"一"}}
 	_, _ = s.Prepare(r)
 	idle(t, s)
 	if err := s.Delete("melo"); err != nil || isDir(s.modelDir("melo")) {
 		t.Fatal(err)
 	}
 	if c, _ := s.Prepare(r); len(c.Clips) != 1 {
-		t.Fatal(c)
-	}
-	_ = s.Clear()
-	if c, _ := s.Prepare(r); len(c.Clips) != 0 || c.Left != 1 {
 		t.Fatal(c)
 	}
 }
@@ -176,6 +210,10 @@ func TestRealModels(t *testing.T) {
 			}
 			r := Request{Voice: Voice{Model: id, Sid: 0, Pitch: -10, Rate: 1.2}, Who: "overlay", Texts: []string{"戰場的序曲剩 30 秒", "安全屋 10 秒"}}
 			var c Clips
+			_, _ = s.Prepare(r)
+			if err := s.Generate(r.Voice, false); err != nil {
+				t.Fatal(err)
+			}
 			for end := time.Now().Add(90 * time.Second); len(c.Clips) < 2 && time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 				c, _ = s.Prepare(r)
 				for _, m := range s.Status().Models {
