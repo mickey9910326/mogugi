@@ -44,12 +44,13 @@ const (
 
 // Persisted ids past the iota list are explicit so branches cannot collide.
 const (
-	EventIdChestOpened EventId = 43
-	EventIdPartyChest  EventId = 44
-	EventIdGameMessage EventId = 45
-	EventIdParty       EventId = 46
-	EventIdCastStart   EventId = 47
-	EventIdFieldMark   EventId = 48
+	EventIdChestOpened   EventId = 43
+	EventIdPartyChest    EventId = 44
+	EventIdGameMessage   EventId = 45
+	EventIdParty         EventId = 46
+	EventIdCastStart     EventId = 47
+	EventIdFieldMark     EventId = 48
+	EventIdLightningBall EventId = 49
 )
 
 // System-level events use negative IDs so they can be filtered out
@@ -294,12 +295,23 @@ type EventCastStart struct {
 
 // EventFieldMark is a boss mechanic object on the clock face of the arena.
 // Kind is "rock" (Id is the prop) or "orb" (Id is the entity); Clock is the
-// hour, 12 up; State is "on", "lit", "done" or "gone".
+// hour, 12 up; State is "on", "lit", "done" or "gone". A rock's "soon" has no
+// clock: Id is the boss and Ms the packet time, 2.5 s before rocks may land.
 type EventFieldMark struct {
 	EventBase
 	Kind  string
 	Clock int
 	State string
+	Ms    int64 `json:",omitempty"`
+}
+
+// EventLightningBall is the red ball circling a boss. Id is the boss; EndMs
+// (unix ms) is when it runs out, Energy (1..0) what is left to absorb.
+type EventLightningBall struct {
+	EventBase
+	EndMs  int64
+	Energy float64
+	Gone   bool `json:",omitempty"`
 }
 
 // EventSkillUse fires from the broadcast combat-action packet (0x7936) for

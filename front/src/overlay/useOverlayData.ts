@@ -10,6 +10,8 @@ import { emitDesktop, onDesktopEvent } from '@/lib/desktopBridge';
 import { createArcanaTracker } from '@/lib/arcana';
 import { castingNow } from '@/lib/castLive';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
+import { createLightningBalls } from '@/lib/lightningBall';
+import { createRocksSoon, ROCK_BOSS } from '@/lib/rocksSoon';
 import { createSafeRoom, SAFE_ROOM_BOSS, SAFE_ROOM_RACE, type SafeRoomActor, type TimerRow } from '@/lib/safeRoom';
 import { ARCANA_BY_SKILL } from '@/lib/arcanaTable';
 import { activeCondition, buildDpsOverlay, resolveOverlayTarget, type DpsOverlayVM } from '@/lib/overlayModel';
@@ -137,6 +139,8 @@ export function useOverlayData(): OverlayData {
     const field = ref<FieldView>(EMPTY_FIELD);
     const safeRoom = createSafeRoom();
     const fieldMarks = createFieldMarks();
+    const rocksSoon = createRocksSoon();
+    const balls = createLightningBalls();
     let timerSig = '[]';
     let fieldSig = JSON.stringify(EMPTY_FIELD);
     let wasInDungeon = false;
@@ -152,7 +156,7 @@ export function useOverlayData(): OverlayData {
         onSourceReset: () => {
             skipAll(); // actor cast lists outlive clear(): the old source's must never be counted
             tracker.reset(); cooldowns.reset(); arcana.reset(); alerts.value = []; speech.cancel();
-            safeRoom.reset(); fieldMarks.reset();
+            safeRoom.reset(); resetMarks();
         },
     });
     function skipAll() {
@@ -298,29 +302,53 @@ export function useOverlayData(): OverlayData {
         return a.goneAt !== null || !isAlive(a) ? null : { life: a.lifeAt(null), max: a.maxLife };
     }
 
+    function resetMarks() { fieldMarks.reset(); rocksSoon.reset(); balls.reset(); }
+
+    function fieldView(now: number): FieldView {
+        const view = fieldMarks.view(now, orbLife);
+        const boss = titleBoss({ selected: null, actors: actorManager.value.entityMap, isBoss: isBossRace });
+        const life = boss?.lifeAt(null);
+        const near = boss?.raceId === ROCK_BOSS && isAlive(boss) && life !== undefined && boss.maxLife
+            ? { id: boss.id, pct: life / boss.maxLife * 100 } : null;
+        const soon = rocksSoon.step(near, view.rocks.length > 0, now * 1000);
+        return soon ? { ...view, soon } : view;
+    }
+
     function computeMechanics(now: number) {
         const am = actorManager.value;
-        if (am.fieldMarks.length) am.fieldMarks.splice(0).forEach(fieldMarks.apply);
+        for (const e of am.fieldMarks.splice(0)) {
+            if (e.State === 'soon') rocksSoon.rumble(e.Id, e.Ms ?? e.At * 1000);
+            else fieldMarks.apply(e);
+        }
+        am.balls.splice(0).forEach(balls.apply);
         const dungeon = session.inDungeon.value;
         // Leaving drops the marks, so a quick return does not bring them back.
-        if (!dungeon && wasInDungeon) fieldMarks.reset();
+        if (!dungeon && wasInDungeon) resetMarks();
         wasInDungeon = dungeon;
-        setField(dungeon ? fieldMarks.view(now, orbLife) : EMPTY_FIELD);
+        setField(dungeon ? fieldView(now) : EMPTY_FIELD);
 
+        const rows = dungeon ? balls.rows(now * 1000, id => orbLife(id) === null) : [];
+        const room = safeRoomRow(now, dungeon);
+        if (room) rows.push(room);
+        setTimers(rows.sort((a, b) => a.sec - b.sec));
+    }
+
+    function safeRoomRow(now: number, dungeon: boolean): TimerRow | null {
+        const am = actorManager.value;
         const cfg = settings.value.mechanics.safeRoom;
-        if (!dungeon || !cfg.enabled) { safeRoom.reset(); setTimers([]); return; }
+        if (!dungeon || !cfg.enabled) { safeRoom.reset(); return null; }
         const actors: SafeRoomActor[] = [];
         for (const a of Object.values(am.entityMap)) {
             if (a.raceId !== SAFE_ROOM_BOSS && a.raceId !== SAFE_ROOM_RACE) continue;
             actors.push({ id: a.id, raceId: a.raceId, appearAt: a.appearAt, life: a.lifeAt(null), maxLife: a.maxLife, alive: isAlive(a) });
         }
         const next = safeRoom.step(actors, now, cfg.lead);
-        if (!next) { setTimers([]); return; }
-        const left = Math.max(0, next.remaining);
-        setTimers(left > cfg.from ? [] : [{ name: '安全屋', sec: Math.ceil(left), part: Math.round(left / cfg.from * 100) / 100 }]);
+        if (!next) return null;
         if (next.speak && cfg.voice && !settings.value.voice.muted) {
             speech.say(`安全屋 ${Math.ceil(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
         }
+        const left = Math.max(0, next.remaining);
+        return left > cfg.from ? null : { name: '安全屋', sec: Math.ceil(left), part: Math.round(left / cfg.from * 100) / 100 };
     }
 
     // In a dungeon a dead boss ends all reminders until the next one appears.
@@ -402,8 +430,9 @@ export function useOverlayData(): OverlayData {
         if (bossPresent.value) bossPresent.value = false;
         if (alerts.value.length) alerts.value = [];
         actorManager.value.fieldMarks.length = 0;
+        actorManager.value.balls.length = 0;
         safeRoom.reset();
-        fieldMarks.reset();
+        resetMarks();
         setTimers([]);
         setField(EMPTY_FIELD);
     }

@@ -878,7 +878,7 @@ component Alerts inherits VerticalLayout {
     Box {
         title: "機制";
         FrameRow { name: "機制方位"; frame: "field"; on: root.a.field-on; Value { text: "二王隕石與四王三球的位置"; } }
-        FrameRow { name: "機制倒數"; frame: "timers"; on: root.a.timers-on; Value { text: "四王安全屋"; } }
+        FrameRow { name: "機制倒數"; frame: "timers"; on: root.a.timers-on; Value { text: "四王安全屋、三四王雷電球"; } }
         Row {
             name: "安全屋";
             Switch { checked: root.a.safe-room.enabled; toggled(v) => { Act.pair("ovset.check", "safeRoom=enabled", v ? "1" : "0"); } }

@@ -6,7 +6,9 @@ const ROCK_KEPT_SEC = 90;
 export type RockState = 'on' | 'lit' | 'done';
 export interface RockView { clock: number; state: RockState }
 export interface OrbView { clock: number; life: number | null; max: number | null }
-export interface FieldView { rocks: RockView[]; orbs: OrbView[] }
+/** Rocks about to land at 3, 6, 9 and 12; `sec` is null until the boss gives the sign. */
+export interface RocksSoon { sec: number | null }
+export interface FieldView { rocks: RockView[]; orbs: OrbView[]; soon?: RocksSoon }
 export const EMPTY_FIELD: FieldView = { rocks: [], orbs: [] };
 
 /** An orb's entity: null = dead or gone, undefined = no entity. */
@@ -18,6 +20,7 @@ export function createFieldMarks() {
     const marks = new Map<string, Mark>();
 
     function apply(e: eventFieldMark) {
+        if (e.State === 'soon') return; // see rocksSoon
         if (e.State === 'gone') { marks.delete(e.Id); return; }
         const cur = marks.get(e.Id);
         if (cur?.kind === e.Kind) { cur.clock = e.Clock; cur.state = e.State; return; }

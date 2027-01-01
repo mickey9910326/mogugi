@@ -171,3 +171,51 @@ func TestOrbsAndTheirLife(t *testing.T) {
 		t.Error("late client gets no orb life")
 	}
 }
+
+func ballTick(boss uint64, absorbed uint8, left float32) *packet.GamePacket {
+	return markPacket(packet.OpcodeEffect2, boss, packet.NewMessageElemInt(898), packet.NewMessageElemShort(1),
+		packet.NewMessageElemByte(absorbed), packet.NewMessageElemInt(505), packet.NewMessageElemFloat(left))
+}
+
+func ballStart(boss uint64, capMs uint32) *packet.GamePacket {
+	f := packet.NewMessageElemFloat
+	return markPacket(packet.OpcodeEffect2, boss, packet.NewMessageElemInt(898), packet.NewMessageElemShort(0),
+		f(25853), f(38826), f(-1.67), f(150), f(1500), packet.NewMessageElemInt(capMs), packet.NewMessageElemInt(3), packet.NewMessageElemInt(300))
+}
+
+func TestLightningBall(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	end := markPacket(packet.OpcodeEffect2, 7, packet.NewMessageElemInt(898), packet.NewMessageElemShort(100), packet.NewMessageElemByte(0))
+	for _, pk := range []*packet.GamePacket{
+		ballTick(7, 1, 0.5), // its start was missed
+		ballStart(7, 15000), ballTick(7, 0, 1), ballTick(7, 1, 0.92), ballTick(7, 0, 0.92), ballTick(7, 1, 0.2), end, end,
+	} {
+		p.handlePacket(pk)
+	}
+	var got []event.EventLightningBall
+	for _, e := range eventsOfType[*event.EventLightningBall](p) {
+		if e.Id != "7" || e.EndMs != markAt.UnixMilli()+15000 {
+			t.Errorf("ball %+v", e)
+		}
+		got = append(got, event.EventLightningBall{Energy: e.Energy, Gone: e.Gone})
+	}
+	want := []event.EventLightningBall{{Energy: 1}, {Energy: 0.9}, {Energy: 0}, {Energy: 0, Gone: true}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestRumble(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	motion := func(category, n uint32) *packet.GamePacket {
+		return markPacket(packet.OpcodeStageMotion, 9, packet.NewMessageElemInt(category), packet.NewMessageElemInt(n),
+			packet.NewMessageElemByte(0), packet.NewMessageElemShort(0), packet.NewMessageElemShort(0))
+	}
+	p.handlePacket(motion(280, 13))
+	p.handlePacket(motion(279, 8))
+	p.handlePacket(motion(279, 13))
+	marks := eventsOfType[*event.EventFieldMark](p)
+	if len(marks) != 1 || marks[0].State != "soon" || marks[0].Id != "9" || marks[0].Ms != markAt.UnixMilli() {
+		t.Errorf("marks %+v", marks)
+	}
+}

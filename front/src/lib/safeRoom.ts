@@ -11,7 +11,7 @@ const MISSED = 3;
 export interface SafeRoomActor {
     id: string; raceId: number; appearAt?: number; maxLife?: number; life?: number; alive: boolean;
 }
-export interface TimerRow { name: string; sec: number; /** Bar left, 0..1. */ part: number }
+export interface TimerRow { name: string; sec: number; /** Bar left, 0..1. */ part: number; /** Never turns to the warning colour. */ calm?: boolean }
 
 export function createSafeRoom() {
     let bossId = '';

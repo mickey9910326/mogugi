@@ -167,7 +167,7 @@ export function timersBox(rows: TimerRow[], maxRows: number, size: number, width
     let y = 0;
     for (const r of rows.slice(0, maxRows)) {
         y += 3;
-        const warn = r.sec <= TIMER_WARN_SEC;
+        const warn = !r.calm && r.sec <= TIMER_WARN_SEC;
         const sec = String(r.sec);
         const w = Math.ceil(textWidth(sec, size, true, true) + 0.5);
         text(layer, width - 8 - w, y, h, sec, size, { bold: true, mono: true, color: warn ? C.accent : C.text });
@@ -189,10 +189,18 @@ function shortLife(n: number): string {
     return `${(n / (div as number)).toFixed(1)}${unit}`;
 }
 
+/** A round outline of dots: rects scale with the frame, paths do not. */
+function dottedRing(l: Layer, p: { x: number; y: number }, r: number): void {
+    for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5;
+        rect(l, { l: p.x + r * Math.sin(a) - 1.25, t: p.y - r * Math.cos(a) - 1.25, w: 2.5, h: 2.5 }, C.warn, 1, { radius: 1.25 });
+    }
+}
+
 /** The clock face, 12 up: rocks on the ring, orbs on it with their figures outside. */
 export function fieldBox(vm: FieldView, size: number, width: number, bg: string, ok: string): Box {
     const layer = emptyLayer();
-    if (!vm.rocks.length && !vm.orbs.length) return { h: 0, ink: { l: 0, t: 0, w: 0, h: 0 }, layer, keys: [] };
+    if (!vm.rocks.length && !vm.orbs.length && !vm.soon) return { h: 0, ink: { l: 0, t: 0, w: 0, h: 0 }, layer, keys: [] };
     const cx = width / 2, cy = RING + 10;
     const at = (clock: number, r: number) => ({ x: cx + r * Math.sin(clock * Math.PI / 6), y: cy - r * Math.cos(clock * Math.PI / 6) });
     const circle = (p: { x: number; y: number }, r: number, color: number, alpha: number, line: number) =>
@@ -202,9 +210,16 @@ export function fieldBox(vm: FieldView, size: number, width: number, bg: string,
     const back = panelColor(bg);
     circle({ x: cx, y: cy }, RING, back.color, back.alpha, done ? okColor : C.dim);
     let ink: Rect = { l: cx - RING - 8, t: 0, w: 2 * RING + 16, h: 2 * cy };
-    for (const clock of new Set([...vm.rocks, ...vm.orbs].map(m => m.clock))) {
+    const soon = vm.soon ? [3, 6, 9, 12] : [];
+    for (const clock of new Set([...vm.rocks, ...vm.orbs].map(m => m.clock).concat(soon))) {
         const p = at(clock, RING - 18);
         text(layer, p.x - 10, p.y - 7, 14, String(clock), 10, { w: 20, center: true, alpha: 0.55 });
+    }
+    for (const clock of soon) dottedRing(layer, at(clock, RING), 8);
+    if (vm.soon) {
+        const { sec } = vm.soon;
+        const big = sec === null ? size : size * 2;
+        text(layer, cx - RING + 14, cy - big * 0.75, big * LINE, sec === null ? '隕石將至' : String(sec), big, { w: 2 * RING - 28, center: true, bold: true, color: C.warn });
     }
     for (const r of vm.rocks) {
         const color = done ? okColor : r.state === 'on' ? C.text : C.accent;

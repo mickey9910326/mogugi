@@ -872,6 +872,42 @@ describe('useOverlayData, casts and mechanics', () => {
         expect(data.timers.value).toEqual([]);
     });
 
+    it('shows a ball beside 安全屋, soonest first, until it bursts', async () => {
+        await mountHook();
+        sessionMock.inDungeon.value = true;
+        const now = Date.now();
+        const At = Math.floor(now / 1000);
+        appear('boss', 7615, At);
+        ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Energy: 0.6 });
+        await tick(250);
+        expect(data.timers.value.map(r => r.name)).toEqual(['安全屋', '雷電球 能量 60%']);
+        ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Energy: 0, Gone: true });
+        await tick(250);
+        expect(data.timers.value.map(r => r.name)).toEqual(['安全屋']);
+    });
+
+    it('tells the rocks of 二王 from 53% life, then counts to their landing', async () => {
+        await mountHook();
+        sessionMock.inDungeon.value = true;
+        const At = Math.floor(Date.now() / 1000);
+        const life = (Life: number) => ev({ EventId: 26, At, Id: 'boss', Life });
+        appear('boss', 7602, At);
+        ev({ EventId: 20, At, Id: 'boss', MaxLife: 1000 });
+        life(600);
+        await tick(250);
+        expect(data.field.value.soon).toBeUndefined();
+        life(520);
+        await tick(250);
+        expect(data.field.value.soon).toEqual({ sec: null });
+        life(500);
+        ev({ EventId: 48, At, Id: 'boss', Kind: 'rock', Clock: 0, State: 'soon', Ms: Date.now() });
+        await tick(250);
+        expect(data.field.value.soon).toEqual({ sec: 3 });
+        ev({ EventId: 48, At, Id: 'r', Kind: 'rock', Clock: 3, State: 'on' });
+        await tick(250);
+        expect(data.field.value).toEqual({ rocks: [{ clock: 3, state: 'on' }], orbs: [] });
+    });
+
     it('marks rocks and drops an orb that left view', async () => {
         await mountHook();
         sessionMock.inDungeon.value = true;

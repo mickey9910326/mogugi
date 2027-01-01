@@ -46,6 +46,8 @@ export class ActorManager {
     public castStarts: protocols.eventCastStart[] = [];
     /** Drained by the overlay. */
     public fieldMarks: protocols.eventFieldMark[] = [];
+    /** Drained by the overlay. */
+    public balls: protocols.eventLightningBall[] = [];
     // The local player's entity id, needed to read "me" out of pulse target
     // lists. Identity rather than battle data, so clear() keeps it.
     private _owner = shallowReactive({ id: '' });
@@ -228,6 +230,10 @@ export class ActorManager {
                 keepNewest(this.fieldMarks, event as protocols.eventFieldMark);
                 break;
 
+            case protocols.eventIdLightningBall:
+                keepNewest(this.balls, event as protocols.eventLightningBall);
+                break;
+
             case protocols.eventIdEntityDisappear:
                 if (entity) entity.goneAt = event.At;
                 break;
@@ -398,6 +404,7 @@ export class ActorManager {
         this.bardsongPulses.length = 0;
         this.castStarts.length = 0;
         this.fieldMarks.length = 0;
+        this.balls.length = 0;
 
         for (const k in this.entityMap) {
             const v = this.entityMap[k];

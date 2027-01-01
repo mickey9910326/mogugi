@@ -16,6 +16,10 @@ const (
 	waveCastKind   = 778 // 0x9093: sub 1 starts the cast, sub 2 completes it
 	resonanceKind  = 457 // 0x9093 on a rock: (kind, long, byte flag, "stance", name, ...)
 	orbKind        = 905 // 0x9093: sub 1 is (kind, 1, float, int, n, n * (x, y, id))
+	ballKind       = 898 // 0x9093: sub 0 (.., cap ms at 7), sub 1 (kind, 1, absorbed, elapsed ms, left), sub 100 ends it
+	ballEmpty      = 0.2 // the ball bursts once `left` falls from 1 to this
+	rumbleCategory = 279 // 0x6D62 of 二王; motion 13 also ends each wave, so the reader checks its life
+	rumbleMotion   = 13
 	rockPropClass  = 49205
 	arenaX, arenaY = 25156.0, 36745.0
 	// The mechanic's rocks sit this far from the centre at 12/3/6/9; a single
@@ -228,4 +232,90 @@ func (t *eventPublisher) handleOrbs(p *packet.GamePacket) {
 		t.Unlock()
 		t.publishMark(p, id, "orb", clockOf(float64(x), float64(y)), "on")
 	}
+}
+
+type ballState struct {
+	endMs  int64
+	energy float64
+}
+
+func (t *eventPublisher) publishBall(p *packet.GamePacket, b ballState, gone bool) {
+	t.publish(&event.EventLightningBall{
+		EventBase: event.EventBase{EventId: event.EventIdLightningBall, At: p.At.Unix(), Id: strconv.FormatUint(p.Id, 10)},
+		EndMs:     b.endMs,
+		Energy:    b.energy,
+		Gone:      gone,
+	})
+}
+
+// A ball whose start was missed stays untold: the ticks do not carry its cap.
+func (t *eventPublisher) handleLightningBall(p *packet.GamePacket) {
+	if kind, ok := intElem(p.Msg, 0); !ok || kind != ballKind {
+		return
+	}
+	sub, ok := intElem(p.Msg, 1)
+	if !ok {
+		return
+	}
+	if sub == 0 {
+		capMs, ok := intElem(p.Msg, 7)
+		if !ok {
+			return
+		}
+		b := ballState{endMs: p.At.UnixMilli() + int64(capMs), energy: 1}
+		t.Lock()
+		if t.balls == nil {
+			t.balls = make(map[uint64]ballState)
+		}
+		t.balls[p.Id] = b
+		t.Unlock()
+		t.publishBall(p, b, false)
+		return
+	}
+
+	t.Lock()
+	b, known := t.balls[p.Id]
+	t.Unlock()
+	if !known {
+		return
+	}
+	switch sub {
+	case 1:
+		if len(p.Msg) < 5 {
+			return
+		}
+		left, ok := p.Msg[4].Data().(float32)
+		if !ok {
+			return
+		}
+		energy := math.Round((float64(left)-ballEmpty)/(1-ballEmpty)*100) / 100
+		energy = min(1, max(0, energy))
+		if energy == b.energy {
+			return
+		}
+		b.energy = energy
+		t.Lock()
+		t.balls[p.Id] = b
+		t.Unlock()
+		t.publishBall(p, b, false)
+	case 100:
+		t.Lock()
+		delete(t.balls, p.Id)
+		t.Unlock()
+		t.publishBall(p, b, true)
+	}
+}
+
+func (t *eventPublisher) handleRumble(p *packet.GamePacket) {
+	category, ok := intElem(p.Msg, 0)
+	motion, ok2 := intElem(p.Msg, 1)
+	if !ok || !ok2 || category != rumbleCategory || motion != rumbleMotion {
+		return
+	}
+	t.publish(&event.EventFieldMark{
+		EventBase: event.EventBase{EventId: event.EventIdFieldMark, At: p.At.Unix(), Id: strconv.FormatUint(p.Id, 10)},
+		Kind:      "rock",
+		State:     "soon",
+		Ms:        p.At.UnixMilli(),
+	})
 }

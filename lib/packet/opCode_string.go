@@ -40,6 +40,7 @@ var OpCodeStringMap = map[uint32]string{
 	0x6984: "OpcodeSkillPrepareStart",
 	0x6988: "OpcodeSkillStart",
 	0x698B: "OpcodeSkillStop",
+	0x6D62: "OpcodeStageMotion",
 	0x6E29: "OpcodeChangeStanceRes",
 	0x6E2A: "OpcodeChangeStance",
 	0x7212: "OpcodeBankList",

@@ -61,6 +61,7 @@ type eventPublisher struct {
 	maxLifeSeen      map[uint64]float64              // entity id -> last published max life (0x7532)
 	downedEntities   map[uint64]bool                 // boss ids whose life already crossed zero
 	orbEntities      map[uint64]bool                 // 三球 ids; their life is published like a boss's
+	balls            map[uint64]ballState            // 雷電球 by boss
 	rocks            map[uint64]*rockMark            // meteor rocks on the field by prop id
 	deadPlayers      map[uint64]int64                // player id -> death time, while dead
 	invincible       map[uint64]int64                // boss id -> invincible since (0x7533), while on
@@ -174,7 +175,7 @@ type historyOpts struct {
 // overlayWants keeps the types the overlay page consumes via ActorManager: appear/disappear
 // (names, races, owners), damage, CC enable/disable/finish, life/max life/death, skill use
 // owner character, the bard song (戰吼 is built from its pulses), the 信念值 gauge, the party roster,
-// cast starts and field marks. Equip, stats, chat,
+// cast starts, field marks and the lightning ball. Equip, stats, chat,
 // casts etc. are never read by overlays.
 func overlayWants(e event.IEvent) bool {
 	switch e.GetEventId() {
@@ -183,7 +184,7 @@ func overlayWants(e event.IEvent) bool {
 		event.EventIdFinish, event.EventIdOwnerCharacter, event.EventIdSkillUse,
 		event.EventIdMaxLife, event.EventIdEntityLife, event.EventIdEntityDeath,
 		event.EventIdBardsong, event.EventIdBardsongPulse, event.EventIdTuairim, event.EventIdParty,
-		event.EventIdCastStart, event.EventIdFieldMark:
+		event.EventIdCastStart, event.EventIdFieldMark, event.EventIdLightningBall:
 		return true
 	}
 	return false
@@ -463,7 +464,7 @@ drainLoop:
 	t.dropOwnerReadsLocked()
 	t.dropOwnerConditionsLocked()
 	t.lastTuairim = nil
-	t.rocks, t.orbEntities = nil, nil
+	t.rocks, t.orbEntities, t.balls = nil, nil, nil
 	t.clock = serverClock{}
 	t.bardsongBuffs = nil
 	t.bardsongNow = 0
@@ -1030,10 +1031,13 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 		t.handleWaveCast(p)
 		t.handleRockResonance(p)
 		t.handleOrbs(p)
+		t.handleLightningBall(p)
 
 	case packet.OpcodeSkillStart:
 		t.handleInstrumentStart(p)
 
+	case packet.OpcodeStageMotion:
+		t.handleRumble(p)
 	case packet.OpcodePropAppear:
 		t.handlePropAppear(p)
 

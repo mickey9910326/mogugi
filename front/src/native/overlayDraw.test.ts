@@ -60,6 +60,16 @@ describe('mechanics', () => {
         expect(at(8, 0.5).layer.rects[1]).toMatchObject({ w: 92, color: 0xe8a33d });
         expect(timersBox([], 4, 14, 200, bg).h).toBe(0);
     });
+    it('keeps a calm countdown plain', () => {
+        expect(timersBox([{ name: '雷電球', sec: 5, part: 0.5, calm: true }], 4, 14, 200, bg).layer.rects[1].color).toBe(0x6b7280);
+    });
+    it('dots the four clocks before the rocks land, with the seconds once known', () => {
+        const box = (sec: number | null) => fieldBox({ rocks: [], orbs: [], soon: { sec } }, 13, 440, bg, '#00ff00');
+        expect(box(null).layer.rects).toHaveLength(41);
+        expect(box(null).layer.texts.map(t => t.text)).toEqual(['3', '6', '9', '12', '隕石將至']);
+        expect(box(2).layer.texts.at(-1)).toMatchObject({ text: '2', size: 26 });
+        expect(box(2).h).toBe(140);
+    });
     it('fills a lit rock, and all done turns the ring', () => {
         const box = (states: ('on' | 'lit' | 'done')[]) => fieldBox(
             { rocks: states.map((state, i) => ({ clock: (i + 1) * 3, state })), orbs: [] }, 13, 440, bg, '#00ff00').layer.rects;

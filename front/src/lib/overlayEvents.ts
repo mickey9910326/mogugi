@@ -6,7 +6,7 @@ export const OVERLAY_EVENT_IDS: readonly number[] = [
     p.eventIdCharacterConditionEnable, p.eventIdCharacterConditionDisable, p.eventIdFinish,
     p.eventIdOwnerCharacter, p.eventIdSkillUse, p.eventIdMaxLife, p.eventIdEntityLife, p.eventIdEntityDeath,
     p.eventIdBardsong, p.eventIdBardsongPulse, p.eventIdTuairim, p.eventIdParty,
-    p.eventIdCastStart, p.eventIdFieldMark,
+    p.eventIdCastStart, p.eventIdFieldMark, p.eventIdLightningBall,
 ];
 
 /** What the server lets an overlay socket through (system events, id < 0, always pass). */
