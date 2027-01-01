@@ -26,7 +26,7 @@ export const SECTION_ORDER: readonly SectionId[] = ['ccBoss', 'ccSelf', 'ccParty
 export const COMPONENT_NAMES: Record<SectionId | FixedId, string> = {
     dps: '簡易戰鬥資訊', ccBoss: 'BOSS CC', ccSelf: '自身 CC', ccParty: '隊伍 CC',
     cooldown: '技能冷卻', burst: '爆發提示', misc: '雜項', alerts: '提醒',
-    rocks: '二王 50% 隕石', orbs: '三王 65% 三球',
+    rocks: '二王 50% 隕石', orbs: '四王 65% 三球',
 };
 
 type FixedId = 'dps' | 'alerts' | 'rocks' | 'orbs';
