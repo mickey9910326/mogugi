@@ -12,13 +12,14 @@ adopt! {
     OsSize { options };
     OsNamed {};
     OsDps { font, columns, top };
-    OsLook { follow_options, size, text, names };
+    OsLook { follow_options, size, text, names, preview };
     OsChip {};
     OsNotice {};
     OsGeneralAlert {};
     OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
-    OsField { font };
+    OsPreview { layer };
+    OsField { font, preview };
     OsSafeRoom {};
     OsSection { who, blocks, burst, fields };
     OsPick {};

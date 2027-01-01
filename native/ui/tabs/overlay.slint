@@ -1,4 +1,5 @@
 import { Act, Btn, Cc, Check, ColorField, Dialog, Dim, Field, FilterSelect, GameIcon, Icon, IconBtn, Label, ListView, Mdi, RangeSlider, ScrollView, Segmented, Theme, TipArea } from "../widgets.slint";
+import { LayerView, OvLayer } from "../overlay.slint";
 
 // serde: the shapes of front/src/native/tabs/overlay.ts.
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -26,10 +27,12 @@ export struct OsSize { options: [string], index: int, px: string, custom: bool }
 export struct OsNamed { key: string, label: string, on: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsDps { font: OsSize, rows: int, fewest: bool, most: bool, bg: OsBg, columns: [OsNamed], top: [OsNamed] }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
+export struct OsPreview { w: length, h: length, layer: OvLayer }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsLook {
     follow: int, follow-options: [string], title-on: bool, title-text: string, placeholder: string, size: OsSize, text: OsSize,
-    names-label: string, names: [string], names-index: int, arranged: bool, arrange: int, gap: int, dim: int, dim-label: string, bg: OsBg,
+    names-label: string, names: [string], names-index: int, arranged: bool, arrange: int, gap: int, dim: int, dim-label: string, bg: OsBg, preview: OsPreview,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsChip { id: int, label: string, on: bool }
@@ -49,7 +52,7 @@ export struct OsBlock { id: string, title: string, summary: string, open: bool, 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSafeRoom { voice: bool, say-name: bool, lead: string, sound-name: string, sound-error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg }
+export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg, preview: OsPreview }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSection {
     title: string, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
@@ -646,12 +649,40 @@ component BurstItem inherits Rectangle {
     }
 }
 
-component Look inherits VerticalLayout {
+/// Settings with an example of their result: beside them, or below in a narrow window.
+component Previewed inherits Rectangle {
+    in property <OsPreview> preview;
+    property <bool> beside: root.width >= 510px + root.preview.w;
+    height: root.beside ? max(form.preferred-height, root.preview.h) : form.preferred-height + 8px + root.preview.h;
+    form := VerticalLayout {
+        x: 12px;
+        y: 0;
+        width: root.width - 12px - (root.beside ? root.preview.w + 8px : 0px);
+        height: self.preferred-height;
+        spacing: 6px;
+        @children
+    }
+    Rectangle {
+        x: root.beside ? root.width - self.width : 12px;
+        y: root.beside ? 0px : form.height + 8px;
+        width: root.preview.w;
+        height: root.preview.h;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        clip: true;
+        // Something like a scene of the game, so that the panel and its opacity can be judged.
+        background: @linear-gradient(135deg, #55704a 0%, #7d8a63 45%, #3c4a5c 100%);
+        Text { x: 12px; y: 6px; text: "預覽"; color: white; opacity: 0.85; font-size: Theme.xs; }
+        LayerView { width: 100%; height: 100%; layer: root.preview.layer; }
+    }
+}
+
+component Look inherits Previewed {
     in property <OsLook> look;
     in property <string> owner;
     property <bool> own: root.look.follow != 0;
-    spacing: 6px;
-    padding-left: 12px;
+    preview: root.look.preview;
     function set(change: string) { Act.pair("ovset.look", root.owner, change); }
     if root.look.follow >= 0: Row { name: "外觀"; Choice { options: root.look.follow-options; index: root.look.follow; picked(i) => { root.set("follow=" + i); } } }
     Row {
@@ -748,9 +779,8 @@ component Section inherits VerticalLayout {
         }
         Dim { text: f.key == "rocks" ? "隕石的鐘點位置，53% 起先提示" : "三顆球的鐘點位置與剩餘血量"; }
         Fold { owner: f.key; open: f.open; summary: f.summary; }
-        if f.open: VerticalLayout {
-            spacing: 6px;
-            padding-left: 12px;
+        if f.open: Previewed {
+            preview: f.preview;
             SizeRow {
                 name: "文字大小";
                 size: f.font;

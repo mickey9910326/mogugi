@@ -29,7 +29,7 @@ import type { MemberKey } from '@/lib/memberFilter';
 import { ownerCharacterName, condNameMap } from '@/store';
 import { hasNotice, NOTICE_SECTIONS, noticeTemplate, noticeWords } from '@/lib/ccNotices';
 import { availableCCs } from '@/lib/ccTracking';
-import { COMPONENT_NAMES } from '@/lib/overlayComponents';
+import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
 import {
     BALL_ITEM, emptyNotice, NOTICE_KINDS, warnPoints, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, toneKeysOf, toneOf, TONES,
     type CcItem, type CcLook, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type SizePresets, type ToneKey,
@@ -40,9 +40,12 @@ import { ALERT_FONT_PX, DEFAULT_BG, type AlertRule } from '@/lib/overlaySettings
 import { ccName } from '@/lib/util';
 import { itemName } from '@/overlay/sectionView';
 import { at } from '../menus';
+import { fontChanged } from '../overlayDraw';
+import { onHost } from '../prelude';
 import { onActions, publish } from '../view';
 import { mount } from '../vue';
 import type { TabSetup } from './index';
+import { fieldPreview, framePreview } from './lookPreview';
 
 type Page = 'general' | 'dps' | SectionId | 'alerts';
 const PAGES: { id: Page; label: string }[] = [
@@ -180,6 +183,7 @@ export const overlay: TabSetup = active => {
             namesIndex: indexOf(names, cooldown ? ((l as CooldownLook).names ? 'on' : 'off') : (l as CcLook).names),
             arranged: section === 'ccParty' || cooldown, arrange: indexOf(ARRANGE, l.arrange), gap: indexOf(GAP, l.gap),
             dim: cooldown ? -1 : (l as CcLook).dim, dimLabel: section === 'burst' ? '圖示不透明度' : '平常不透明度', bg: bgView(l.bg),
+            preview: framePreview(overlaySettings.value, section, l, f.keys, l.titleText || placeholder, ownerCharacterName.value || '你的名稱'),
         };
     };
     const chips = (chosen: number[]) => [{ id: 0, label: '不限', on: chosen.length === 0 },
@@ -203,9 +207,11 @@ export const overlay: TabSetup = active => {
         return {
             key: k, label: COMPONENT_NAMES[k], on: frameOn(k), open: openField.value === k, summary: fieldSummary(l),
             font: sizeView({ size: l.font, px: l.fpx }, DPS_FONT_PX), bg: bgView(l.bg),
+            preview: openField.value === k ? fieldPreview(overlaySettings.value, k, layoutOf('orbs', state.value?.layout).width) : undefined,
         };
     });
 
+    onHost('font', fontChanged);
     publish('overlay.section', () => {
         const { cc, cd, id } = ctx.value;
         const c = cc ?? cd;

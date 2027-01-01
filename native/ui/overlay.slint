@@ -104,7 +104,7 @@ component TextView {
     }
 }
 
-component LayerView {
+export component LayerView {
     in property <OvLayer> layer;
     for p in root.layer.rects: Rectangle {
         x: p.x; y: p.y; width: p.w; height: p.h;
