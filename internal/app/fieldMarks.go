@@ -22,6 +22,8 @@ const (
 	ballEmpty      = 0.2 // the ball bursts once `left` falls from 1 to this
 	rumbleCategory = 279 // 0x6D62 of 二王; motion 13 also ends each wave, so the reader checks its life
 	rumbleMotion   = 13
+	roomMarkKind   = 226 // 0x9093 on a player: sub 0 puts an effect on, sub 1 takes it off
+	roomMarkName   = "VT_ER_E2_01" // 四王's 安全屋 comes to this player 1.6 s later
 	rockPropClass  = 49205
 	performClass   = 45528 // the prop standing for a performance: Msg 10 has a score, 23 start (server time), 27 performer
 	arenaX, arenaY = 25156.0, 36745.0
@@ -346,6 +348,23 @@ func (t *eventPublisher) handleLightningBall(p *packet.GamePacket) {
 		t.Unlock()
 		t.publishBall(p, b, true)
 	}
+}
+
+func (t *eventPublisher) handleRoomMark(p *packet.GamePacket) {
+	kind, ok := intElem(p.Msg, 0)
+	sub, ok2 := intElem(p.Msg, 1)
+	if !ok || !ok2 || kind != roomMarkKind || sub != 0 {
+		return
+	}
+	if name, ok := msgString(p, 3); !ok || name != roomMarkName {
+		return
+	}
+	t.publish(&event.EventFieldMark{
+		EventBase: event.EventBase{EventId: event.EventIdFieldMark, At: p.At.Unix(), Id: strconv.FormatUint(p.Id, 10)},
+		Kind:      "room",
+		State:     "on",
+		Ms:        p.At.UnixMilli(),
+	})
 }
 
 func (t *eventPublisher) handleRumble(p *packet.GamePacket) {

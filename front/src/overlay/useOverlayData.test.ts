@@ -939,6 +939,35 @@ describe('useOverlayData, casts and mechanics', () => {
         expect(room()).toEqual([]);
     });
 
+    it.each([true, false])('names the player 安全屋 comes to (voice: %s)', async sayName => {
+        await mountHook();
+        const s = defaultOverlaySettings();
+        s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: false, sayName };
+        fire(OV.settings, s);
+        sessionMock.inDungeon.value = true;
+        const At = () => Math.floor(Date.now() / 1000);
+        const mark = (Id: string) => ev({ EventId: 48, At: At(), Id, Kind: 'room', Clock: 0, State: 'on', Ms: Date.now() });
+        appear('me', 8001, At(), 'Me');
+        me(At());
+        // The same effect in another fight.
+        mark('me');
+        await tick(250);
+        expect(speechMock.say).not.toHaveBeenCalled();
+        appear('boss', 7615, At());
+        await tick(6800);
+        mark('me');
+        await tick(250);
+        expect(room()).toMatchObject([{ label: 'Me', sec: '2', state: 'warn', hl: true, isSelf: true, tone: s.general.gone }]);
+        expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(sayName ? ['Me'] : []);
+        await tick(1500);
+        appear('room', 7622, At());
+        await tick(3000);
+        expect(room()).toMatchObject([{ label: 'Me' }]);
+        ev({ EventId: 2, At: At(), Id: 'room' });
+        await tick(250);
+        expect(room()).toMatchObject([{ label: '安全屋', state: 'ok' }]);
+    });
+
     it('speaks 安全屋 with its 雜項 item off', async () => {
         await mountHook();
         const s = defaultOverlaySettings();

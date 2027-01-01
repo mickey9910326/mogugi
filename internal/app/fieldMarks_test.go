@@ -263,6 +263,21 @@ func TestLightningBallCountsEveryHit(t *testing.T) {
 	}
 }
 
+func TestRoomMark(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	mark := func(sub uint32, name string) *packet.GamePacket {
+		return markPacket(packet.OpcodeEffect2, 7, packet.NewMessageElemInt(226), packet.NewMessageElemInt(sub),
+			packet.NewMessageElemString("stance"), packet.NewMessageElemString(name))
+	}
+	p.handlePacket(mark(0, "fx_E_obj_explosion_b"))
+	p.handlePacket(mark(0, "VT_ER_E2_01"))
+	p.handlePacket(mark(1, "VT_ER_E2_01"))
+	marks := eventsOfType[*event.EventFieldMark](p)
+	if len(marks) != 1 || marks[0].Kind != "room" || marks[0].Id != "7" || marks[0].Ms != markAt.UnixMilli() {
+		t.Errorf("marks %+v", marks)
+	}
+}
+
 func TestRumble(t *testing.T) {
 	p := newEventPublisherForTest(t)
 	motion := func(category, n uint32) *packet.GamePacket {

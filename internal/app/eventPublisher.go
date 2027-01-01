@@ -1033,6 +1033,7 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 		t.handleRockResonance(p)
 		t.handleOrbs(p)
 		t.handleLightningBall(p)
+		t.handleRoomMark(p)
 
 	case packet.OpcodeStageMotion:
 		t.handleRumble(p)

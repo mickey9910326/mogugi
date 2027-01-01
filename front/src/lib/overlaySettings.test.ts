@@ -257,12 +257,12 @@ describe('mechanics', () => {
         expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'm', fpx: 40, bg: null });
     });
 
-    const d = { voice: true, lead: 10, sound: '' };
+    const d = { voice: true, lead: 10, sound: '', sayName: false };
     it('defaults and bounds', () => {
         expect(defaultOverlaySettings().mechanics.safeRoom).toEqual(d);
         const n = (safeRoom: object) => normalizeOverlaySettings({ mechanics: { safeRoom } }).mechanics.safeRoom;
-        expect(n({ enabled: false, voice: false, lead: 99, sound: 'C:/a.wav' }))
-            .toEqual({ voice: false, lead: 60, sound: 'C:/a.wav' });
+        expect(n({ enabled: false, voice: false, lead: 99, sound: 'C:/a.wav', sayName: true }))
+            .toEqual({ voice: false, lead: 60, sound: 'C:/a.wav', sayName: true });
         expect(n({ from: 15, lead: 0, sound: 3 })).toEqual({ ...d, lead: 1 });
     });
 });

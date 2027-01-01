@@ -245,7 +245,7 @@ export const overlay: TabSetup = active => {
             title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
             frameOn: section === 'burst' && frameOn('burst'), solo,
             fields: solo ? fieldViews() : [],
-            safeRoom: solo ? { voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) } : undefined,
+            safeRoom: solo ? { voice: room.voice, sayName: room.sayName, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) } : undefined,
             burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({
                 ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled, open: cc!.openId.value === it.id, noneShown: !it.noneOff,
                 tones: toneKeysOf(it.id).map(k => ({ key: k, label: TONE_NAMES[k], color: rgb(toneOf(it, k)), hex: toneOf(it, k) })),
@@ -442,10 +442,11 @@ export const overlay: TabSetup = active => {
                 .map(k => `${k === 'warn' ? `剩 ${warnPoints(it).join('／')} 秒` : NOTICE_NAMES[k]}：${waysOf(it.notices?.[k])}`).join('；'),
         })));
         const room = s.misc.items.find(i => i.id === SAFE_ROOM_ITEM);
-        if (room && s.mechanics.safeRoom.voice) {
+        const { voice: roomVoice, sayName, lead } = s.mechanics.safeRoom;
+        if (room && (roomVoice || sayName)) {
             rows.push({
                 page: 'misc', tag: COMPONENT_NAMES.misc, ...ccView(room), name: itemName('misc', itemKey(room), room), on: true,
-                summary: `剩 ${s.mechanics.safeRoom.lead} 秒：語音`,
+                summary: [roomVoice && `剩 ${lead} 秒：語音`, sayName && '被指定的玩家：語音'].filter(Boolean).join('、'),
             });
         }
         return rows;
@@ -601,7 +602,7 @@ export const overlay: TabSetup = active => {
             else if (name === 'top') ctx.value.dps?.set(x => { x.top[key as keyof typeof x.top] = on; });
             else if (name === 'muted') setVoice(x => { x.muted = on; });
             else if (name === 'frame') setFrame(key, on);
-            else if (name === 'safeRoom') setSafeRoom(r => { r.voice = on; });
+            else if (name === 'safeRoom') setSafeRoom(r => { r[key === 'sayName' ? 'sayName' : 'voice'] = on; });
         },
         slide: ([target, v]: [string, string]) => {
             const n = Number(v);
@@ -688,6 +689,7 @@ export const overlay: TabSetup = active => {
         },
         tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
         safeRoomLead: (v: string) => setSafeRoomLead(v),
+        tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', ''),
         trySafeRoom: () => {
             const { lead, sound } = overlaySettings.value.mechanics.safeRoom;
             ctx.value.voice?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);

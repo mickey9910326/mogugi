@@ -121,20 +121,28 @@ export function addBurstTones(map: Map<string, TileVM[]>, items: CcItem[], owner
 
 /** What the mechanic items of 雜項 show; `left` is in seconds. */
 export interface Mechanics {
-    safeRoom: { bossId: string; left: number } | null;
+    /** `target`: the player it comes to, while that is known. */
+    safeRoom: { bossId: string; left: number; target?: Holder } | null;
     balls: { id: string; left: number; /** Still to take, of `total`. */ hits: number; total: number }[];
 }
 export const NO_MECHANICS: Mechanics = { safeRoom: null, balls: [] };
 
 /** 安全屋 counts down through the whole fight; 籠罩之神的奇蹟 shows its time on the icon and the hits left below. */
-export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m: Mechanics, nameOf: (id: string) => string, tenths = false): void {
+export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m: Mechanics, nameOf: (id: string) => string, tenths = false, selfTone = ''): void {
     for (const item of items) {
         const key = itemKey(item);
         // Absent = the item is off or hidden.
         if (!map.has(key)) continue;
         const base = { key, icon: item.icon, itemLabel: item.label, isSelf: false, faint: false };
         if (item.id === SAFE_ROOM_ITEM && m.safeRoom) {
-            const { bossId, left } = m.safeRoom;
+            const { bossId, left, target } = m.safeRoom;
+            if (target) {
+                map.set(key, [{
+                    ...base, holderId: target.id, holderName: target.name, isSelf: target.isSelf, label: target.name, fixedLabel: true,
+                    sec: cooldownText(left, tenths), state: 'warn', hl: true, mask: 0, ...(target.isSelf && selfTone ? { tone: selfTone } : {}),
+                }]);
+                continue;
+            }
             const warn = left <= item.warnSec;
             map.set(key, [{
                 ...base, holderId: bossId, holderName: nameOf(bossId), label: item.label, fixedLabel: false,

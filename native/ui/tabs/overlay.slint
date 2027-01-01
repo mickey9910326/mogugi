@@ -47,7 +47,7 @@ export struct OsItem {
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsSafeRoom { voice: bool, lead: string, sound-name: string, sound-error: string }
+export struct OsSafeRoom { voice: bool, say-name: bool, lead: string, sound-name: string, sound-error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -587,6 +587,11 @@ component Item inherits Rectangle {
             }
             if root.it.mechanic == 1 && root.room.voice: Row {
                 SoundPick { target: "safeRoom"; file: root.room.sound-name; error: root.room.sound-error; }
+            }
+            if root.it.mechanic == 1: Row {
+                name: "指定語音";
+                Check { text: "念出被指定的玩家"; checked: root.room.say-name; toggled(v) => { Act.pair("ovset.check", "safeRoom=sayName", v ? "1" : "0"); } }
+                Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryRoomName"); } }
             }
             HorizontalLayout {
                 spacing: 8px;

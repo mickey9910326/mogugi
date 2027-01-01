@@ -207,10 +207,10 @@ export type eventCastStart = eventBase & {
 
 /** A boss mechanic object on the arena's clock face; Clock is the hour, 12 up.
  *  Id is the prop (rock) or the entity (orb). 'soon' has no clock: Id is the boss, Ms the
- *  time of its rumble, 2.5 s before rocks may land. */
+ *  time of its rumble, 2.5 s before rocks may land. 'room': Id is the player 安全屋 comes to, told at Ms. */
 export type eventFieldMark = eventBase & {
     EventId: 48;
-    Kind: 'rock' | 'orb';
+    Kind: 'rock' | 'orb' | 'room';
     Clock: number;
     State: 'on' | 'lit' | 'done' | 'gone' | 'soon';
     Ms?: number;

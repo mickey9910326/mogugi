@@ -337,7 +337,8 @@ export function useOverlayData(): OverlayData {
     function computeMechanics(now: number): Mechanics {
         const am = actorManager.value;
         for (const e of am.fieldMarks.splice(0)) {
-            if (e.State === 'soon') rocksSoon.rumble(e.Id, e.Ms ?? e.At * 1000);
+            if (e.Kind === 'room') roomPicked(e.Id, (e.Ms ?? e.At * 1000) / 1000, now);
+            else if (e.State === 'soon') rocksSoon.rumble(e.Id, e.Ms ?? e.At * 1000);
             else fieldMarks.apply(e);
         }
         am.balls.splice(0).forEach(balls.apply);
@@ -348,6 +349,28 @@ export function useOverlayData(): OverlayData {
         setField(dungeon ? fieldView(now) : EMPTY_FIELD);
         if (!dungeon) { safeRoom.reset(); return NO_MECHANICS; }
         return { safeRoom: safeRoomNow(now), balls: balls.rows(now * 1000, id => orbLife(id) === null) };
+    }
+
+    /** The name of a player, also one seen only on the party list; '' when unknown. */
+    function playerName(id: string): string {
+        const am = actorManager.value;
+        if (am.entityMap[id]?.isPC) return nameOf(id);
+        for (let i = am.partyHistory.length - 1; i >= 0; i--) {
+            const m = am.partyHistory[i].Members.find(x => x.Id === id);
+            if (m) return m.Name;
+        }
+        return id === am.ownerEntityId ? ownerCharacterName.value : '';
+    }
+
+    function roomPicked(id: string, at: number, now: number) {
+        // Other fights put the same effect on players.
+        if (!Object.values(actorManager.value.entityMap).some(a => a.raceId === SAFE_ROOM_BOSS && inFight(a))) return;
+        safeRoom.pick(id, at);
+        const { voice, mechanics } = settings.value;
+        const name = playerName(id);
+        // Events replayed on connecting are old.
+        if (!name || now - at > 3 || !session.inDungeon.value || !mechanics.safeRoom.sayName || voice.muted) return;
+        speech.say(name, voice, { first: true });
     }
 
     /** Speaks by its own setting, whether or not the 雜項 item is on. */
@@ -364,7 +387,12 @@ export function useOverlayData(): OverlayData {
         if (next.speak && cfg.voice && !settings.value.voice.muted) {
             speech.say(`安全屋 ${Math.ceil(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
         }
-        return { bossId: next.bossId, left: Math.max(0, next.remaining) };
+        const id = safeRoom.target(actors, now);
+        const name = id ? playerName(id) : '';
+        return {
+            bossId: next.bossId, left: Math.max(0, next.remaining),
+            ...(id && name ? { target: { id, name, isSelf: id === am.ownerEntityId } } : {}),
+        };
     }
 
     // In a dungeon a dead boss ends all reminders until the next one appears.
@@ -405,7 +433,7 @@ export function useOverlayData(): OverlayData {
             const itemHolders = id === 'burst' ? (item: CcItem) => item.id === 803 ? holders.ccBoss : undefined : undefined;
             out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf: itemHolders, actors: id === 'burst' ? burstActors : o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
         }
-        addMechanicTiles(out.misc, s.misc.items, o.mechanics, nameOf, s.general.tenths);
+        addMechanicTiles(out.misc, s.misc.items, o.mechanics, nameOf, s.general.tenths, s.general.gone);
         const am = actorManager.value;
         if (am.castStarts.length) {
             const casting = castingNow(am.castStarts, am.bardsongPulses, { ownerId: o.ownerId, party: o.party, now: Date.now() });

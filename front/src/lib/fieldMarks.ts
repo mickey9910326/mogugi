@@ -20,7 +20,7 @@ export function createFieldMarks() {
     const marks = new Map<string, Mark>();
 
     function apply(e: eventFieldMark) {
-        if (e.State === 'soon') return; // see rocksSoon
+        if (e.State === 'soon' || e.Kind === 'room') return; // see rocksSoon and safeRoom
         if (e.State === 'gone') { marks.delete(e.Id); return; }
         const cur = marks.get(e.Id);
         if (cur?.kind === e.Kind) { cur.clock = e.Clock; cur.state = e.State; return; }

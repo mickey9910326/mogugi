@@ -297,6 +297,8 @@ type EventCastStart struct {
 // Kind is "rock" (Id is the prop) or "orb" (Id is the entity); Clock is the
 // hour, 12 up; State is "on", "lit", "done" or "gone". A rock's "soon" has no
 // clock: Id is the boss and Ms the packet time, 2.5 s before rocks may land.
+// Kind "room": Id is the player the 安全屋 of 四王 comes to 1.6 s after Ms;
+// other fights use the same effect, so the reader checks the boss.
 type EventFieldMark struct {
 	EventBase
 	Kind  string

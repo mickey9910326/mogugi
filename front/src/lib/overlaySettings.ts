@@ -49,8 +49,8 @@ export interface AlertRule {
     sound: string;
 }
 
-/** 安全屋: spoken `lead` seconds before it. */
-export interface SafeRoomSettings { voice: boolean; lead: number; sound: string }
+/** 安全屋: spoken `lead` seconds before it. `sayName`: says the player it comes to. */
+export interface SafeRoomSettings { voice: boolean; lead: number; sound: string; sayName: boolean }
 export interface MechanicsSettings { safeRoom: SafeRoomSettings; rocks: FieldLook; orbs: FieldLook }
 
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean }
@@ -126,7 +126,7 @@ export function defaultOverlaySettings(): OverlaySettings {
         alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm', fpx: 14, color: DEFAULT_ALERT_COLOR, keep: 5 },
         rules: [],
         voice: { voiceName: '', rate: 1.2, volume: 100, muted: false },
-        mechanics: { safeRoom: { voice: true, lead: 10, sound: '' }, rocks: defaultFieldLook(), orbs: defaultFieldLook() },
+        mechanics: { safeRoom: { voice: true, lead: 10, sound: '', sayName: false }, rocks: defaultFieldLook(), orbs: defaultFieldLook() },
         members: [],
     };
 }
@@ -258,6 +258,7 @@ function normalizeSafeRoom(v: unknown, d: SafeRoomSettings): SafeRoomSettings {
         voice: bool(r.voice, d.voice),
         lead: intIn(r.lead, d.lead, 1, 60),
         sound: str(r.sound),
+        sayName: bool(r.sayName, d.sayName),
     };
 }
 

@@ -5,6 +5,10 @@ const FIRST_AFTER = 8.4;
 const PERIOD = 62.7;
 /** Appearances this soon after the boss are the opening nine, not a safe room. */
 const OPENING = 5;
+/** A player is picked this long before the room appears. */
+const PICK_AHEAD = 1.6;
+/** A pick is over by then, also when its room was never seen. */
+const PICK_KEPT = 20;
 /** A predicted one this far gone was missed. */
 const MISSED = 3;
 
@@ -18,8 +22,23 @@ export function createSafeRoom() {
     let last: number | null = null;
     let spoken = -Infinity;
     const seen = new Set<string>();
+    let picked: { id: string; at: number } | null = null;
 
-    const reset = () => { bossId = ''; attached = false; last = null; spoken = -Infinity; seen.clear(); };
+    const forget = () => { bossId = ''; attached = false; last = null; spoken = -Infinity; seen.clear(); };
+    const reset = () => { forget(); picked = null; };
+
+    /** The room is about to come to player `id`; `at` in seconds. */
+    const pick = (id: string, at: number) => { picked = { id, at }; };
+
+    /** Who has the room, from the pick until the room is gone. */
+    function target(actors: readonly SafeRoomActor[], now: number): string | null {
+        if (!picked) return null;
+        // Appearances are in whole seconds.
+        const from = Math.floor(picked.at);
+        const rooms = actors.filter(a => a.raceId === SAFE_ROOM_RACE && (a.appearAt ?? 0) >= from);
+        if (now - picked.at > PICK_KEPT || (rooms.length > 0 && rooms.every(r => !r.alive))) picked = null;
+        return picked?.id ?? null;
+    }
 
     /** Null while nothing can be told; `speak` is true once per spawn, as `lead` is crossed. */
     function step(actors: readonly SafeRoomActor[], now: number, lead: number): { bossId: string; remaining: number; speak: boolean } | null {
@@ -32,7 +51,7 @@ export function createSafeRoom() {
         if (!boss?.alive || boss.appearAt === undefined) return null;
         const t0 = boss.appearAt;
         if (boss.id !== bossId) {
-            reset();
+            forget();
             bossId = boss.id;
             // Attached mid-fight: the boss's appear time is only the attach time.
             attached = (boss.life !== undefined && boss.maxLife !== undefined && boss.life < boss.maxLife)
@@ -44,6 +63,11 @@ export function createSafeRoom() {
             if (r.appearAt - t0 <= (attached ? 1 : OPENING)) continue;
             if (last === null || r.appearAt > last) last = r.appearAt;
         }
+        // A pick also tells the time when the fight was joined midway; it needs no countdown by voice.
+        if (last === null && attached && picked && picked.at > t0) {
+            last = picked.at + PICK_AHEAD - PERIOD;
+            spoken = picked.at + PICK_AHEAD;
+        }
         if (last === null && attached) return null;
         let next = last === null ? t0 + FIRST_AFTER : last + PERIOD;
         while (now > next + MISSED) next += PERIOD;
@@ -54,5 +78,5 @@ export function createSafeRoom() {
         return { bossId, remaining, speak };
     }
 
-    return { step, reset };
+    return { step, pick, target, reset };
 }

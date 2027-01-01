@@ -35,6 +35,27 @@ describe('safe room', () => {
         left(t, [boss()], 100);
         expect(left(t, [boss(), boss(200, { id: 'b2' })], 200)).toBeCloseTo(8.4);
     });
+    it('tells the picked player until the room is gone', () => {
+        const t = createSafeRoom();
+        const at = (actors: SafeRoomActor[], now: number) => { t.step(actors, now, 10); return t.target(actors, now); };
+        const old = room('r1', 103);
+        expect(at([boss(), old], 106)).toBeNull();
+        t.pick('p', 106.8);
+        expect(at([boss(), { ...old, alive: false }], 107)).toBe('p');
+        expect(at([boss(), old, room('s1', 108)], 110)).toBe('p');
+        expect(at([boss(), old, { ...room('s1', 108), alive: false }], 115)).toBeNull();
+        t.pick('q', 169.5);
+        expect(at([boss()], 189)).toBe('q');
+        expect(at([boss()], 190)).toBeNull();
+    });
+    it('a pick tells the time after joining midway, without speaking', () => {
+        const t = createSafeRoom();
+        const b = boss(100, { life: 50 });
+        expect(t.step([b], 120, 10)).toBeNull();
+        t.pick('p', 121);
+        expect(t.step([b], 121, 10)).toMatchObject({ speak: false });
+        expect(left(t, [b], 121)).toBeCloseTo(1.6);
+    });
     it('speaks once per spawn as the lead is crossed', () => {
         const t = createSafeRoom();
         const say = (now: number) => t.step([boss()], now, 5)!.speak;
