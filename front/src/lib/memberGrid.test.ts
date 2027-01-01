@@ -13,6 +13,11 @@ const keysOf = (r: { cells: (TileVM | null)[] }) => r.cells.map(c => c?.key ?? n
 const tiles = [t('A', '680'), t('A', '193'), t('A', '63'), t('A', '476'), t('B', '192'), t('B', '1121')];
 
 describe('buildMemberGrid', () => {
+    it('puts oneself first, whatever the first item is', () => {
+        const mine = { ...t('B', '192'), isSelf: true };
+        expect(buildMemberGrid([t('A', '680'), t('C', '680'), mine], KEYS, cls, 'keep').map(r => r.holderId)).toEqual(['B', 'A', 'C']);
+    });
+
     it('merges same-class keys into one column and leaves gaps', () => {
         const rows = buildMemberGrid(tiles, KEYS, cls, 'keep');
         expect(rows.map(r => r.holderId)).toEqual(['A', 'B']);

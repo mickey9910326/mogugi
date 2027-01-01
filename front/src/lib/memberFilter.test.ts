@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSetMember, isShown, memberRows, moveMember, normalizeMembers, removeMember, setMember, type MemberFilter } from './memberFilter';
+import { isSetMember, isShown, memberCellDisabled, memberRows, moveMember, normalizeMembers, removeMember, setMember, type MemberFilter } from './memberFilter';
 
 const mk = (name: string): MemberFilter => ({ name, all: true, ccParty: true, cooldown: true, playing: true });
 
@@ -50,6 +50,10 @@ describe('memberFilter', () => {
         const both = [{ name: 'Me', isSelf: true }, { name: 'B', isSelf: false }];
         expect([[me, b], [b, me], [b]].map(r => memberRows(r, 'Me'))).toEqual([both, both, both]);
         expect(memberRows([], '')).toEqual([]);
+    });
+    it('the own 隊伍CC cell is locked unless 自身 CC is merged into it', () => {
+        const cell = (withSelf: boolean, all = true) => memberCellDisabled([{ ...mk('A'), all }], 'A', 'ccParty', true, withSelf);
+        expect([cell(false), cell(true), cell(true, false)]).toEqual([true, false, true]);
     });
     it('memberRows skips unnamed roster entries', () => {
         expect(memberRows([{ Id: '1', Name: '' }, { Id: '2', Name: 'B' }], 'Me'))

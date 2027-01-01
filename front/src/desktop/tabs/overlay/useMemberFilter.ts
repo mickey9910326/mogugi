@@ -12,7 +12,7 @@ export function useMemberFilter() {
     const stored = (name: string) => storedMember(overlaySettings.value.members, name);
     const set = (name: string, key: MemberKey, v: boolean) => updateOverlaySettings(s => { s.members = setMember(s.members, name, key, v); });
     const disabled = (name: string, key: MemberKey, isSelf: boolean) =>
-        memberCellDisabled(overlaySettings.value.members, name, key, isSelf);
+        memberCellDisabled(overlaySettings.value.members, name, key, isSelf, overlaySettings.value.ccParty.withSelf);
     const move = (from: number, to: number) => updateOverlaySettings(s => { s.members = moveMember(s.members, from, to); });
     const remove = (name: string) => updateOverlaySettings(s => { s.members = removeMember(s.members, name); });
     return { rows, stored, set, disabled, move, remove };

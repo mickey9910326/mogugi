@@ -95,6 +95,20 @@ describe('overlay settings views', () => {
         expect(check()).toEqual([]);
     });
 
+    it('自身 CC merged into 隊伍 CC is set on both pages and fades its own', () => {
+        const at = (page: number) => { act('page', page); expect(check()).toEqual([]); const v = view('section') as unknown as { merge: number; faded: boolean }; return [v.merge, v.faded]; };
+        expect([at(2), at(3), at(4)]).toEqual([[0, false], [1, false], [1, false]]);
+        act('check', ['withSelf=', '1']);
+        expect([at(2), at(3), at(4)]).toEqual([[0, false], [2, true], [2, false]]);
+        expect((view('page') as unknown as { faded: number }).faded).toBe(3);
+        act('page', 8);
+        const row = (view('alerts').rows as unknown as { key: string; live: boolean; when: string }[]).find(r => r.key.startsWith('cc/ccSelf/'))!;
+        expect([row.live, row.when.endsWith('（已併入隊伍 CC）')]).toEqual([false, true]);
+        act('check', ['withSelf=', '0']);
+        expect(at(3)).toEqual([1, false]);
+        expect((view('page') as unknown as { faded: number }).faded).toBe(0);
+    });
+
     it.each(['text', 'voice'])('links lead from an item to its %s row and back', way => {
         act('page', 3);
         const item = (view('section').blocks as unknown as { items: { key: string }[] }[])[0].items[0];

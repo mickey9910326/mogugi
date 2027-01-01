@@ -49,8 +49,8 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
     if (safeRoom.sayName) add([...own, ...mates], x => x);
 
     for (const sec of NOTICE_SECTIONS) for (const it of s[sec].items) {
-        if (!it.enabled) continue;
-        const names = sec === 'ccParty' ? mates : sec === 'ccBoss' ? [] : own;
+        if (!it.enabled || (sec === 'ccSelf' && s.ccParty.withSelf)) continue;
+        const names = sec === 'ccParty' ? (s.ccParty.withSelf ? [...own, ...mates] : mates) : sec === 'ccBoss' ? [] : own;
         for (const kind of NOTICE_KINDS) {
             const x = it.notices?.[kind];
             if (!x?.voice || x.sound) continue;

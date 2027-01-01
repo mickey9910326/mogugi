@@ -68,6 +68,6 @@ export function isSetMember(v: unknown): v is { name: string; key: MemberKey; va
 export const storedMember = (list: MemberFilter[], name: string): MemberFilter =>
     list.find(m => m.name === name) ?? allOn(name);
 
-/** A cell is locked when it cannot matter: self's 隊伍CC, or any section but 演奏中 while 整體 is off. */
-export const memberCellDisabled = (list: MemberFilter[], name: string, key: MemberKey, isSelf: boolean): boolean =>
-    (isSelf && key === 'ccParty') || (key !== 'all' && key !== 'playing' && !storedMember(list, name).all);
+/** A cell is locked when it cannot matter: self's 隊伍CC unless 自身 CC is merged into it, or any section but 演奏中 while 整體 is off. */
+export const memberCellDisabled = (list: MemberFilter[], name: string, key: MemberKey, isSelf: boolean, withSelf = false): boolean =>
+    (isSelf && !withSelf && key === 'ccParty') || (key !== 'all' && key !== 'playing' && !storedMember(list, name).all);

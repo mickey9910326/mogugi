@@ -46,6 +46,16 @@ describe('voiceTexts', () => {
         expect(textsOf(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `${n} 下`));
     });
 
+    it('with 自身 CC merged, has the own name for 隊伍 CC and nothing of 自身 CC', () => {
+        const s = quiet();
+        s.ccSelf.items = [spoken()];
+        s.ccParty.items = [spoken()];
+        s.voice.ai.names = true;
+        expect(textsOf(s)).toEqual(['狀態7', '甲 狀態7', '乙 狀態7']);
+        s.ccParty.withSelf = true;
+        expect(textsOf(s)).toEqual(['我 狀態7', '甲 狀態7', '乙 狀態7']);
+    });
+
     it('has every number of a countdown', () => {
         const s = quiet();
         s.misc.items = [spoken({ id: BALL_ITEM, ids: [BALL_ITEM], warnSec: 4, count: true, notices: { warn: { ...emptyNotice(), voice: true } } })];

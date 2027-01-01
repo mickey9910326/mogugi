@@ -163,6 +163,14 @@ describe('useOverlayFrames', () => {
         }
     });
 
+    it('自身 CC merged into 隊伍 CC has no frame, in the editor too', async () => {
+        await mountStage();
+        fire('overlay:state', state(false));
+        fire('overlay:settings', { ccParty: { withSelf: true } });
+        await nextTick();
+        expect([comp('ccSelf').exists(), comp('ccParty').exists()]).toEqual([false, true]);
+    });
+
     it('a replay source draws no frame while locked; back to live draws again', async () => {
         await mountStage();
         fire('overlay:state', state(true));

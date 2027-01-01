@@ -3,7 +3,7 @@ import { LayerView, OvLayer } from "../overlay.slint";
 
 // serde: the shapes of front/src/native/tabs/overlay.ts.
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsPage { pages: [string], page: int, detail: bool }
+export struct OsPage { pages: [string], page: int, faded: int, detail: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBar {
     locked: bool, hotkey: string, hotkey-error: string, not-elevated: bool, elevate-error: string, hidden: bool, visible-hotkey: string,
@@ -60,7 +60,7 @@ export struct OsSpoken { voice: bool, say-name: bool, outside: bool, lead: strin
 export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg, colors: [OsColor], preview: OsPreview }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSection {
-    title: string, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
+    title: string, merge: int, faded: bool, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
     preview: OsPreview, fields: [OsField], safe-room: OsSpoken, faith: OsSpoken,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -176,6 +176,9 @@ component ArmButton inherits Rectangle {
 
 component Box inherits Rectangle {
     in property <string> title;
+    /// Of no use now: shown pale, and nothing in it can be pressed.
+    in property <bool> faded;
+    opacity: root.faded ? 0.4 : 1;
     in property <bool> resettable;
     callback reset;
     background: Theme.surface;
@@ -191,6 +194,7 @@ component Box inherits Rectangle {
         }
         @children
     }
+    if root.faded: TouchArea { }
 }
 
 component Row inherits HorizontalLayout {
@@ -860,7 +864,15 @@ component Section inherits VerticalLayout {
     // With a preview the title stands above it, in Pinned.
     if root.s.preview.h == 0: Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; }
     if root.s.look-only: Box { FrameRow { name: "顯示外框"; frame: "burst"; on: root.s.frame-on; } }
+    if root.s.merge > 0: Box {
+        HorizontalLayout {
+            Label { text: "自身 CC 併入隊伍 CC"; font-weight: 600; horizontal-stretch: 1; }
+            Switch { checked: root.s.merge == 2; toggled(v) => { Act.pair("ovset.check", "withSelf=", v ? "1" : "0"); } }
+        }
+        Dim { text: "開啟後「自身 CC」會失效，自己改顯示在隊伍 CC 的最前面，並套用隊伍 CC 的項目、外觀與提醒。"; wrap: word-wrap; }
+    }
     for b in root.s.blocks: Box {
+        faded: root.s.faded;
         if !root.s.solo: Label { text: b.title; font-weight: 700; }
         if !root.s.solo: Fold { owner: b.id; open: b.open; summary: b.summary; }
         if b.open && !root.s.solo: Look { look: b.look; owner: b.id; }
@@ -916,6 +928,7 @@ component Pinned inherits VerticalLayout {
     in property <length> room;
     in property <string> title;
     in property <OsPreview> preview;
+    in property <bool> faded;
     padding: 14px;
     padding-bottom: 10px;
     spacing: 10px;
@@ -926,6 +939,7 @@ component Pinned inherits VerticalLayout {
     }
     Box {
         title: "預覽";
+        faded: root.faded;
         view := ScrollView {
             height: min(root.preview.h, root.room);
             content-width: self.visible-width;
@@ -1856,7 +1870,7 @@ export component OverlayTab inherits Rectangle {
                             height: Theme.list-row;
                             background: self.on || item.has-hover ? Theme.surface-2 : transparent;
                             if self.on: Rectangle { x: 0; width: 2px; background: Theme.accent; }
-                            Label { x: 16px; width: parent.width - 37px; height: 100%; text: p; }
+                            Label { x: 16px; width: parent.width - 37px; height: 100%; text: p; opacity: i > 0 && i == OverlayPage.page.faded ? 0.45 : 1; }
                             if root.narrow: Icon { x: parent.width - 26px; width: 16px; height: 100%; glyph: Mdi.chevron-right; color: Theme.dim; }
                             item := TouchArea { mouse-cursor: pointer; clicked => { Act.int("ovset.page", i); } }
                         }
@@ -1878,6 +1892,7 @@ export component OverlayTab inherits Rectangle {
                         pin := Pinned {
                             title: root.current == 1 ? "簡易戰鬥資訊" : root.current == 8 ? "文字提醒" : OverlayPage.section.title;
                             preview: head.parent-view;
+                            faded: root.current >= 2 && root.current <= 7 && OverlayPage.section.faded;
                             width: 100%; height: self.preferred-height; narrow: root.narrow; room: body.height * 0.4; }
                         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     }

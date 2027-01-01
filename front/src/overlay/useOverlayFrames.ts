@@ -111,7 +111,8 @@ export function useOverlayFrames(dom: StageDom) {
         if (!c.section) return views.value[c.id].live;
         return gateOpen(c.section!, gate) && views.value[c.id].live;
     };
-    const visible = computed(() => components.value.filter(c => (editing.value
+    const merged = (c: ComponentDef) => c.section === 'ccSelf' && !!settings.value.ccParty.withSelf;
+    const visible = computed(() => components.value.filter(c => !merged(c) && (editing.value
         ? !isPulled(c) || membersOf(c).some(k => itemEnabled(settings.value, c.section!, k))
         : layoutFor(c.id).enabled && shownLocked(c))));
     const visibleIds = computed(() => new Set(visible.value.map(c => c.id)));

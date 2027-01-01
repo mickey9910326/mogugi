@@ -94,6 +94,8 @@ export const overlay: TabSetup = active => {
         // Only to try the voices of an item.
         voice: id === 'cooldown' || NOTICE_SECTIONS.some(x => x === id) ? useAlertsSettings() : null,
     }));
+    /** 自身 CC is part of 隊伍 CC, and its own page does nothing. */
+    const merged = () => !!overlaySettings.value.ccParty.withSelf;
     /** The reminder or item a link led to, scrolled into view. */
     const jump = ref('');
     const openRow = ref('');
@@ -119,7 +121,7 @@ export const overlay: TabSetup = active => {
         ctx.value = mounted.value;
     }
     publish('overlay.page', () => ({
-        pages: labels(PAGES), page: PAGES.findIndex(p => p.id === page.value), detail: detail.value,
+        pages: labels(PAGES), page: PAGES.findIndex(p => p.id === page.value), faded: merged() ? PAGES.findIndex(p => p.id === 'ccSelf') : 0, detail: detail.value,
     }), o);
 
     // --- lock bar ---
@@ -294,7 +296,7 @@ export const overlay: TabSetup = active => {
             });
         };
         return {
-            title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
+            title: COMPONENT_NAMES[section], merge: section !== 'ccSelf' && section !== 'ccParty' ? 0 : merged() ? 2 : 1, faded: section === 'ccSelf' && merged(), cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
             frameOn: section === 'burst' && frameOn('burst'), solo,
             fields: solo ? fieldViews() : [],
             preview: solo ? undefined : pagePreview(overlaySettings.value, section, blocks.map(f => previewFrame(f, COMPONENT_NAMES[section])), selfName()),
@@ -540,7 +542,7 @@ export const overlay: TabSetup = active => {
     const rowView = (r: Reminder, way: Way) => {
         const ink = r.look.color ?? overlaySettings.value.alerts.color;
         return {
-            key: r.key, iconKind: r.icon.kind, icon: r.icon.id, name: r.name, when: r.live ? r.when : `${r.when}（已關閉）`, on: r.on, live: r.live,
+            key: r.key, iconKind: r.icon.kind, icon: r.icon.id, name: r.name, when: r.live ? r.when : `${r.when}（${r.page === 'ccSelf' && merged() ? '已併入隊伍 CC' : '已關閉'}）`, on: r.on, live: r.live,
             parts: r.parts, message: r.message || r.hint, hint: r.hint, fixed: r.fixed,
             tokens: r.tokens.map(t => ({ token: `{${t}}`, label: t === '名字' && r.boss ? '目標名稱' : TOKEN_NAMES[t], size: utf8Size(`{${t}}`) })), open: openRow.value === r.key, jump: jump.value === r.key, named: r.key === ROOM_NAME,
             px: r.look.px ? `${r.look.px}` : '', keep: r.look.keep ? `${r.look.keep}` : '', loud: !!r.look.loud,
@@ -768,6 +770,7 @@ export const overlay: TabSetup = active => {
             else if (name === 'top') ctx.value.dps?.set(x => { x.top[key as keyof typeof x.top] = on; });
             else if (name === 'aiNames') setAiVoice(a => { a.names = on; });
             else if (name === 'frame') setFrame(key, on);
+            else if (name === 'withSelf') updateOverlaySettings(s => { if (on) s.ccParty.withSelf = true; else delete s.ccParty.withSelf; });
             else if (name === 'safeRoom') setSafeRoom(r => { r[key === 'sayName' ? 'sayName' : 'voice'] = on; });
             else if (name === 'faith') setFaith(f => { f[key === 'outside' ? 'outside' : 'voice'] = on; });
         },

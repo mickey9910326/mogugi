@@ -59,7 +59,7 @@ export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kep
         const name = n.itemNameOf(sec, it);
         const party = sec === 'ccParty';
         const boss = sec === 'ccBoss';
-        const base = { icon: it.icon, name, live: it.enabled, fixed: false, page: sec, item: String(it.id), boss };
+        const base = { icon: it.icon, name, live: it.enabled && !(sec === 'ccSelf' && s.ccParty.withSelf), fixed: false, page: sec, item: String(it.id), boss };
         for (const kind of noticeKindsOf(it.id)) {
             const x = { ...emptyNotice(), ...it.notices?.[kind] };
             add({

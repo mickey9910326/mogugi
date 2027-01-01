@@ -710,6 +710,29 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             expect(tilesOf('cooldown', '59005').map(t => t.holderId)).toContain('p1');
         });
 
+        it('withSelf puts oneself first among the party and empties ccSelf', async () => {
+            const now = await setup();
+            sessionMock.inDungeon.value = true;
+            fire('overlay:settings', { ccParty: { withSelf: true, items: [{ id: 680 }] } });
+            cc('p1', 680, 1000, now + 100);
+            cc('me', 680, 1000, now + 100);
+            await tick(250);
+            expect(tilesOf('ccParty', '680').map(t => [t.holderId, t.isSelf])).toEqual([['me', true], ['p1', false], ['p2', false]]);
+            expect(tilesOf('ccSelf', '680')).toEqual([]);
+            fire('overlay:settings', { ccParty: { withSelf: true, items: [{ id: 680 }] }, members: [member('MeChar', { ccParty: false })] });
+            await tick(250);
+            expect(tilesOf('ccParty', '680').map(t => t.holderId)).toEqual(['p1', 'p2']);
+        });
+
+        it('withSelf shows oneself without a party too', async () => {
+            const now = await setup();
+            party(200);
+            fire('overlay:settings', { ccParty: { withSelf: true, items: [{ id: 680 }] } });
+            cc('me', 680, 1000, now + 100);
+            await tick(250);
+            expect(tilesOf('ccParty', '680').map(t => t.holderId)).toEqual(['me']);
+        });
+
         it('cooldown:false drops the member from the cooldown section only', async () => {
             const now = await setup();
             fire('overlay:settings', { ccParty: { items: [{ id: 680 }] }, members: [member('n:p1', { cooldown: false })] });

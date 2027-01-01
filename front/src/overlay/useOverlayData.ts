@@ -316,10 +316,12 @@ export function useOverlayData(): OverlayData {
     function holdersOf(ownerId: string, party: string[], boss: EntityActor | null): Record<CcSectionId, Holder[]> {
         const holder = (id: string): Holder => ({ id, name: nameOf(id), isSelf: id === ownerId });
         const self = ownerId ? [holder(ownerId)] : [];
+        const { withSelf } = settings.value.ccParty;
+        const mates = party.filter(id => id !== ownerId);
         return {
             ccBoss: boss ? [holder(boss.id)] : [],
-            ccSelf: self,
-            ccParty: party.filter(id => id !== ownerId && !hiddenIn(id, 'ccParty')).map(holder),
+            ccSelf: withSelf ? [] : self,
+            ccParty: (withSelf && ownerId ? [ownerId, ...mates] : mates).filter(id => !hiddenIn(id, 'ccParty')).map(holder),
             burst: self,
             misc: self,
         };

@@ -42,7 +42,7 @@ export interface CcItem {
     warnSec: number; warnHl: boolean; goneHl: boolean; renew: number;
     /** 自身秘法: show the item only when MY arcana is listed. */
     arcana: number[];
-    /** 隊友秘法 (ccParty): show a teammate's tile only when THEIR arcana is listed. */
+    /** 隊友秘法 (ccParty): show the tile of a player only when THEIR arcana is listed. */
     mateArcana: number[];
     /** 爆發提示 only: colours that differ from TONES. */
     tones?: Partial<Record<ToneKey, string>>;
@@ -58,7 +58,8 @@ export interface CcItem {
     noneOff?: true;
 }
 export const warnPoints = (it: CcItem): number[] => it.warnAt ?? [it.warnSec];
-export interface CcSection { look: CcLook; items: CcItem[] }
+/** `withSelf`: 隊伍 CC only, the own character is its first row and 自身 CC shows and tells nothing. */
+export interface CcSection { look: CcLook; items: CcItem[]; withSelf?: true }
 
 export type CooldownWho = 'self' | 'party' | 'all';
 export interface CooldownItem { skillId: number; cooldownSec: number; ccId: number; enabled: boolean; who: CooldownWho; arcana: number[]; /** Reminds when the cooldown ends; absent while nothing is set. */ ready?: CcNotice }
@@ -347,7 +348,7 @@ export function normalizeCcSection(v: unknown, id: CcSectionId): CcSection {
         kept.push(...d.items.filter(x => x.id in MECHANIC_NAMES && !kept.some(i => i.id === x.id))
             .map(x => (x.id === FAITH_ITEM ? { ...x, enabled: false } : x)));
     }
-    return { look: normalizeCcLook(l, d.look), items: kept };
+    return { look: normalizeCcLook(l, d.look), items: kept, ...(id === 'ccParty' && r.withSelf === true ? { withSelf: true as const } : {}) };
 }
 
 /** The items without the fixed ones left at their defaults, when reading them back adds those again. */

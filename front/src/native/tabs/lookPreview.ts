@@ -110,6 +110,8 @@ function frameParts(s: OverlaySettings, section: SectionId, { look, keys, title 
     const byKey = new Map((on.length ? on : mine).map(i => [itemKey(i), { ...i, enabled: true }]));
     const shown = keys.filter(k => byKey.has(k)).slice(0, MAX_ITEMS);
     const sec = { look, items: shown.map(k => byKey.get(k)!) } as CcSection | CooldownSection;
+    // With 自身 CC merged into it, the first row of 隊伍 CC is the player.
+    const own = (t: TileVM): TileVM => (section === 'ccParty' && s.ccParty.withSelf && (t.holderId === 's1' || t.holderId === 'sample') ? { ...t, holderName: self, isSelf: true } : t);
     const itemOf = (t: TileVM) => { const i = byKey.get(t.key)!; return 'id' in i ? i : undefined; };
 
     const style = { px: iconPx(look), dim: 'dim' in look ? look.dim : 100, textPx: textPx(look), highlight: s.general };
@@ -127,11 +129,11 @@ function frameParts(s: OverlaySettings, section: SectionId, { look, keys, title 
         return sampleTiles(sec).flatMap(t => burstStates(t, itemOf(t)!, look as CcLook)).map(x => ({ box: box([x.tile]), caption: x.caption }));
     }
     if ((section === 'ccParty' || section === 'cooldown') && look.arrange === 'byMember') {
-        const tiles = sampleMemberTiles(sec, shown).map((t, n) => varied(t, itemOf(t), n + Math.floor(n / 3)));
+        const tiles = sampleMemberTiles(sec, shown).map((t, n) => varied(own(t), itemOf(t), n + Math.floor(n / 3)));
         const rows = buildMemberGrid(tiles, shown, k => memberClassOf(section, k), look.gap);
         return [{ box: gridBox(rows, t => labelOf(t, look, true), style, o, [], null) }];
     }
-    return [{ box: box(sampleTiles(sec).map((t, n) => varied(t, itemOf(t), n))) }];
+    return [{ box: box(sampleTiles(sec).map((t, n) => varied(own(t), itemOf(t), n))) }];
 }
 
 export const framePreview = (s: OverlaySettings, section: SectionId, frame: PreviewFrame, self: string): Preview =>

@@ -235,7 +235,7 @@ export function start(): void {
         publish('overlay.members', () => (f.panelOpen.value ? memberRows(liveParty.value, ownerCharacterName.value).map(m => ({
             name: m.name + (m.isSelf ? '（自身）' : ''), id: m.name,
             cells: MEMBER_COLS.map(key => ({
-                on: storedMember(settings.value.members, m.name)[key], disabled: memberCellDisabled(settings.value.members, m.name, key, m.isSelf),
+                on: storedMember(settings.value.members, m.name)[key], disabled: memberCellDisabled(settings.value.members, m.name, key, m.isSelf, settings.value.ccParty.withSelf),
             })),
         })) : []), { active: () => editing.value });
 
