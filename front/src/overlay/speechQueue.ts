@@ -26,9 +26,9 @@ function makeUtterance(text: string): SpeechSynthesisUtterance {
 
 /**
  * Speaks one at a time; an item that waited over 5 s for its turn is dropped as stale.
- * The plain texts waiting at a turn are said as one utterance.
+ * The plain texts waiting at a turn are said as one utterance. `clipOf`: the file made of a text.
  */
-export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => number) {
+export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => number, clipOf: (text: string) => string | undefined = () => undefined) {
     const queue: Pending[] = [];
     let speaking = false;
     let epoch = 0;
@@ -75,7 +75,8 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
         synth.speak(u);
     }
 
-    function add(line: SpeechLine, v: VoiceSettings) {
+    function add(asked: SpeechLine, v: VoiceSettings) {
+        const line = { ...asked, sound: asked.sound || clipOf(asked.text) };
         // One file for the whole party: once is enough.
         if (line.sound && queue.some(x => x.sound === line.sound)) return;
         const at = line.first ? queue.findIndex(x => !x.first) : -1;

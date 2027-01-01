@@ -55,7 +55,12 @@ export interface SafeRoomSettings { voice: boolean; lead: number; sound: string;
 export interface FaithSettings { voice: boolean; lead: number; sound: string; outside: boolean }
 export interface MechanicsSettings { safeRoom: SafeRoomSettings; faith: FaithSettings; rocks: FieldLook; orbs: OrbsLook }
 
-export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean }
+export const VOICE_MODEL_IDS = ['kokoro', 'melo', 'matcha'] as const;
+export type VoiceModel = (typeof VOICE_MODEL_IDS)[number];
+/** Files made by a downloaded model replace the Windows voice. `sid`: the voice of kokoro. `names`: also makes the teammates' names. Local to this machine. */
+export interface AiVoice { on: boolean; model: VoiceModel; sid: number; pitch: number; names: boolean }
+export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean; ai: AiVoice }
+export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false });
 
 export interface OverlaySettings {
     v: typeof SETTINGS_VERSION;
@@ -127,7 +132,7 @@ export function defaultOverlaySettings(): OverlaySettings {
         dpsLook: defaultDpsLook(),
         alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm', fpx: 14, color: DEFAULT_ALERT_COLOR, keep: 5 },
         rules: [],
-        voice: { voiceName: '', rate: 1.2, volume: 100, muted: false },
+        voice: { voiceName: '', rate: 1.2, volume: 100, muted: false, ai: defaultAiVoice() },
         mechanics: { safeRoom: { voice: true, lead: 10, sound: '', sayName: false }, faith: { voice: true, lead: 10, sound: '', outside: true }, rocks: defaultFieldLook(), orbs: defaultOrbsLook() },
         members: [],
     };
@@ -269,6 +274,15 @@ function normalizeFaith(v: unknown, d: FaithSettings): FaithSettings {
     return { voice: bool(r.voice, d.voice), lead: intIn(r.lead, d.lead, 1, 60), sound: str(r.sound), outside: bool(r.outside, d.outside) };
 }
 
+function normalizeAiVoice(v: unknown): AiVoice {
+    const r = rec(v);
+    const d = defaultAiVoice();
+    return {
+        on: bool(r.on, d.on), model: VOICE_MODEL_IDS.find(m => m === r.model) ?? d.model, sid: intIn(r.sid, d.sid, 0, 102),
+        pitch: intIn(r.pitch, d.pitch, -20, 40), names: bool(r.names, d.names),
+    };
+}
+
 /** Fills missing or invalid fields from the defaults, clamps opacity, dedups lists. */
 export function normalizeOverlaySettings(v: unknown): OverlaySettings {
     const d = defaultOverlaySettings();
@@ -300,6 +314,7 @@ export function normalizeOverlaySettings(v: unknown): OverlaySettings {
             rate: num(vo.rate, d.voice.rate, 0.6, 1.8),
             volume: num(vo.volume, d.voice.volume, 0, 100),
             muted: bool(vo.muted, d.voice.muted),
+            ai: normalizeAiVoice(vo.ai),
         },
         mechanics: {
             safeRoom: normalizeSafeRoom(rec(rec(v).mechanics).safeRoom, d.mechanics.safeRoom),

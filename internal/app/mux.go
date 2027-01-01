@@ -33,6 +33,7 @@ func NewMux(pub *eventPublisher) *http.ServeMux {
 	mux.Handle("/api/logs/clear", requireLicense(http.HandlerFunc(httpHandlerLogsClear)))
 	mux.Handle("/api/logs/pack", requireLicense(http.HandlerFunc(httpHandlerLogsPack)))
 	registerUpdateRoutes(mux)
+	registerVoiceRoutes(mux)
 	mux.HandleFunc("/api/license/status", httpHandlerLicenseStatus)
 	mux.HandleFunc("/api/license/oauth/start", httpHandlerLicenseOAuthStart)
 	mux.HandleFunc("/api/status", httpHandlerStatus)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/mickey9910326/mogugi/internal/app"
 	"github.com/mickey9910326/mogugi/internal/shell"
+	"github.com/mickey9910326/mogugi/internal/tts"
 )
 
 const usage = `mogugi — 瑪奇傷害計量器
@@ -109,6 +110,12 @@ func run(ctx context.Context, o options, out io.Writer) error {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == tts.WorkerFlag {
+		if tts.RunWorker(os.Args[2], os.Stdin, os.Stdout) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	shell.SetDPIAware()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

@@ -80,10 +80,17 @@ export struct OsFound { id: int, label: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsGeneralAlert { page: string, key: string, tag: string, icon-kind: string, icon: int, name: string, summary: string, on: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsVoiceModel { id: string, name: string, note: string, state: int, picked: bool, size: string, busy: string, error: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsAiVoice {
+    on: bool, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, progress: string, percent: int,
+    can-clear: bool, error: string, making: bool,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
     frame-on: bool, ink: int, ink-hex: string, keep: string, general: [OsGeneralAlert],
     opacity: int, bg: int, hex: string, swatches: [OsColor], size: OsSize, voices: [string], voice: int, rate: int,
-    rate-text: string, volume: int, muted: bool, kinds: [string], targets: [string], modes: [string], joins: [string],
+    rate-text: string, volume: int, muted: bool, ai: OsAiVoice, kinds: [string], targets: [string], modes: [string], joins: [string],
     rules: [OsRule], found: [OsFound], found-note: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -1015,6 +1022,72 @@ component Editor inherits Rectangle {
     }
 }
 
+/// A model to choose, with its download. State: 0 missing, 1 on its way, 2 there.
+component VoiceModel inherits VerticalLayout {
+    in property <OsVoiceModel> m;
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: 28px;
+            horizontal-stretch: 1;
+            accessible-role: radio-button;
+            accessible-label: root.m.name;
+            accessible-checked: root.m.picked;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 16px; height: 16px; border-radius: 8px; border-width: 2px;
+                        border-color: root.m.picked ? Theme.accent : Theme.dim;
+                        if root.m.picked: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
+                    }
+                }
+                Label { width: 60px; text: root.m.name; }
+                Dim { text: root.m.note; horizontal-stretch: 1; overflow: elide; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.voiceModel", root.m.id, "pick"); } }
+        }
+        if root.m.state == 0: Btn { small: true; text: root.m.size; clicked => { Act.pair("ovset.voiceModel", root.m.id, "download"); } }
+        if root.m.state == 1: Value { text: root.m.busy; }
+        if root.m.state == 2: Value { text: "已下載"; }
+        if root.m.state == 2: ArmButton { fire => { Act.pair("ovset.voiceModel", root.m.id, "remove"); } }
+    }
+    if root.m.error != "": Dim { text: root.m.error; color: Theme.err; wrap: word-wrap; }
+}
+
+component AiVoice inherits VerticalLayout {
+    in property <OsAiVoice> v;
+    spacing: 6px;
+    Dim { text: "先在你的電腦生成提醒的語音，戰鬥中只播放音檔。模型從 GitHub 下載，生成時會占用一些處理器與記憶體，打王時會暫停。沒有音檔的句子用 Windows 語音。"; wrap: word-wrap; }
+    for m in root.v.models: VoiceModel { m: m; }
+    Row {
+        name: "聲音";
+        if root.v.speaker >= 0: FilterSelect { width: 300px; options: root.v.speakers; index: root.v.speaker; picked(i) => { Act.int("ovset.speaker", i); } }
+        Btn { small: true; text: root.v.making ? "生成中…" : "試聽"; enabled: !root.v.making; clicked => { Act.run("ovset.tryVoice"); } }
+    }
+    Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 5; shown: (root.v.pitch > 0 ? "+" : "") + root.v.pitch + "%"; } }
+    Row {
+        name: "隊友名字";
+        Switch { checked: root.v.names; toggled(v) => { Act.pair("ovset.check", "aiNames", v ? "1" : "0"); } }
+        Value { text: "組隊時先生成隊友的名字"; }
+    }
+    Dim { text: "每次組隊都要多生成許多句，會造成電腦負擔。關閉時，有隊友名字的句子用 Windows 語音。"; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 8px;
+        Dim { text: root.v.progress; horizontal-stretch: 1; wrap: word-wrap; }
+        if root.v.can-clear: Btn { small: true; text: "重新生成"; clicked => { Act.run("ovset.voiceClear"); } }
+    }
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.line;
+        Rectangle { x: 0; width: parent.width * root.v.percent / 100; border-radius: 2px; background: Theme.accent; }
+    }
+    if root.v.error != "": Dim { text: root.v.error; color: Theme.err; wrap: word-wrap; }
+}
+
 component Alerts inherits VerticalLayout {
     property <OsAlerts> a: OverlayPage.alerts;
     spacing: 10px;
@@ -1060,7 +1133,12 @@ component Alerts inherits VerticalLayout {
     Box {
         title: "語音";
         Row {
-            name: "聲音";
+            name: "語音來源";
+            Choice { options: ["Windows 語音", "AI 語音"]; index: root.a.ai.on ? 1 : 0; picked(i) => { Act.int("ovset.voiceSource", i); } }
+        }
+        if root.a.ai.on: AiVoice { v: root.a.ai; }
+        Row {
+            name: root.a.ai.on ? "Windows 聲音" : "聲音";
             FilterSelect {
                 width: 300px;
                 options: root.a.voices;
@@ -1072,7 +1150,7 @@ component Alerts inherits VerticalLayout {
         Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 6; maximum: 18; step: 1; shown: root.a.rate-text; } }
         Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
         Row { name: "靜音"; Switch { checked: root.a.muted; toggled(v) => { Act.pair("ovset.check", "muted", v ? "1" : "0"); } } }
-        Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
+        if !root.a.ai.on: Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
     }
     Box {
         title: "一般提醒";

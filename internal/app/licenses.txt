@@ -262,6 +262,13 @@ utrie 1.0.2  (MIT)
 vue 3.5.45  (MIT)
 zrender 6.1.0  (BSD-3-Clause)
 
+== AI voice (downloaded on request) ==
+Kokoro-82M-v1.1-zh  (Apache-2.0)  https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+MeloTTS  (MIT)  https://github.com/myshell-ai/MeloTTS
+ONNX Runtime  (MIT)  https://github.com/microsoft/onnxruntime
+matcha_tts_zh_en_20251010  (Apache-2.0)  https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en_20251010
+sherpa-onnx 2.0.4  (Apache-2.0)  https://github.com/k2-fsa/sherpa-onnx
+
 ------------------------------------------------------------------------------
 adler2 2.0.1, allocator-api2 0.2.22, itoa 1.0.19, once_cell 1.21.4, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, serde 1.0.230, serde_core 1.0.230, serde_json 1.0.157, smol_str 0.2.2, thiserror 2.0.27, utf8-zero 0.8.1, zmij 1.0.23
 ------------------------------------------------------------------------------

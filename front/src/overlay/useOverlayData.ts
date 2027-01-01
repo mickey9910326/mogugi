@@ -30,6 +30,7 @@ import { ccName, prettyEntityName, stripRaceSuffix } from '@/lib/util';
 import { actorManager, condNameMap, dcManager, isBossRace, ownerCharacterName, raceNameMap, tuairim } from '@/store';
 import { itemEnabled, itemName } from './sectionView';
 import { createSpeechQueue } from './speechQueue';
+import { createVoiceClips, voiceTexts } from './voiceClips';
 
 const TICK_MS = 250;
 const FAST_TICK_MS = 100;
@@ -135,7 +136,8 @@ export function useOverlayData(): OverlayData {
     const notices = createCcNotices();
     const cooldowns = createCooldownTracker();
     const arcana = createArcanaTracker(ARCANA_BY_SKILL);
-    const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now);
+    const clips = createVoiceClips();
+    const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now, text => clips.of(text));
     const field = ref<FieldView>(EMPTY_FIELD);
     const safeRoom = createSafeRoom();
     const faithAlarm = createFaithAlarm();
@@ -482,6 +484,17 @@ export function useOverlayData(): OverlayData {
         if (lines.length) speech.sayAll(lines, settings.value.voice);
     }
 
+    /** Has the sentences made ahead of time, never while a boss is fought. */
+    function prepareSpeech() {
+        const s = settings.value;
+        const ownerId = actorManager.value.ownerEntityId;
+        void clips.update(s.voice, () => voiceTexts(s, {
+            own: playerName(ownerId),
+            mates: partyIds().filter(id => id !== ownerId && !hiddenIn(id, 'all')).map(playerName).filter(x => x),
+            ccNameOf: id => ccName(condNameMap.value, id), itemNameOf: it => itemName('ccSelf', String(it.id), it),
+        }), bossAlive.value, Date.now());
+    }
+
     // Replay data never reaches the overlay or its trackers.
     function blank() {
         skipAll();
@@ -505,6 +518,7 @@ export function useOverlayData(): OverlayData {
     function tick() {
         if (replaying.value) { blank(); return; }
         computeCc();
+        prepareSpeech();
         if (ticks++ % (DPS_MS / tickMs.value) === 0) computeDps();
     }
 
@@ -538,6 +552,7 @@ export function useOverlayData(): OverlayData {
         gone = true;
         session.close();
         speech.cancel();
+        clips.stop();
         if (timer) clearInterval(timer);
         offs.forEach(o => o());
         for (const c of Object.values(collectors)) dcManager.value.removeDamageCollector(c);

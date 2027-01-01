@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlaySettings,
+    defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlaySettings,
     ALERT_FONT_PX, alertPx, defaultRules,
 } from './overlaySettings';
 import { ORB_COLORS } from './overlaySections';
@@ -79,7 +79,7 @@ describe('new settings', () => {
         expect(d.scale).toBe(100);
         expect(d.alerts).toEqual({ opacity: 60, bg: '#0e1013', fontSize: 'm', fpx: 14, color: '#ffffff', keep: 5 });
         expect(d.rules).toEqual([]);
-        expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: false });
+        expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: false, ai: defaultAiVoice() });
     });
     it('ignores a legacy cc.cooldown', () => {
         const n = normalizeOverlaySettings({ cc: { cooldown: false } });
@@ -90,7 +90,7 @@ describe('new settings', () => {
         expect(normalizeOverlaySettings({ scale: 999 }).scale).toBe(150);
         expect(normalizeOverlaySettings({ scale: 'x' }).scale).toBe(100);
         const v = normalizeOverlaySettings({ voice: { rate: 5, volume: -3, muted: true, voiceName: 'A' } }).voice;
-        expect(v).toEqual({ voiceName: 'A', rate: 1.8, volume: 0, muted: true });
+        expect(v).toEqual({ voiceName: 'A', rate: 1.8, volume: 0, muted: true, ai: defaultAiVoice() });
         expect(normalizeOverlaySettings({ voice: { rate: 0.1, volume: 500 } }).voice).toMatchObject({ rate: 0.6, volume: 100 });
     });
     it('normalises alerts appearance and background colour', () => {

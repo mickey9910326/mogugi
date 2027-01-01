@@ -1,4 +1,4 @@
-import { defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
+import { defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
 import { itemsToShare, withSounds } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
@@ -58,8 +58,9 @@ export async function encodeShare(
     settings: OverlaySettings,
     layouts: Partial<Record<string, OverlayLayout>> | undefined,
 ): Promise<string> {
-    const voice: Omit<OverlaySettings['voice'], 'voiceName'> & { voiceName?: string } = { ...settings.voice };
+    const voice: Partial<OverlaySettings['voice']> = { ...settings.voice };
     delete voice.voiceName;
+    delete voice.ai;
     const outLayouts: Record<string, OverlayLayout> = {};
     for (const [id, l] of Object.entries(layouts ?? {})) {
         if (id !== 'cc' && l) outLayouts[id] = l;
@@ -90,6 +91,7 @@ async function decodeToken(token: string): Promise<Result> {
 
     const settings = isPlain(root.settings) ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
     settings.voice.voiceName = '';
+    settings.voice.ai = defaultAiVoice();
     for (const r of settings.rules) r.sound = '';
     for (const k of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) settings[k] = withSounds(settings[k], () => '');
     for (const k of ['safeRoom', 'faith'] as const) settings.mechanics[k].sound = '';

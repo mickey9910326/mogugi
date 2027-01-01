@@ -29,7 +29,9 @@ adopt! {
     OsEditor { cc, conds };
     OsRule { editor };
     OsFound {};
-    OsAlerts { swatches, size, general, voices, kinds, targets, modes, joins, rules, found };
+    OsVoiceModel {};
+    OsAiVoice { models, speakers };
+    OsAlerts { swatches, size, general, voices, ai, kinds, targets, modes, joins, rules, found };
     OsExport {};
     OsRegion {};
     OsImport { rows };

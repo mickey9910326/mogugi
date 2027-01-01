@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { defaultAiVoice } from '@/lib/overlaySettings';
 import { createSpeechQueue } from './speechQueue';
 
-const voice = { voiceName: '', rate: 1.5, volume: 50, muted: false };
+const voice = { voiceName: '', rate: 1.5, volume: 50, muted: false, ai: defaultAiVoice() };
 
 function fakeSynth(voices: { name: string; lang: string }[] = []) {
     const spoken: { text: string; sound?: string; voice?: { name: string }; rate: number; volume: number; onend?: () => void }[] = [];
@@ -16,6 +17,15 @@ function fakeSynth(voices: { name: string; lang: string }[] = []) {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('speechQueue', () => {
+    it('plays the file made of a text, but the file of the player first', () => {
+        const { synth, spoken } = fakeSynth();
+        const q = createSpeechQueue(synth, () => 0, text => (text === '一' ? 'made.wav' : undefined));
+        q.sayAll([{ text: '一' }, { text: '一', sound: 'own.wav' }, { text: '二' }], voice);
+        spoken[0].onend!();
+        spoken[1].onend!();
+        expect(spoken.map(x => [x.text, x.sound])).toEqual([['一', 'made.wav'], ['一', 'own.wav'], ['二', undefined]]);
+    });
+
     it('a stuck utterance is cancelled and the queue moves on', () => {
         vi.useFakeTimers();
         const { synth, spoken } = fakeSynth();

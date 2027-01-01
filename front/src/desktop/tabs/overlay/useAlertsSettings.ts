@@ -3,9 +3,14 @@ import { condNameMap } from '@/store';
 import { ccName } from '@/lib/util';
 import { fillMessage } from '@/lib/alertRules';
 import type { AlertKind, AlertRule, AlertsOverlaySettings, VoiceSettings } from '@/lib/overlaySettings';
+import { prepareVoice } from '@/lib/voiceApi';
 import { createSpeechQueue } from '@/overlay/speechQueue';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 import { DEFAULT_CC_ID } from './ruleSummary';
+
+// The model takes a few seconds to load.
+const CLIP_WAIT_MS = 300;
+const CLIP_TRIES = 100;
 
 export const setAlerts = (mut: (a: AlertsOverlaySettings) => void) => updateOverlaySettings(s => mut(s.alerts));
 export const setVoice = (mut: (v: VoiceSettings) => void) => updateOverlaySettings(s => mut(s.voice));
@@ -51,18 +56,39 @@ export function useAlertsSettings() {
     const queue = createSpeechQueue(synth, () => Date.now());
     onBeforeUnmount(() => {
         synth?.removeEventListener?.('voiceschanged', readVoices);
+        asked++;
         queue.cancel();
     });
     const voiceItems = computed(() => [
         { value: '', title: '預設（中文）' },
         ...voices.value.map(v => ({ value: v.name, title: `${v.name} (${v.lang})` })),
     ]);
+    /** A sentence is being made by the AI voice, to be played once it is there. */
+    const making = ref(false);
+    let asked = 0;
+    async function clipOf(text: string, v: VoiceSettings, wanted: () => boolean): Promise<string> {
+        for (let i = 0; i < CLIP_TRIES && wanted(); i++) {
+            const r = await prepareVoice('settings', v, [text]);
+            if (r.clips[text] || !r.left || !r.ready) return r.clips[text] ?? '';
+            await new Promise(done => { setTimeout(done, CLIP_WAIT_MS); });
+        }
+        return '';
+    }
     const speak = (text: string, sound: string) => {
         queue.cancel();
-        queue.say(text, overlaySettings.value.voice, sound ? { sound } : {});
+        const mine = ++asked;
+        const v = overlaySettings.value.voice;
+        const play = (file: string) => queue.say(text, v, file ? { sound: file } : {});
+        making.value = !sound && v.ai.on;
+        if (!making.value) { play(sound); return; }
+        void clipOf(text, v, () => mine === asked).catch(() => '').then(file => {
+            if (mine !== asked) return;
+            making.value = false;
+            play(file);
+        });
     };
     const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '') => {
         speak(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), sound);
     };
-    return { nameOf, rules, editing, addRule, patchRule, removeRule, voiceItems, preview, speak };
+    return { nameOf, rules, editing, addRule, patchRule, removeRule, voiceItems, preview, speak, making };
 }

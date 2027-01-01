@@ -14,6 +14,7 @@ import { DEFAULT_CC_ID, parseTimes, ruleSummary } from '@/desktop/tabs/overlay/r
 import type { FrameBlockView, MoveTo } from '@/desktop/tabs/overlay/sectionLayout';
 import { pickSize, sizeOptions, sizePx, typedSize, type SizeValue } from '@/desktop/tabs/overlay/sizeChoices';
 import { setAlerts, setVoice, useAlertsSettings } from '@/desktop/tabs/overlay/useAlertsSettings';
+import { setAiVoice, SPEAKERS, useAiVoice, VOICE_MODELS } from '@/desktop/tabs/overlay/useAiVoice';
 import { useCcSettings } from '@/desktop/tabs/overlay/useCcSettings';
 import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCooldownSettings';
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
@@ -36,7 +37,7 @@ import {
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
 import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
-import { ALERT_FONT_PX, DEFAULT_BG, type AlertRule } from '@/lib/overlaySettings';
+import { ALERT_FONT_PX, DEFAULT_BG, defaultAiVoice, type AlertRule } from '@/lib/overlaySettings';
 import { ccName } from '@/lib/util';
 import { itemName } from '@/overlay/sectionView';
 import { at } from '../menus';
@@ -81,6 +82,7 @@ export const overlay: TabSetup = active => {
             ? useCcSettings(() => id as CcSectionId) : null,
         cd: id === 'cooldown' ? useCooldownSettings() : null,
         alerts: id === 'alerts' ? useAlertsSettings() : null,
+        ai: id === 'alerts' ? useAiVoice() : null,
         // Only to try the voices of a CC page.
         voice: NOTICE_SECTIONS.some(x => x === id) ? useAlertsSettings() : null,
     }));
@@ -478,6 +480,7 @@ export const overlay: TabSetup = active => {
     publish('overlay.alerts', () => {
         const c = ctx.value.alerts;
         if (!c) return null;
+        const a = ctx.value.ai;
         const s = overlaySettings.value;
         const editor = (r: AlertRule) => {
             const cc = (id: number, slot: number) => ({
@@ -504,6 +507,12 @@ export const overlay: TabSetup = active => {
             voices: c.voiceItems.value.slice(1).map(v => v.title),
             voice: c.voiceItems.value.findIndex(v => v.value === s.voice.voiceName) - 1,
             rate: Math.round(s.voice.rate * 10), rateText: `${s.voice.rate.toFixed(1)}x`, volume: s.voice.volume, muted: s.voice.muted,
+            ai: a && {
+                on: s.voice.ai.on, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
+                speaker: s.voice.ai.model === 'kokoro' ? SPEAKERS.findIndex(x => x.sid === s.voice.ai.sid) : -1,
+                pitch: s.voice.ai.pitch, names: s.voice.ai.names, progress: a.progress.value, percent: a.percent.value,
+                canClear: a.canClear.value, error: a.error.value, making: c.making.value,
+            },
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({
                 id: r.id, enabled: r.enabled, summary: ruleSummary(r, c.nameOf), open: c.editing.value === r.id,
@@ -625,6 +634,7 @@ export const overlay: TabSetup = active => {
             else if (name === 'column') ctx.value.dps?.set(x => { x.columns[key as keyof typeof x.columns] = on; });
             else if (name === 'top') ctx.value.dps?.set(x => { x.top[key as keyof typeof x.top] = on; });
             else if (name === 'muted') setVoice(x => { x.muted = on; });
+            else if (name === 'aiNames') setAiVoice(a => { a.names = on; });
             else if (name === 'frame') setFrame(key, on);
             else if (name === 'safeRoom') setSafeRoom(r => { r[key === 'sayName' ? 'sayName' : 'voice'] = on; });
             else if (name === 'faith') setFaith(f => { f[key === 'outside' ? 'outside' : 'voice'] = on; });
@@ -637,6 +647,7 @@ export const overlay: TabSetup = active => {
             else if (target === 'opacity') setAlerts(a => { a.opacity = n; });
             else if (target === 'rate') setVoice(x => { x.rate = n / 10; });
             else if (target === 'volume') setVoice(x => { x.volume = n; });
+            else if (target === 'pitch') setAiVoice(a => { a.pitch = n; });
         },
         color: ([target, v]: [string, string]) => {
             const c = hex(v);
@@ -713,6 +724,18 @@ export const overlay: TabSetup = active => {
             const v = ctx.value.alerts?.voiceItems.value[i];
             if (v) setVoice(x => { x.voiceName = v.value; });
         },
+        voiceSource: (i: number) => ctx.value.ai?.turn(i === 1),
+        // Cleared, the list goes back to the default voice.
+        speaker: (i: number) => setAiVoice(a => { a.sid = (SPEAKERS[i] ?? defaultAiVoice()).sid; }),
+        voiceModel: ([id, act]: [string, string]) => {
+            const m = VOICE_MODELS.find(x => x.id === id);
+            const a = ctx.value.ai;
+            if (!m || !a) return;
+            if (act === 'download') a.download(m.id);
+            else if (act === 'remove') void a.remove(m.id);
+            else a.pick(m.id);
+        },
+        voiceClear: () => { void ctx.value.ai?.clear(); },
         tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
         lead: ([id, v]: [string, string]) => { if (isSpoken(id)) setLead(id, v); },
         tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', ''),

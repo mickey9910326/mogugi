@@ -102,7 +102,7 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
             next.alerts = c(from.alerts);
             // Sound files stay each player's own.
             next.rules = from.rules.map(x => ({ ...c(x), sound: own.rules.find(o => o.id === x.id)?.sound ?? '' }));
-            next.voice = { ...c(from.voice), voiceName: own.voice.voiceName };
+            next.voice = { ...c(from.voice), voiceName: own.voice.voiceName, ai: c(own.voice.ai) };
             break;
         case 'cooldown': next.cooldown = c(from.cooldown); break;
         case 'misc':
