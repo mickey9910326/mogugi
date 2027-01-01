@@ -1,7 +1,7 @@
 import type { EntityActor } from '@/eventActor';
 import type { Casting } from './castLive';
 import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
-import { BALL_ITEM, itemKey, SAFE_ROOM_ITEM, toneOf, WARCRY_PLAY_ITEM, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
+import { BALL_ITEM, FAITH_ITEM, itemKey, SAFE_ROOM_ITEM, toneOf, WARCRY_PLAY_ITEM, type ToneKey, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
 
@@ -18,6 +18,8 @@ export interface TileVM {
     isSelf: boolean;
     /** The label is shown whole, also past the edges of the icon. */
     wide?: true;
+    /** Opacity in percent when faint; absent follows the look. */
+    dim?: number;
     /** Colour of its state, lit at all times; absent follows the highlight options. */
     tone?: string;
 }
@@ -30,6 +32,12 @@ const WAVE_CC = 803;
 
 const arcanaHidden = (arcana: number[], own: number | null): boolean =>
     arcana.length > 0 && (own === null || !arcana.includes(own));
+
+/** The estimated time to fire on the icon, the percent underneath. */
+const gaugeView = (g: Gauge) => ({
+    label: `${gaugePct(g)}%`, sec: clockText(secondsToFull(g)), fixedLabel: true,
+    state: 'cooling' as const, hl: false, faint: false, mask: 1 - g.value / g.max,
+});
 
 export function buildCcTiles(sec: CcSection, i: {
     holders: Holder[]; actors: Record<string, EntityActor>; now: number; ownArcana: number | null; judgeGone: boolean;
@@ -61,11 +69,7 @@ export function buildCcTiles(sec: CcSection, i: {
             };
             const g = !cond && item.ids.includes(TUAIRIM_CC) ? i.gauge?.(h.id) ?? null : null;
             if (g) {
-                // Percent on the icon, the estimated time to fire underneath.
-                tiles.push({
-                    ...tile, label: clockText(secondsToFull(g)), icon: item.icon, sec: `${gaugePct(g)}%`, fixedLabel: true,
-                    state: 'cooling', hl: false, faint: false, mask: 1 - g.value / g.max,
-                });
+                tiles.push({ ...tile, icon: item.icon, ...gaugeView(g) });
                 continue;
             }
             if (!cond) {
@@ -110,12 +114,13 @@ export function addBurstTones(map: Map<string, TileVM[]>, items: CcItem[], owner
         const key = itemKey(item);
         const tiles = map.get(key);
         if (!tiles) continue;
+        const styled = (k: ToneKey) => ({ faint: true, tone: toneOf(item, k), ...(item.dims?.[k] !== undefined ? { dim: item.dims[k] } : {}) });
         if (tiles.length) {
-            map.set(key, tiles.map(t => ({ ...t, faint: true, tone: toneOf(item, t.state === 'casting' ? 'cast' : 'on') })));
+            map.set(key, tiles.map(t => ({ ...t, ...styled(t.state === 'casting' ? 'cast' : 'on') })));
         } else if (owner && !item.noneOff) {
             map.set(key, [{
                 key, holderId: owner.id, holderName: owner.name, isSelf: owner.isSelf, label: item.label, itemLabel: item.label, fixedLabel: false,
-                icon: item.icon, sec: '', state: 'gone', hl: true, faint: true, mask: 0, tone: toneOf(item, 'none'),
+                icon: item.icon, sec: '', state: 'gone', hl: true, mask: 0, ...styled('none'),
             }]);
         }
     }
@@ -125,18 +130,26 @@ export function addBurstTones(map: Map<string, TileVM[]>, items: CcItem[], owner
 export interface Mechanics {
     /** `target`: the player it comes to, while that is known. */
     safeRoom: { bossId: string; left: number; target?: Holder } | null;
+    /** `active`: it has fired and its effect still runs. */
+    faith: { holder: Holder; gauge: Gauge | null; active: boolean } | null;
     balls: { id: string; left: number; /** Still to take, of `total`. */ hits: number; total: number }[];
 }
-export const NO_MECHANICS: Mechanics = { safeRoom: null, balls: [] };
+export const NO_MECHANICS: Mechanics = { safeRoom: null, faith: null, balls: [] };
 
-/** 安全屋 counts down through the whole fight; 籠罩之神的奇蹟 shows its time on the icon and the hits left below. */
+/** 信念 shows the time until it fires, never what is left of its effect. 安全屋 counts down through the whole fight; 籠罩之神的奇蹟 shows its time on the icon and the hits left below. */
 export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m: Mechanics, nameOf: (id: string) => string, tenths = false, selfTone = ''): void {
     for (const item of items) {
         const key = itemKey(item);
         // Absent = the item is off or hidden.
         if (!map.has(key)) continue;
         const base = { key, icon: item.icon, itemLabel: item.label, isSelf: false, faint: false };
-        if (item.id === SAFE_ROOM_ITEM && m.safeRoom) {
+        if (item.id === FAITH_ITEM) {
+            if (!m.faith) { map.set(key, []); continue; }
+            const { holder, gauge, active } = m.faith;
+            const tile = { ...base, holderId: holder.id, holderName: holder.name, isSelf: holder.isSelf };
+            if (active) map.set(key, [{ ...tile, label: '觸發中', fixedLabel: true, sec: '', state: 'ready', hl: true, mask: 0 }]);
+            else map.set(key, gauge ? [{ ...tile, ...gaugeView(gauge) }] : []);
+        } else if (item.id === SAFE_ROOM_ITEM && m.safeRoom) {
             const { bossId, left, target } = m.safeRoom;
             if (target) {
                 map.set(key, [{

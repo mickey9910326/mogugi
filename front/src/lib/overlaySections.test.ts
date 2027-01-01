@@ -121,10 +121,15 @@ describe('normalize', () => {
             expect('tones' in it || 'noneOff' in it).toBe(false);
         }
     });
+    it('keeps the opacity of a state within bounds', () => {
+        const burst = (dims: object) => normalizeCcSection({ items: [{ id: 516, dims }] }, 'burst').items[0].dims;
+        expect(burst({ none: 35, on: 3, cast: 50 })).toEqual({ none: 35, on: 10 });
+        expect(burst({ none: 'x' })).toBeUndefined();
+    });
     it('雜項 saved before the mechanics gets them, switched off ones stay off', () => {
         const ids = (items: object[]) => normalizeCcSection({ items }, 'misc').items.map(i => [i.id, i.enabled]);
-        expect(ids([{ id: 680 }])).toEqual([[680, true], [907622, true], [952407, true]]);
-        expect(ids([{ id: 952407, enabled: false }])).toEqual([[952407, false], [907622, true]]);
+        expect(ids([{ id: 680 }])).toEqual([[680, true], [428, false], [907622, true], [952407, true]]);
+        expect(ids([{ id: 952407, enabled: false }])).toEqual([[952407, false], [428, false], [907622, true]]);
     });
     it('round-trips defaults', () => {
         for (const id of ['ccBoss', 'ccSelf', 'ccParty', 'burst', 'misc'] as const) {

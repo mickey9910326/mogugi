@@ -107,7 +107,10 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
         case 'cooldown': next.cooldown = c(from.cooldown); break;
         case 'misc':
             next.misc = mine(from.misc, own.misc);
-            if (hasMechanics) next.mechanics = { ...c(from.mechanics), safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
+            if (hasMechanics) {
+                next.mechanics = c(from.mechanics);
+                for (const k of ['safeRoom', 'faith'] as const) next.mechanics[k].sound = own.mechanics[k].sound;
+            }
             break;
         default: next[r] = mine(from[r], own[r]);
     }

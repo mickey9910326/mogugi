@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultOverlaySettings } from '@/lib/overlaySettings';
 import { itemKey, type SectionId } from '@/lib/overlaySections';
 import { sectionOf } from '@/overlay/sectionView';
-import { fieldPreview, framePreview, type Preview } from './lookPreview';
+import { fieldPreview, framePreview, pagePreview, type Preview } from './lookPreview';
 
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
 
@@ -10,7 +10,8 @@ const show = (section: SectionId, only?: string, change: (s: ReturnType<typeof d
     const s = defaultOverlaySettings();
     change(s);
     const sec = sectionOf(s, section);
-    return framePreview(s, section, sec.look, only ? [only] : sec.items.map(itemKey), '標題', '我');
+    const frame = { look: sec.look, keys: only ? [only] : sec.items.map(itemKey), title: '標題', name: '框' };
+    return section === 'misc' ? framePreview(s, section, frame, '我') : pagePreview(s, section, [frame], '我');
 };
 const words = (p: Preview) => p.layer.texts.map(t => t.text);
 const inside = (p: Preview) => {
@@ -42,6 +43,28 @@ describe('look preview', () => {
     it('shows an item that is switched off, and follows the look', () => {
         const p = show('misc', '428', s => { s.misc.items[0].enabled = false; s.misc.look.size = 's'; });
         expect(p.layer.tiles.map(t => t.px)).toEqual([28, 28]);
+    });
+    it('信念 tells the time until it fires, and no time after', () => {
+        const p = show('misc', '428');
+        expect(p.layer.tiles.map(t => t.sec)).toEqual(['3:48', '']);
+        expect(words(p)).toEqual(expect.arrayContaining(['62%', '觸發中', '離觸發', '觸發後']));
+    });
+    it('draws every state of a 爆發提示 item in its own opacity', () => {
+        const p = show('burst', '803', s => {
+            s.burst.look.dim = 80;
+            s.burst.items.find(i => i.id === 803)!.dims = { none: 30 };
+        });
+        expect(p.layer.tiles.map(t => t.alpha)).toEqual([0.8, 0.3, 0.8]);
+        expect(words(p)).toEqual(expect.arrayContaining(['倒數', '沒有', '生效中']));
+    });
+    it('names the frames of a page when there are several', () => {
+        const s = defaultOverlaySettings();
+        const [a, b] = s.ccSelf.items.map(itemKey);
+        const frame = (key: string, name: string) => ({ look: s.ccSelf.look, keys: [key], title: '', name });
+        const p = pagePreview(s, 'ccSelf', [frame(a, '甲'), frame(b, '乙'), { ...frame(a, '丙'), keys: [] }], '我');
+        expect(words(p)).toEqual(expect.arrayContaining(['甲', '乙']));
+        expect(words(p)).not.toContain('丙');
+        expect(words(pagePreview(s, 'ccSelf', [frame(a, '甲')], '我'))).not.toContain('甲');
     });
     it('draws the rocks before and after, and the orbs', () => {
         const s = defaultOverlaySettings();

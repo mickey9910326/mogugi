@@ -2,7 +2,7 @@ import { normalizeMembers, type MemberFilter } from './memberFilter';
 import { loadSetting, saveSetting } from './settingsStorage';
 import {
     defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
-    normalizeCooldownSection, normalizeDpsLook, normalizeFieldLook, normalizeGeneral,
+    normalizeCooldownSection, normalizeDpsLook, normalizeFieldLook, normalizeOrbsLook, defaultOrbsLook, type OrbsLook, normalizeGeneral,
     DEFAULT_ALERT_COLOR, type SizeChoice,
     type CcSection as CcSectionData, type CcSectionId, type CooldownSection, type DpsLook, type FieldLook, type OverlayGeneral,
 } from './overlaySections';
@@ -51,7 +51,9 @@ export interface AlertRule {
 
 /** 安全屋: spoken `lead` seconds before it. `sayName`: says the player it comes to. */
 export interface SafeRoomSettings { voice: boolean; lead: number; sound: string; sayName: boolean }
-export interface MechanicsSettings { safeRoom: SafeRoomSettings; rocks: FieldLook; orbs: FieldLook }
+/** 信念: spoken `lead` seconds before it fires. `outside`: also shown and spoken outside dungeons. */
+export interface FaithSettings { voice: boolean; lead: number; sound: string; outside: boolean }
+export interface MechanicsSettings { safeRoom: SafeRoomSettings; faith: FaithSettings; rocks: FieldLook; orbs: OrbsLook }
 
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean }
 
@@ -126,7 +128,7 @@ export function defaultOverlaySettings(): OverlaySettings {
         alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm', fpx: 14, color: DEFAULT_ALERT_COLOR, keep: 5 },
         rules: [],
         voice: { voiceName: '', rate: 1.2, volume: 100, muted: false },
-        mechanics: { safeRoom: { voice: true, lead: 10, sound: '', sayName: false }, rocks: defaultFieldLook(), orbs: defaultFieldLook() },
+        mechanics: { safeRoom: { voice: true, lead: 10, sound: '', sayName: false }, faith: { voice: true, lead: 10, sound: '', outside: true }, rocks: defaultFieldLook(), orbs: defaultOrbsLook() },
         members: [],
     };
 }
@@ -262,6 +264,11 @@ function normalizeSafeRoom(v: unknown, d: SafeRoomSettings): SafeRoomSettings {
     };
 }
 
+function normalizeFaith(v: unknown, d: FaithSettings): FaithSettings {
+    const r = rec(v);
+    return { voice: bool(r.voice, d.voice), lead: intIn(r.lead, d.lead, 1, 60), sound: str(r.sound), outside: bool(r.outside, d.outside) };
+}
+
 /** Fills missing or invalid fields from the defaults, clamps opacity, dedups lists. */
 export function normalizeOverlaySettings(v: unknown): OverlaySettings {
     const d = defaultOverlaySettings();
@@ -296,8 +303,9 @@ export function normalizeOverlaySettings(v: unknown): OverlaySettings {
         },
         mechanics: {
             safeRoom: normalizeSafeRoom(rec(rec(v).mechanics).safeRoom, d.mechanics.safeRoom),
+            faith: normalizeFaith(rec(rec(v).mechanics).faith, d.mechanics.faith),
             rocks: normalizeFieldLook(rec(rec(v).mechanics).rocks),
-            orbs: normalizeFieldLook(rec(rec(v).mechanics).orbs),
+            orbs: normalizeOrbsLook(rec(rec(v).mechanics).orbs),
         },
         members: normalizeMembers(rec(v).members),
     };

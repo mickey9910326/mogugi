@@ -19,9 +19,9 @@ adopt! {
     OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
     OsPreview { layer };
-    OsField { font, preview };
-    OsSafeRoom {};
-    OsSection { who, blocks, burst, fields };
+    OsField { font, colors, preview };
+    OsSpoken {};
+    OsSection { who, blocks, burst, preview, fields };
     OsPick {};
     OsPicker { views, sources, items };
     OsCc {};

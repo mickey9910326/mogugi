@@ -3,6 +3,7 @@ import {
     defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlaySettings,
     ALERT_FONT_PX, alertPx, defaultRules,
 } from './overlaySettings';
+import { ORB_COLORS } from './overlaySections';
 import { resetSettingsForTest, saveSetting } from './settingsStorage';
 
 beforeEach(() => { resetSettingsForTest(); });
@@ -250,11 +251,18 @@ describe('alert rule extras', () => {
 describe('mechanics', () => {
     it('rocks and orbs keep a valid look and drop the rest', () => {
         const n = (orbs: object) => normalizeOverlaySettings({ mechanics: { orbs } }).mechanics;
-        expect(n({}).orbs).toEqual({ font: 'm', fpx: 14, bg: null });
+        expect(n({}).orbs).toEqual({ font: 'm', fpx: 14, bg: null, ...ORB_COLORS });
+        expect(n({ text: '#AABBCC', bar: 'red' }).orbs).toMatchObject({ text: '#aabbcc', bar: ORB_COLORS.bar });
         const look = { font: 'c', fpx: 18, bg: { color: '#112233', alpha: 60 } };
         expect(n(look).orbs).toMatchObject(look);
         expect(n(look).rocks.bg).toBeNull();
-        expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'm', fpx: 40, bg: null });
+        expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'm', fpx: 40, bg: null, ...ORB_COLORS });
+    });
+
+    it('信念 defaults and bounds', () => {
+        const n = (faith: object) => normalizeOverlaySettings({ mechanics: { faith } }).mechanics.faith;
+        expect(n({})).toEqual({ voice: true, lead: 10, sound: '', outside: true });
+        expect(n({ voice: false, lead: 99, sound: 'C:/a.wav', outside: false })).toEqual({ voice: false, lead: 60, sound: 'C:/a.wav', outside: false });
     });
 
     const d = { voice: true, lead: 10, sound: '', sayName: false };

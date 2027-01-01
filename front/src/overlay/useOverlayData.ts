@@ -25,10 +25,10 @@ import { wsUrl } from '@/lib/runtimeEnv';
 import { createCooldownTracker } from '@/lib/skillCooldown';
 import { isKilled, titleBoss } from '@/lib/targets';
 import { warcryConditions, withConditions } from '@/lib/warcryLive';
-import { gaugeNow, TUAIRIM_GAIN_CC, type Gauge } from '@/lib/tuairim';
+import { createFaithAlarm, gaugeNow, secondsToFull, TUAIRIM_CC, TUAIRIM_GAIN_CC, type Gauge } from '@/lib/tuairim';
 import { ccName, prettyEntityName, stripRaceSuffix } from '@/lib/util';
 import { actorManager, condNameMap, dcManager, isBossRace, ownerCharacterName, raceNameMap, tuairim } from '@/store';
-import { itemName } from './sectionView';
+import { itemEnabled, itemName } from './sectionView';
 import { createSpeechQueue } from './speechQueue';
 
 const TICK_MS = 250;
@@ -138,6 +138,7 @@ export function useOverlayData(): OverlayData {
     const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now);
     const field = ref<FieldView>(EMPTY_FIELD);
     const safeRoom = createSafeRoom();
+    const faithAlarm = createFaithAlarm();
     const fieldMarks = createFieldMarks();
     const rocksSoon = createRocksSoon();
     const balls = createLightningBalls();
@@ -157,7 +158,7 @@ export function useOverlayData(): OverlayData {
         onSourceReset: () => {
             skipAll(); // actor cast lists outlive clear(): the old source's must never be counted
             tracker.reset(); notices.reset(); cooldowns.reset(); arcana.reset(); alerts.value = []; speech.cancel();
-            safeRoom.reset(); resetMarks();
+            safeRoom.reset(); faithAlarm.reset(); resetMarks();
         },
     });
     function skipAll() {
@@ -235,7 +236,7 @@ export function useOverlayData(): OverlayData {
     let tileSig = '';
     // The mask moves every tick; two decimals are enough for the sweep.
     const sigOf = (t: SectionTiles) => JSON.stringify(Object.entries(t).map(([s, m]) => [s, [...m].map(([k, list]) =>
-        [k, list.map(x => [x.holderId, x.label, x.icon.id, x.sec, x.state, x.hl, x.faint, Math.round(x.mask * 100), x.isSelf, x.tone])])]));
+        [k, list.map(x => [x.holderId, x.label, x.icon.id, x.sec, x.state, x.hl, x.faint, Math.round(x.mask * 100), x.isSelf, x.tone, x.dim])])]));
 
     function computeDps() {
         const tid = targetId();
@@ -347,8 +348,28 @@ export function useOverlayData(): OverlayData {
         if (!dungeon && wasInDungeon) { resetMarks(); leftAt = Math.floor(now); }
         wasInDungeon = dungeon;
         setField(dungeon ? fieldView(now) : EMPTY_FIELD);
-        if (!dungeon) { safeRoom.reset(); return NO_MECHANICS; }
-        return { safeRoom: safeRoomNow(now), balls: balls.rows(now * 1000, id => orbLife(id) === null) };
+        if (!dungeon) { safeRoom.reset(); return { ...NO_MECHANICS, faith: faithNow(now, dungeon) }; }
+        return { safeRoom: safeRoomNow(now), faith: faithNow(now, dungeon), balls: balls.rows(now * 1000, id => orbLife(id) === null) };
+    }
+
+    const gainsFaith = (owner: EntityActor | undefined, now: number) => !!owner && !!activeCondition(owner.conditionMap, TUAIRIM_GAIN_CC, now);
+
+    /** Only the local character's 信念值 is sent. */
+    function faithNow(now: number, dungeon: boolean): Mechanics['faith'] {
+        const am = actorManager.value;
+        const id = am.ownerEntityId;
+        const cfg = settings.value.mechanics.faith;
+        if (!id || !(dungeon || cfg.outside)) return null;
+        const owner = am.entityMap[id];
+        const gaining = gainsFaith(owner, now);
+        const gauge = tuairim.value && gaugeNow(tuairim.value, now, gaining);
+        const active = !!owner && !!activeCondition(owner.conditionMap, TUAIRIM_CC, now);
+        if (gauge && !active) {
+            const left = secondsToFull(gauge);
+            const on = cfg.voice && !settings.value.voice.muted && itemEnabled(settings.value, 'misc', String(TUAIRIM_CC));
+            if (faithAlarm.step(left, cfg.lead, gaining) && on) speech.say(`信念 ${Math.ceil(left)} 秒`, settings.value.voice, { sound: cfg.sound });
+        }
+        return { holder: { id, name: nameOf(id), isSelf: true }, gauge, active };
     }
 
     /** The name of a player, also one seen only on the party list; '' when unknown. */
@@ -421,7 +442,7 @@ export function useOverlayData(): OverlayData {
         const owner = o.actors[o.ownerId];
         const reading = tuairim.value;
         const gauge = (id: string): Gauge | null => id === o.ownerId && reading
-            ? gaugeNow(reading, o.now, !!owner && !!activeCondition(owner.conditionMap, TUAIRIM_GAIN_CC, o.now))
+            ? gaugeNow(reading, o.now, gainsFaith(owner, o.now))
             : null;
         const dungeon = session.inDungeon.value;
         const judge = { ccBoss: !!o.boss, ccSelf: dungeon, ccParty: dungeon, burst: false, misc: false };

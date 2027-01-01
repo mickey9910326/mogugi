@@ -13,7 +13,7 @@ import { setVoice, useAlertsSettings } from './useAlertsSettings';
 import { useCooldownSettings } from './useCooldownSettings';
 import { useDpsSettings } from './useDpsSettings';
 import { resetBg, resetColors, set, setScale, setTenths } from './useGeneralSettings';
-import { noticeSound, SAFE_ROOM, setSafeRoomLead, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
+import { noticeSound, SAFE_ROOM, setLead, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
 import { useMemberFilter } from './useMemberFilter';
 import { ruleSummary } from './ruleSummary';
 
@@ -162,11 +162,13 @@ describe('機制與外框', () => {
     });
 
     it('the safe room seconds are whole and limited; an empty field changes nothing', () => {
-        setSafeRoomLead('99');
+        setLead('safeRoom', '99');
         expect(settings.value.mechanics.safeRoom.lead).toBe(60);
-        setSafeRoomLead('7.4');
-        setSafeRoomLead('');
+        setLead('safeRoom', '7.4');
+        setLead('safeRoom', '');
+        setLead('faith', '20');
         expect(settings.value.mechanics.safeRoom.lead).toBe(7);
+        expect(settings.value.mechanics.faith.lead).toBe(20);
     });
 
     it('a sound belongs to a rule or to the safe room', () => {
@@ -175,6 +177,8 @@ describe('機制與外框', () => {
         setSound(SAFE_ROOM, 'D:/c.wav');
         expect(settings.value.rules.find(r => r.id === 'd-def')!.sound).toBe('C:\\a\\b.wav');
         expect(soundName(settings.value.mechanics.safeRoom.sound)).toBe('c.wav');
+        setSound('faith', 'D:/f.wav');
+        expect(settings.value.mechanics.faith.sound).toBe('D:/f.wav');
         setSound(noticeSound('ccBoss', 1164, 'gone'), 'D:/d.wav');
         expect(settings.value.ccBoss.items[0].notices!.gone).toMatchObject({ voice: false, sound: 'D:/d.wav' });
         setSound('d-def', '');

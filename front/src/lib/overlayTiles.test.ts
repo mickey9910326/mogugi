@@ -27,9 +27,9 @@ describe('buildCcTiles', () => {
     describe('信念值', () => {
         const gaugeItem = (o: Partial<CcItem> = {}) => item({ id: 428, ids: [428], icon: { kind: 'cc', id: 428 }, label: '信念', ...o });
         const gauge = (id: string) => id === 'A' ? { value: 40, max: 100 } : null;
-        it('before 428 fires: percent on the icon, estimated time below, sweep for what is left', () => {
+        it('before 428 fires: estimated time on the icon, percent below, sweep for what is left', () => {
             const t = build(sec([gaugeItem()]), { A: actor() }, { gauge } as any).get('428')![0];
-            expect(t).toMatchObject({ state: 'cooling', sec: '40%', label: '6:00', hl: false, faint: false });
+            expect(t).toMatchObject({ state: 'cooling', sec: '6:00', label: '40%', hl: false, faint: false });
             expect(t.mask).toBeCloseTo(0.6);
         });
         it('the gauge tile keeps its clock text as a fixed label', () => {

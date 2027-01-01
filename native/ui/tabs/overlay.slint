@@ -14,7 +14,7 @@ export struct OsMemberCell { on: bool, disabled: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsMember { name: string, label: string, cells: [OsMemberCell] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsColor { key: string, label: string, color: int, hex: string }
+export struct OsColor { key: string, label: string, color: int, hex: string, alpha: int }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBg { own: bool, color: int, hex: string, alpha: int, pad: int }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -50,13 +50,13 @@ export struct OsItem {
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsSafeRoom { voice: bool, say-name: bool, lead: string, sound-name: string, sound-error: string }
+export struct OsSpoken { voice: bool, say-name: bool, outside: bool, lead: string, sound-name: string, sound-error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg, preview: OsPreview }
+export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg, colors: [OsColor], preview: OsPreview }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSection {
     title: string, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
-    fields: [OsField], safe-room: OsSafeRoom,
+    preview: OsPreview, fields: [OsField], safe-room: OsSpoken, faith: OsSpoken,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsPick { id: int, name: string, sub: string, tag: string, added: bool, cur: bool }
@@ -492,7 +492,9 @@ component Item inherits Rectangle {
     /// The only item of its frame: nowhere to move it.
     in property <bool> solo;
     in property <[string]> who;
-    property <OsSafeRoom> room: OverlayPage.section.safe-room;
+    property <bool> faith: root.it.mechanic == 3;
+    property <OsSpoken> spoken: root.faith ? OverlayPage.section.faith : OverlayPage.section.safe-room;
+    property <string> speaker: root.faith ? "faith" : "safeRoom";
     function set(change: string) { Act.pair("ovset.item", root.it.key, change); }
     border-width: 1px;
     border-color: Theme.line;
@@ -545,7 +547,7 @@ component Item inherits Rectangle {
                     pick := TipArea { tip: "更換圖示"; mouse-cursor: pointer; clicked => { root.set("icon"); } }
                 }
             }
-            if !root.cooldown && root.it.mechanic != 2: Row { name: "顯示文字"; Field { width: 115px; value: root.it.label; edited(t) => { root.set("label=" + t); } } }
+            if !root.cooldown && root.it.mechanic < 2: Row { name: "顯示文字"; Field { width: 115px; value: root.it.label; edited(t) => { root.set("label=" + t); } } }
             if !root.cooldown && root.it.mechanic == 0: HorizontalLayout {
                 spacing: 8px;
                 Dim { width: 97px; text: "監測 CC"; }
@@ -562,13 +564,13 @@ component Item inherits Rectangle {
                 if root.it.renew == 0: Btn { small: true; text: "＋ 指定 CC"; clicked => { root.set("renew"); } }
                 Value { text: "這個 CC 撐得過到期時間時不提醒"; }
             }
-            if !root.cooldown && root.it.mechanic != 2: Row {
+            if !root.cooldown && root.it.mechanic < 2: Row {
                 name: "到期提醒";
                 Value { text: "剩"; }
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
             }
-            if !root.cooldown && root.it.mechanic != 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.notices.length == 3: NoticeWays { n: root.it.notices[1]; item: root.it.key; } }
+            if !root.cooldown && root.it.mechanic < 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.notices.length == 3: NoticeWays { n: root.it.notices[1]; item: root.it.key; } }
             if root.it.notices.length == 3 && (root.it.notices[1].text || root.it.notices[1].voice): Row {
                 Value { text: "在剩"; }
                 Field { width: 115px; value: root.it.warn-at; placeholder: root.it.warn-at-hint; edited(t) => { root.set("warnAt=" + t); } }
@@ -580,20 +582,25 @@ component Item inherits Rectangle {
             if root.it.notices.length == 3: Row { name: "出現提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
             if root.it.notices.length == 3: NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
             if root.it.notices.length == 3: Dim { text: "內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。只在副本內提醒，文字外觀在「提醒」頁設定。"; wrap: word-wrap; }
-            if root.it.mechanic == 1: Row {
+            if root.faith: Row {
+                name: "顯示時機";
+                Check { text: "副本外也顯示"; checked: root.spoken.outside; toggled(v) => { Act.pair("ovset.check", "faith=outside", v ? "1" : "0"); } }
+            }
+            if root.it.mechanic == 1 || root.faith: Row {
                 name: "語音提醒";
-                Check { text: "開啟"; checked: root.room.voice; toggled(v) => { Act.pair("ovset.check", "safeRoom=voice", v ? "1" : "0"); } }
+                Check { text: "開啟"; checked: root.spoken.voice; toggled(v) => { Act.pair("ovset.check", root.speaker + "=voice", v ? "1" : "0"); } }
                 Value { text: "提前"; }
-                Field { width: 65px; number: true; value: root.room.lead; edited(t) => { Act.text("ovset.safeRoomLead", t); } }
+                Field { width: 65px; number: true; value: root.spoken.lead; edited(t) => { Act.pair("ovset.lead", root.speaker, t); } }
                 Value { text: "秒"; }
-                Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.trySafeRoom"); } }
+                Btn { small: true; text: "試聽"; clicked => { Act.text("ovset.tryLead", root.speaker); } }
             }
-            if root.it.mechanic == 1 && root.room.voice: Row {
-                SoundPick { target: "safeRoom"; file: root.room.sound-name; error: root.room.sound-error; }
+            if (root.it.mechanic == 1 || root.faith) && root.spoken.voice: Row {
+                SoundPick { target: root.speaker; file: root.spoken.sound-name; error: root.spoken.sound-error; }
             }
+            if root.faith: Dim { text: "顯示離觸發還有多久，只在戰鬥中累積時倒數；觸發後顯示「觸發中」。"; wrap: word-wrap; }
             if root.it.mechanic == 1: Row {
                 name: "指定語音";
-                Check { text: "念出被指定的玩家"; checked: root.room.say-name; toggled(v) => { Act.pair("ovset.check", "safeRoom=sayName", v ? "1" : "0"); } }
+                Check { text: "念出被指定的玩家"; checked: root.spoken.say-name; toggled(v) => { Act.pair("ovset.check", "safeRoom=sayName", v ? "1" : "0"); } }
                 Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryRoomName"); } }
             }
             HorizontalLayout {
@@ -643,17 +650,31 @@ component BurstItem inherits Rectangle {
             for c in root.it.tones: Row {
                 name: c.label;
                 Swatch { value: Theme.rgb(c.color); hex: c.hex; picked(v) => { root.set("tone." + c.key + "=" + v); } }
-                if c.key == "none": Check { text: "在副本內顯示"; checked: root.it.none-shown; toggled(v) => { root.set(v ? "noneShown=1" : "noneShown=0"); } }
-            }
+                Slider { value: c.alpha; minimum: 10; step: 5; picked(v) => { root.set("dim." + c.key + "=" + v); } }
+                Value { text: c.alpha + "%"; color: Theme.text; }
+                }
+            Row { name: ""; Check { text: "沒有時也在副本內顯示"; checked: root.it.none-shown; toggled(v) => { root.set(v ? "noneShown=1" : "noneShown=0"); } } }
         }
     }
+}
+
+/// Something like a scene of the game, so that the panel and its opacity can be judged.
+component Scene inherits Rectangle {
+    in property <OvLayer> layer;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+    clip: true;
+    background: @linear-gradient(135deg, #55704a 0%, #7d8a63 45%, #3c4a5c 100%);
+    LayerView { width: 100%; height: 100%; layer: root.layer; }
 }
 
 /// Settings with an example of their result: beside them, or below in a narrow window.
 component Previewed inherits Rectangle {
     in property <OsPreview> preview;
-    property <bool> beside: root.width >= 510px + root.preview.w;
-    height: root.beside ? max(form.preferred-height, root.preview.h) : form.preferred-height + 8px + root.preview.h;
+    property <bool> shown: root.preview.h > 0;
+    property <bool> beside: root.shown && root.width >= 510px + root.preview.w;
+    height: !root.shown ? form.preferred-height : root.beside ? max(form.preferred-height, root.preview.h) : form.preferred-height + 8px + root.preview.h;
     form := VerticalLayout {
         x: 12px;
         y: 0;
@@ -662,19 +683,13 @@ component Previewed inherits Rectangle {
         spacing: 6px;
         @children
     }
-    Rectangle {
+    if root.shown: Scene {
         x: root.beside ? root.width - self.width : 12px;
         y: root.beside ? 0px : form.height + 8px;
         width: root.preview.w;
         height: root.preview.h;
-        border-width: 1px;
-        border-color: Theme.line;
-        border-radius: Theme.radius;
-        clip: true;
-        // Something like a scene of the game, so that the panel and its opacity can be judged.
-        background: @linear-gradient(135deg, #55704a 0%, #7d8a63 45%, #3c4a5c 100%);
+        layer: root.preview.layer;
         Text { x: 12px; y: 6px; text: "預覽"; color: white; opacity: 0.85; font-size: Theme.xs; }
-        LayerView { width: 100%; height: 100%; layer: root.preview.layer; }
     }
 }
 
@@ -748,6 +763,7 @@ component Section inherits VerticalLayout {
     property <OsSection> s: OverlayPage.section;
     spacing: 10px;
     Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; }
+    if root.s.preview.h > 0: Box { title: "預覽"; Scene { height: root.s.preview.h; layer: root.s.preview.layer; } }
     if root.s.look-only: Box { FrameRow { name: "顯示外框"; frame: "burst"; on: root.s.frame-on; } }
     for b in root.s.blocks: Box {
         if !root.s.solo: Label { text: b.title; font-weight: 700; }
@@ -768,10 +784,6 @@ component Section inherits VerticalLayout {
             Btn { small: true; text: root.s.cooldown ? "＋ 新增技能" : "＋ 新增 CC"; clicked => { Act.run("ovset.add"); } }
         }
     }
-    if root.s.solo: HorizontalLayout {
-        alignment: start;
-        Btn { small: true; text: "＋ 新增 CC"; clicked => { Act.run("ovset.add"); } }
-    }
     for f in root.s.fields: Box {
         HorizontalLayout {
             Label { text: f.label; font-weight: 700; horizontal-stretch: 1; }
@@ -786,6 +798,10 @@ component Section inherits VerticalLayout {
                 size: f.font;
                 option(i) => { Act.pair("ovset.look", f.key, "size=" + i); }
                 typed(t) => { Act.pair("ovset.look", f.key, "px=" + t); }
+            }
+            for c in f.colors: Row {
+                name: c.label;
+                Swatch { value: Theme.rgb(c.color); hex: c.hex; picked(v) => { Act.pair("ovset.color", "orb=" + c.key, v); } }
             }
             PanelBg { bg: f.bg; owner: f.key; }
         }

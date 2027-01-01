@@ -77,7 +77,7 @@ export function start(): void {
             if (c.kind === 'alerts') {
                 return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg, s.alerts.color);
             }
-            if (c.kind === 'orbs') return orbsBox(f.fieldVm(c).orbs, fontPxOf(s, c), width, bg);
+            if (c.kind === 'orbs') return orbsBox(f.fieldVm(c).orbs, fontPxOf(s, c), width, bg, s.mechanics.orbs);
             if (c.kind === 'rocks') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
             const style = styleOf(c);
             const o = { title: f.titleOf(c), textPx: style.textPx, bg, pad: padOf(s, c, layouts.value), editing: editing.value };

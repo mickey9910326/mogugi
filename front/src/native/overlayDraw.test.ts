@@ -100,6 +100,9 @@ describe('mechanics', () => {
         expect(low.w / track.w).toBeCloseTo(0.045);
         expect(full.w).toBe(track.w);
         expect(orbsBox([], 10, 220, bg).h).toBe(0);
+        const own = orbsBox([{ clock: 3, life: 1, max: 2 }], 10, 220, bg, { text: '#010203', clock: '#040506', bar: '#070809' }).layer;
+        expect(own.texts.map(t => t.color)).toEqual([0x040506, 0x010203, 0x010203]);
+        expect(own.rects.at(-1)!.color).toBe(0x070809);
     });
 });
 

@@ -5,7 +5,7 @@ import type { DpsOverlayVM } from '@/lib/overlayModel';
 import type { FieldView, OrbView } from '@/lib/fieldMarks';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';
-import type { DpsLook } from '@/lib/overlaySections';
+import { ORB_COLORS, type DpsLook, type OrbColor } from '@/lib/overlaySections';
 import type { TileVM } from '@/lib/overlayTiles';
 import { formatDuration, humanReadableNumber } from '@/lib/util';
 import type { AlertItem } from '@/overlay/useOverlayData';
@@ -174,12 +174,12 @@ function dottedRing(l: Layer, p: { x: number; y: number }, r: number): void {
     }
 }
 
-const ORB_LIFE = 0xc0392b;
 /** A line per orb over its life bar: its clock, the part of its life left and the figures, in columns. */
-export function orbsBox(orbs: OrbView[], size: number, width: number, bg: string): Box {
+export function orbsBox(orbs: OrbView[], size: number, width: number, bg: string, colors: Record<OrbColor, string> = ORB_COLORS): Box {
     const layer = emptyLayer();
     const h = Math.ceil(size * LINE), pad = 6, gap = Math.round(size * 0.6);
-    const o = { bold: true, color: C.white };
+    const ink = rgb(colors.text);
+    const o = { bold: true, color: ink };
     const wClock = Math.ceil(textWidth('12點', size, true) + 0.5), wPct = Math.ceil(textWidth('100%', size, true) + 0.5);
     orbs.forEach((orb, i) => {
         const y = 2 + i * h;
@@ -187,9 +187,9 @@ export function orbsBox(orbs: OrbView[], size: number, width: number, bg: string
             const w = Math.ceil(textWidth(s, size, true) + 0.5);
             text(layer, x - w, y, h, s, size, { ...o, color, w });
         };
-        right(`${orb.clock}點`, pad + wClock, C.warn);
+        right(`${orb.clock}點`, pad + wClock, rgb(colors.clock));
         if (orb.life === null || !orb.max) return;
-        right(`${Math.ceil(orb.life / orb.max * 100)}%`, pad + wClock + gap + wPct, C.white);
+        right(`${Math.ceil(orb.life / orb.max * 100)}%`, pad + wClock + gap + wPct, ink);
         text(layer, pad + wClock + gap + wPct + gap / 2, y, h, `- ${shortLife(orb.life)}/${shortLife(orb.max)}`, size, o);
     });
     // A large font may need more room than the frame has.
@@ -199,7 +199,7 @@ export function orbsBox(orbs: OrbView[], size: number, width: number, bg: string
         const bar = { l: 2, t: 3 + i * h, w: w - 4, h: h - 2 };
         rect(layer, bar, C.deep, 0.45, { radius: 2 });
         const part = Math.min(1, Math.max(0, orb.life / orb.max));
-        if (part > 0) rect(layer, { ...bar, w: bar.w * part }, ORB_LIFE, 0.65, { radius: 2 });
+        if (part > 0) rect(layer, { ...bar, w: bar.w * part }, rgb(colors.bar), 0.65, { radius: 2 });
     });
     const r = { l: 0, t: 0, w, h: orbs.length ? orbs.length * h + 4 : 0 };
     if (orbs.length) panelFirst(layer, r, bg);
@@ -279,7 +279,7 @@ export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: numbe
     const lit = t.state === 'ready' || t.hl ? t.state : 'ok';
     const color = t.tone ? rgb(t.tone) : lit === 'warn' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
         : lit === 'safe' || lit === 'ready' ? rgb(s.highlight.ok) : -1;
-    const alpha = t.faint ? s.dim / 100 : 1;
+    const alpha = t.faint ? (t.dim ?? s.dim) / 100 : 1;
     const marked = color >= 0 && lit !== 'gone';
     const casting = t.state === 'casting';
     l.tiles.push({

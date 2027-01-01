@@ -1,19 +1,22 @@
 // The frame switches, the 機制 box and the sounds that rules and mechanics play.
 import { layoutOf } from '@/lib/overlayComponents';
-import { defaultFieldLook, emptyNotice, type CcSectionId, type FieldLook, type NoticeKind } from '@/lib/overlaySections';
-import type { SafeRoomSettings } from '@/lib/overlaySettings';
+import { defaultFieldLook, defaultOrbsLook, emptyNotice, type CcSectionId, type FieldLook, type NoticeKind, type OrbColor } from '@/lib/overlaySections';
+import type { FaithSettings, SafeRoomSettings } from '@/lib/overlaySettings';
 import { updateOverlaySettings } from '../../overlay/overlayLink';
 import { useOverlayState } from '../../overlay/useOverlayState';
 
-/** The sound target that is not a rule. */
+/** The mechanics that speak; also their sound targets, which are not rules. */
 export const SAFE_ROOM = 'safeRoom';
+export const FAITH = 'faith';
+export type Spoken = typeof SAFE_ROOM | typeof FAITH;
+export const isSpoken = (id: string): id is Spoken => id === SAFE_ROOM || id === FAITH;
 
 export const soundName = (path: string) => path.split(/[\\/]/).pop() ?? '';
 
 /** The sound target of a CC item's reminder; a rule id never has this form. */
 export const noticeSound = (section: string, id: number, kind: NoticeKind) => `cc/${section}/${id}/${kind}`;
 
-/** `path`: of the rule with id `target`, of 安全屋 or of a CC item's reminder; '' speaks again. */
+/** `path`: of the rule with id `target`, of a mechanic or of a CC item's reminder; '' speaks again. */
 export const setSound = (target: string, path: string) => updateOverlaySettings(s => {
     const [cc, section, id, kind] = target.split('/');
     if (cc === 'cc' && kind) {
@@ -21,22 +24,27 @@ export const setSound = (target: string, path: string) => updateOverlaySettings(
         if (it) it.notices = { ...it.notices, [kind]: { ...emptyNotice(), ...it.notices?.[kind as NoticeKind], sound: path } };
         return;
     }
-    const owner = target === SAFE_ROOM ? s.mechanics.safeRoom : s.rules.find(r => r.id === target);
+    const owner = isSpoken(target) ? s.mechanics[target] : s.rules.find(r => r.id === target);
     if (owner) owner.sound = path;
 });
 
 export const setSafeRoom = (mut: (r: SafeRoomSettings) => void) => updateOverlaySettings(s => mut(s.mechanics.safeRoom));
+export const setFaith = (mut: (f: FaithSettings) => void) => updateOverlaySettings(s => mut(s.mechanics.faith));
 
 /** The mechanics drawn without icons; each has a frame with its own look. */
 export const FIELDS = ['rocks', 'orbs'] as const;
 export type FieldId = typeof FIELDS[number];
 export const isField = (id: string): id is FieldId => (FIELDS as readonly string[]).includes(id);
 export const setFieldLook = (id: FieldId, mut: (l: FieldLook) => void) => updateOverlaySettings(s => mut(s.mechanics[id]));
-export const resetFieldLook = (id: FieldId) => updateOverlaySettings(s => { s.mechanics[id] = defaultFieldLook(); });
+export const resetFieldLook = (id: FieldId) => updateOverlaySettings(s => {
+    if (id === 'orbs') s.mechanics.orbs = defaultOrbsLook();
+    else s.mechanics[id] = defaultFieldLook();
+});
+export const setOrbColor = (key: OrbColor, color: string) => updateOverlaySettings(s => { s.mechanics.orbs[key] = color; });
 
-export function setSafeRoomLead(raw: string) {
+export function setLead(id: Spoken, raw: string) {
     const n = Math.round(Number(raw));
-    if (raw.trim() && Number.isFinite(n)) setSafeRoom(r => { r.lead = Math.min(60, Math.max(1, n)); });
+    if (raw.trim() && Number.isFinite(n)) updateOverlaySettings(s => { s.mechanics[id].lead = Math.min(60, Math.max(1, n)); });
 }
 
 /** Whether a frame of the overlay is shown; the switch lives in its layout. */

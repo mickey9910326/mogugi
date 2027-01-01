@@ -27,13 +27,13 @@ export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
  * sender's machine, and default mechanics as {} and fixed items left out, to keep the string within Discord's limit.
  */
 function shared(s: OverlaySettings) {
-    const safeRoom = { ...s.mechanics.safeRoom, sound: '' };
     const d = defaultOverlaySettings().mechanics;
     const plain = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     return {
         rules: s.rules.map(r => ({ ...r, sound: undefined })),
         mechanics: {
-            ...(plain(safeRoom, d.safeRoom) ? {} : { safeRoom: { ...safeRoom, sound: undefined } }),
+            ...Object.fromEntries((['safeRoom', 'faith'] as const).map(k => [k, { ...s.mechanics[k], sound: '' }] as const)
+                .filter(([k, v]) => !plain(v, d[k])).map(([k, v]) => [k, { ...v, sound: undefined }])),
             ...Object.fromEntries((['rocks', 'orbs'] as const).filter(k => !plain(s.mechanics[k], d[k])).map(k => [k, s.mechanics[k]])),
         },
         ...Object.fromEntries((['ccBoss', 'ccSelf', 'ccParty'] as const).map(k => [k, withSounds(s[k], () => '')])),
@@ -92,7 +92,7 @@ async function decodeToken(token: string): Promise<Result> {
     settings.voice.voiceName = '';
     for (const r of settings.rules) r.sound = '';
     for (const k of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) settings[k] = withSounds(settings[k], () => '');
-    settings.mechanics.safeRoom.sound = '';
+    for (const k of ['safeRoom', 'faith'] as const) settings.mechanics[k].sound = '';
     return {
         ok: true,
         payload: {

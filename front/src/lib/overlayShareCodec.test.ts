@@ -172,7 +172,7 @@ describe('overlayShareCodec', () => {
 describe('overlayShareCodec mechanic looks', () => {
     it('carries a changed look and leaves the other at its default', async () => {
         const s = sample();
-        s.mechanics.orbs = { font: 'l', fpx: 14, bg: { color: '#112233', alpha: 60 } };
+        s.mechanics.orbs = { ...s.mechanics.orbs, bar: '#00ff00', font: 'l', fpx: 14, bg: { color: '#112233', alpha: 60 } };
         const r = await decodeShare(await encodeShare(s, {}));
         expect(r.ok && r.payload.settings.mechanics).toMatchObject({ orbs: s.mechanics.orbs, rocks: { font: 'm', bg: null } });
     });
@@ -184,6 +184,7 @@ describe('overlayShareCodec local sounds', () => {
         s.rules = [{ ...defaultRules()[0], enabled: true, sound: 'C:/a.wav' }];
         s.ccBoss.items[0].notices = { warn: { ...emptyNotice(), voice: true, sound: 'C:/c.wav' } };
         s.mechanics.safeRoom.sound = 'C:/b.wav';
+        s.mechanics.faith = { voice: false, lead: 20, sound: 'C:/f.wav', outside: false };
         const sounds = async (code: string) => {
             const r = await decodeShare(code);
             return r.ok ? [r.payload.settings.rules[0].sound, r.payload.settings.mechanics.safeRoom.sound,
@@ -192,6 +193,8 @@ describe('overlayShareCodec local sounds', () => {
         const code = await encodeShare(s, {});
         expect(await sounds(code)).toEqual(['', '', '']);
         expect(await sounds(await rawEncode({ settingsV: SETTINGS_VERSION, settings: s }))).toEqual(['', '', '']);
+        const back = await decodeShare(code);
+        expect(back.ok && back.payload.settings.mechanics.faith).toEqual({ voice: false, lead: 20, sound: '', outside: false });
         expect(s.rules[0].sound).toBe('C:/a.wav');
     });
 });

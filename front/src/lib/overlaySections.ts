@@ -44,6 +44,8 @@ export interface CcItem {
     mateArcana: number[];
     /** 爆發提示 only: colours that differ from TONES. */
     tones?: Partial<Record<ToneKey, string>>;
+    /** 爆發提示 only: opacity of each state in percent; absent = the look's. */
+    dims?: Partial<Record<ToneKey, number>>;
     /** Text and voice reminders; a kind is absent while nothing of it is set. */
     notices?: Partial<Record<NoticeKind, CcNotice>>;
     /** Seconds left at which `warn` reminds, largest first; absent = warnSec. */
@@ -76,12 +78,14 @@ export const WARCRY_PLAY_ITEM = 900207;
 export type ToneKey = 'cast' | 'none' | 'on';
 export const TONES: Record<ToneKey, string> = { cast: '#e8a33d', none: '#8a93a0', on: '#5cc26a' };
 export const toneOf = (item: CcItem, key: ToneKey): string => item.tones?.[key] ?? TONES[key];
+export const dimOf = (item: CcItem, key: ToneKey, look: CcLook): number => item.dims?.[key] ?? look.dim;
 /** The states an item can be in: only a song and 崩壞 are announced before they work. */
 export const toneKeysOf = (id: number): ToneKey[] => id === WARCRY_PLAY_ITEM || id === 803 ? ['cast', 'none', 'on'] : ['none', 'on'];
-/** 雜項 items that follow a boss mechanic instead of a CC; the ids are made up. */
+/** 雜項 items with settings of their own instead of those of a CC; the ids of the boss mechanics are made up. */
 export const SAFE_ROOM_ITEM = 907622;
 export const BALL_ITEM = 952407;
-export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋（安樂的碎片）', [BALL_ITEM]: '三四王紅球（籠罩之神的奇蹟）' };
+export const FAITH_ITEM = 428;
+export const MECHANIC_NAMES: Record<number, string> = { [FAITH_ITEM]: '信念', [SAFE_ROOM_ITEM]: '四王安全屋（安樂的碎片）', [BALL_ITEM]: '三四王紅球（籠罩之神的奇蹟）' };
 
 const DEFAULT_PANEL = '#0e1013';
 export const DEFAULT_ALERT_COLOR = '#ffffff';
@@ -153,7 +157,7 @@ export function defaultCcSection(id: CcSectionId): CcSection {
             ] };
         case 'misc':
             return { look: { ...look, size: 'l' }, items: [
-                cc(428, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
+                cc(FAITH_ITEM, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
                 cc(SAFE_ROOM_ITEM, '安全屋', { icon: { kind: 'cc', id: 694 }, warnSec: 10, goneHl: false }),
                 cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'skill', id: 30106 }, warnHl: false, goneHl: false }),
             ] };
@@ -230,10 +234,11 @@ function idArray(v: unknown, max = Infinity): number[] {
     return out;
 }
 
-function burstFields(r: Record<string, unknown>, id: number): Pick<CcItem, 'tones' | 'noneOff'> {
-    const t = rec(r.tones);
+function burstFields(r: Record<string, unknown>, id: number): Pick<CcItem, 'tones' | 'dims' | 'noneOff'> {
+    const t = rec(r.tones), o = rec(r.dims);
+    const dims = toneKeysOf(id).filter(k => typeof o[k] === 'number').map(k => [k, int(o[k], 100, 10, 100)] as const);
     const own = toneKeysOf(id).map(k => [k, color(t[k], TONES[k])] as const).filter(([k, c]) => c !== TONES[k]);
-    return { ...(own.length ? { tones: Object.fromEntries(own) } : {}), ...(r.noneOff === true ? { noneOff: true as const } : {}) };
+    return { ...(own.length ? { tones: Object.fromEntries(own) } : {}), ...(dims.length ? { dims: Object.fromEntries(dims) } : {}), ...(r.noneOff === true ? { noneOff: true as const } : {}) };
 }
 
 const message = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -304,15 +309,18 @@ export function normalizeCcSection(v: unknown, id: CcSectionId): CcSection {
         kept = kept.filter(i => d.items.some(x => x.id === i.id));
         kept.push(...d.items.filter(x => !kept.some(i => i.id === x.id)));
     }
-    // The mechanics are always there, also in settings saved before they existed.
-    if (id === 'misc') kept.push(...d.items.filter(x => x.id in MECHANIC_NAMES && !kept.some(i => i.id === x.id)));
+    // The mechanics are always there, also in settings saved before they existed. 信念 could be removed then: it stays off.
+    if (id === 'misc') {
+        kept.push(...d.items.filter(x => x.id in MECHANIC_NAMES && !kept.some(i => i.id === x.id))
+            .map(x => (x.id === FAITH_ITEM ? { ...x, enabled: false } : x)));
+    }
     return { look: normalizeCcLook(l, d.look), items: kept };
 }
 
 /** The items without the fixed ones left at their defaults, when reading them back adds those again. */
 export function itemsToShare(sec: CcSection, id: CcSectionId): CcItem[] {
     const d = new Map(defaultCcSection(id).items.map(i => [i.id, JSON.stringify(i)]));
-    const items = sec.items.filter(i => !(i.id === WARCRY_PLAY_ITEM || i.id in MECHANIC_NAMES) || JSON.stringify(i) !== d.get(i.id));
+    const items = sec.items.filter(i => !(i.id === WARCRY_PLAY_ITEM || (i.id in MECHANIC_NAMES && i.id !== FAITH_ITEM)) || JSON.stringify(i) !== d.get(i.id));
     return JSON.stringify(normalizeCcSection({ items }, id).items) === JSON.stringify(sec.items) ? items : sec.items;
 }
 
@@ -385,6 +393,19 @@ export function normalizeFieldLook(v: unknown): FieldLook {
     const d = defaultFieldLook();
     const r = rec(v);
     return { font: size(r.font, d.font), fpx: int(r.fpx, d.fpx, 10, 40), bg: bg(r.bg, null) };
+}
+
+/** 四王 65% 三球 also has the colours of its texts and life bars. */
+export type OrbColor = 'text' | 'clock' | 'bar';
+export type OrbsLook = FieldLook & Record<OrbColor, string>;
+export const ORB_COLORS: Record<OrbColor, string> = { text: '#ffffff', clock: '#e0b040', bar: '#c0392b' };
+export const defaultOrbsLook = (): OrbsLook => ({ ...defaultFieldLook(), ...ORB_COLORS });
+export function normalizeOrbsLook(v: unknown): OrbsLook {
+    const r = rec(v);
+    return {
+        ...normalizeFieldLook(v),
+        text: color(r.text, ORB_COLORS.text), clock: color(r.clock, ORB_COLORS.clock), bar: color(r.bar, ORB_COLORS.bar),
+    };
 }
 
 export function normalizeGeneral(v: unknown): OverlayGeneral {

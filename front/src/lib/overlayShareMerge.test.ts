@@ -275,6 +275,7 @@ describe('local sounds', () => {
         own.rules = defaultRules();
         own.rules[0].sound = 'C:/mine.wav';
         own.mechanics.safeRoom.sound = 'C:/room.wav';
+        own.mechanics.faith.sound = 'C:/faith.wav';
         const sent = sentSettings();
         sent.rules[0].sound = 'D:/theirs.wav';
         sent.rules[1].sound = 'D:/theirs.wav';
@@ -282,6 +283,7 @@ describe('local sounds', () => {
         const r = mergeImport(own, {}, payload({}, sent), { alerts: { import: true, position: true }, misc: { import: true, position: true } }).settings;
         expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
         expect(r.mechanics.safeRoom).toMatchObject({ lead: 30, sound: 'C:/room.wav' });
+        expect(r.mechanics.faith.sound).toBe('C:/faith.wav');
     });
     it('a CC item brings its reminders and keeps the own sound file', () => {
         const own = defaultOverlaySettings(), sent = defaultOverlaySettings();

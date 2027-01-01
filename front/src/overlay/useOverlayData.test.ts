@@ -29,7 +29,7 @@ vi.mock('@/lib/backendSession', () => ({
 vi.mock('@/lib/gameData', () => ({ loadNameMaps: async () => {} }));
 vi.mock('@/lib/iconFallback', () => ({ installIconFallback: () => () => {} }));
 
-import { actorManager, dcManager, ownerCharacterName } from '@/store';
+import { actorManager, dcManager, ownerCharacterName, tuairim } from '@/store';
 import { applyAlerts, useOverlayData, type AlertItem, type OverlayData } from './useOverlayData';
 import type { AlertFire } from '@/lib/alertRules';
 import { defaultOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
@@ -966,6 +966,34 @@ describe('useOverlayData, casts and mechanics', () => {
         ev({ EventId: 2, At: At(), Id: 'room' });
         await tick(250);
         expect(room()).toMatchObject([{ label: '安全屋', state: 'ok' }]);
+    });
+
+    it('信念 speaks before it fires, and stays away outside dungeons when told to', async () => {
+        await mountHook();
+        const faith = () => tilesOf('misc', '428');
+        const now = Date.now() / 1000;
+        appear('me', 8001, Math.floor(now), 'Me');
+        me(Math.floor(now));
+        cc('me', 425, now, 0);
+        tuairim.value = { value: 98, max: 100, at: now };
+        await tick(250);
+        expect(faith()).toMatchObject([{ sec: '0:12', label: '98%', state: 'cooling' }]);
+        expect(speechMock.say).not.toHaveBeenCalled();
+        await tick(4000);
+        expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(['信念 10 秒']);
+        cc('me', 428, now + 4, now + 34);
+        await tick(250);
+        expect(faith()).toMatchObject([{ sec: '', label: '觸發中', hl: true }]);
+        const s = defaultOverlaySettings();
+        s.mechanics.faith.outside = false;
+        fire(OV.settings, s);
+        await tick(250);
+        expect(faith()).toEqual([]);
+        sessionMock.inDungeon.value = true;
+        await tick(250);
+        expect(faith()).toHaveLength(1);
+        sessionMock.inDungeon.value = false;
+        tuairim.value = null;
     });
 
     it('speaks 安全屋 with its 雜項 item off', async () => {

@@ -19,7 +19,7 @@ import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCoo
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
 import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
 import {
-    FIELDS, isField, noticeSound, resetFieldLook, SAFE_ROOM, setFieldLook, setSafeRoom, setSafeRoomLead, setSound, soundName, useFrameSwitch,
+    FAITH, FIELDS, isField, isSpoken, noticeSound, resetFieldLook, SAFE_ROOM, setFaith, setFieldLook, setLead, setOrbColor, setSafeRoom, setSound, soundName, useFrameSwitch,
 } from '@/desktop/tabs/overlay/useMechanicsSettings';
 import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
 import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
@@ -31,8 +31,8 @@ import { hasNotice, NOTICE_SECTIONS, noticeTemplate, noticeWords } from '@/lib/c
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
 import {
-    BALL_ITEM, emptyNotice, NOTICE_KINDS, warnPoints, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, toneKeysOf, toneOf, TONES,
-    type CcItem, type CcLook, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type SizePresets, type ToneKey,
+    BALL_ITEM, FAITH_ITEM, emptyNotice, NOTICE_KINDS, warnPoints, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, dimOf, toneKeysOf, toneOf, TONES,
+    type CcItem, type CcLook, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type OrbColor, type SizePresets, type ToneKey,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
 import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
@@ -45,7 +45,7 @@ import { onHost } from '../prelude';
 import { onActions, publish } from '../view';
 import { mount } from '../vue';
 import type { TabSetup } from './index';
-import { fieldPreview, framePreview } from './lookPreview';
+import { fieldPreview, framePreview, pagePreview } from './lookPreview';
 
 type Page = 'general' | 'dps' | SectionId | 'alerts';
 const PAGES: { id: Page; label: string }[] = [
@@ -54,8 +54,9 @@ const PAGES: { id: Page; label: string }[] = [
     { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
-/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 三四王紅球 (icon and arcana only). */
-const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : 0);
+/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 三四王紅球 (icon and arcana only), 3 信念. */
+const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : id === FAITH_ITEM ? 3 : 0);
+const ORB_COLOR_NAMES: Record<OrbColor, string> = { text: '文字顏色', clock: '鐘點顏色', bar: '血條顏色' };
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
 const NOTICE_NAMES: Record<NoticeKind, string> = { appear: '出現', warn: '到期', gone: '失效' };
@@ -182,10 +183,13 @@ export const overlay: TabSetup = active => {
             namesLabel: cooldown ? '顯示名字' : section === 'burst' ? '' : '圖示下方', names: labels(names),
             namesIndex: indexOf(names, cooldown ? ((l as CooldownLook).names ? 'on' : 'off') : (l as CcLook).names),
             arranged: section === 'ccParty' || cooldown, arrange: indexOf(ARRANGE, l.arrange), gap: indexOf(GAP, l.gap),
-            dim: cooldown ? -1 : (l as CcLook).dim, dimLabel: section === 'burst' ? '圖示不透明度' : '平常不透明度', bg: bgView(l.bg),
-            preview: framePreview(overlaySettings.value, section, l, f.keys, l.titleText || placeholder, ownerCharacterName.value || '你的名稱'),
+            dim: cooldown || section === 'burst' ? -1 : (l as CcLook).dim, dimLabel: '平常不透明度', bg: bgView(l.bg),
+            // The other pages show theirs once, at the top.
+            preview: section === 'misc' ? framePreview(overlaySettings.value, section, previewFrame(f, placeholder), selfName()) : undefined,
         };
     };
+    const selfName = () => ownerCharacterName.value || '你的名稱';
+    const previewFrame = (f: FrameBlockView, placeholder: string) => ({ look: f.look, keys: f.keys, title: f.look.titleText || placeholder, name: f.title });
     const chips = (chosen: number[]) => [{ id: 0, label: '不限', on: chosen.length === 0 },
         ...ARCANA.map(a => ({ id: a.id, label: a.name, on: chosen.includes(a.id) }))];
     /** 文字＋語音 of one reminder; '' when it does neither. */
@@ -207,6 +211,10 @@ export const overlay: TabSetup = active => {
         return {
             key: k, label: COMPONENT_NAMES[k], on: frameOn(k), open: openField.value === k, summary: fieldSummary(l),
             font: sizeView({ size: l.font, px: l.fpx }, DPS_FONT_PX), bg: bgView(l.bg),
+            colors: k !== 'orbs' ? [] : (Object.keys(ORB_COLOR_NAMES) as OrbColor[]).map(c => {
+                const own = overlaySettings.value.mechanics.orbs[c];
+                return { key: c, label: ORB_COLOR_NAMES[c], color: rgb(own), hex: own };
+            }),
             preview: openField.value === k ? fieldPreview(overlaySettings.value, k, layoutOf('orbs', state.value?.layout).width) : undefined,
         };
     });
@@ -220,7 +228,7 @@ export const overlay: TabSetup = active => {
         const blocks = c.blocks.value;
         const solo = section === 'misc';
         const nameOf = (f: FrameBlockView) => (solo ? cc!.itemsOf(f.keys).map(cc!.nameOf)[0] : undefined);
-        const room = overlaySettings.value.mechanics.safeRoom;
+        const { safeRoom: room, faith } = overlaySettings.value.mechanics;
         const items = (f: FrameBlockView) => {
             if (cc) {
                 return section === 'burst' ? [] : cc.itemsOf(f.keys).map(it => {
@@ -251,10 +259,12 @@ export const overlay: TabSetup = active => {
             title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
             frameOn: section === 'burst' && frameOn('burst'), solo,
             fields: solo ? fieldViews() : [],
+            preview: solo ? undefined : pagePreview(overlaySettings.value, section, blocks.map(f => previewFrame(f, COMPONENT_NAMES[section])), selfName()),
             safeRoom: solo ? { voice: room.voice, sayName: room.sayName, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) } : undefined,
+            faith: solo ? { voice: faith.voice, outside: faith.outside, lead: `${faith.lead}`, ...soundView(FAITH, faith.sound) } : undefined,
             burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({
                 ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled, open: cc!.openId.value === it.id, noneShown: !it.noneOff,
-                tones: toneKeysOf(it.id).map(k => ({ key: k, label: TONE_NAMES[k], color: rgb(toneOf(it, k)), hex: toneOf(it, k) })),
+                tones: toneKeysOf(it.id).map(k => ({ key: k, label: TONE_NAMES[k], color: rgb(toneOf(it, k)), hex: toneOf(it, k), alpha: dimOf(it, k, cc!.sec.value.look) })),
             })),
             blocks: blocks.map(f => ({
                 id: f.id, title: f.title, summary: f.summary, open: f.open, main: f.kind === 'section',
@@ -367,6 +377,7 @@ export const overlay: TabSetup = active => {
                 const tones = value === TONES[k] ? rest : { ...rest, [k]: value };
                 if (Object.keys(tones).length) x.tones = tones; else delete x.tones;
             }); break;
+            case 'dim.cast': case 'dim.none': case 'dim.on': cc.setItem(n, x => { x.dims = { ...x.dims, [field.slice(4)]: Number(value) }; }); break;
             case 'goneHl': cc.setItem(n, x => { x.goneHl = on; }); break;
             case 'arcana': cc.setItem(n, x => { x.arcana = value === '0' ? [] : toggleArcana(x.arcana, Number(value)); }); break;
             case 'mate': cc.setItem(n, x => { x.mateArcana = value === '0' ? [] : toggleArcana(x.mateArcana, Number(value)); }); break;
@@ -453,6 +464,13 @@ export const overlay: TabSetup = active => {
             rows.push({
                 page: 'misc', tag: COMPONENT_NAMES.misc, ...ccView(room), name: itemName('misc', itemKey(room), room), on: true,
                 summary: [roomVoice && `剩 ${lead} 秒：語音`, sayName && '被指定的玩家：語音'].filter(Boolean).join('、'),
+            });
+        }
+        const faith = s.misc.items.find(i => i.id === FAITH_ITEM);
+        if (faith && s.mechanics.faith.voice) {
+            rows.push({
+                page: 'misc', tag: COMPONENT_NAMES.misc, ...ccView(faith), name: itemName('misc', itemKey(faith), faith), on: faith.enabled,
+                summary: `觸發前 ${s.mechanics.faith.lead} 秒：語音`,
             });
         }
         return rows;
@@ -609,6 +627,7 @@ export const overlay: TabSetup = active => {
             else if (name === 'muted') setVoice(x => { x.muted = on; });
             else if (name === 'frame') setFrame(key, on);
             else if (name === 'safeRoom') setSafeRoom(r => { r[key === 'sayName' ? 'sayName' : 'voice'] = on; });
+            else if (name === 'faith') setFaith(f => { f[key === 'outside' ? 'outside' : 'voice'] = on; });
         },
         slide: ([target, v]: [string, string]) => {
             const n = Number(v);
@@ -627,6 +646,7 @@ export const overlay: TabSetup = active => {
             else if (name === 'tone') setGeneral(g => { g[key as 'warn' | 'gone' | 'ok'] = c; });
             else if (name === 'alerts') setAlerts(a => { a.bg = c; });
             else if (name === 'alertText') setAlerts(a => { a.color = c; });
+            else if (name === 'orb' && key in ORB_COLOR_NAMES) setOrbColor(key as OrbColor, c);
             else if (name === 'panel') lookPatch(key, 'bgColor', c);
         },
         resetBg, resetColors,
@@ -694,11 +714,12 @@ export const overlay: TabSetup = active => {
             if (v) setVoice(x => { x.voiceName = v.value; });
         },
         tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
-        safeRoomLead: (v: string) => setSafeRoomLead(v),
+        lead: ([id, v]: [string, string]) => { if (isSpoken(id)) setLead(id, v); },
         tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', ''),
-        trySafeRoom: () => {
-            const { lead, sound } = overlaySettings.value.mechanics.safeRoom;
-            ctx.value.voice?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
+        tryLead: (id: string) => {
+            if (!isSpoken(id)) return;
+            const { lead, sound } = overlaySettings.value.mechanics[id];
+            ctx.value.voice?.preview(`${id === FAITH ? '信念' : '安全屋'} ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
         },
         // The window shows the dialog and answers with soundPicked or soundBig.
         soundPick: (target: string) => {
