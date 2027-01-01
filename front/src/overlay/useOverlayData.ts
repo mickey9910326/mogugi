@@ -8,7 +8,7 @@ import { isShown, type MemberKey } from '@/lib/memberFilter';
 import { currentParty, partyDuring } from '@/lib/partyRoster';
 import { emitDesktop, onDesktopEvent } from '@/lib/desktopBridge';
 import { createArcanaTracker } from '@/lib/arcana';
-import { castingNow } from '@/lib/castLive';
+import { awakeningGiven, castingNow } from '@/lib/castLive';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
 import { createLightningBalls } from '@/lib/lightningBall';
 import { createRocksSoon, ROCK_BOSS } from '@/lib/rocksSoon';
@@ -19,7 +19,7 @@ import { layoutOf } from '@/lib/overlayComponents';
 import { isOverlayState, OV, type OverlayState } from '@/lib/overlayProtocol';
 import { loadOverlaySettings, normalizeOverlaySettings, type AlertRule, type OverlaySettings } from '@/lib/overlaySettings';
 import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId } from '@/lib/overlaySections';
-import { addCastingTiles, addMechanicTiles, buildCcTiles, buildCooldownTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
+import { addBurstTones, addCastingTiles, addMechanicTiles, buildCcTiles, buildCooldownTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
 import { wsUrl } from '@/lib/runtimeEnv';
 import { createCooldownTracker } from '@/lib/skillCooldown';
 import { isKilled, titleBoss } from '@/lib/targets';
@@ -232,7 +232,7 @@ export function useOverlayData(): OverlayData {
     let tileSig = '';
     // The mask moves every tick; two decimals are enough for the sweep.
     const sigOf = (t: SectionTiles) => JSON.stringify(Object.entries(t).map(([s, m]) => [s, [...m].map(([k, list]) =>
-        [k, list.map(x => [x.holderId, x.label, x.icon.id, x.sec, x.state, x.hl, x.faint, Math.round(x.mask * 100), x.isSelf])])]));
+        [k, list.map(x => [x.holderId, x.label, x.icon.id, x.sec, x.state, x.hl, x.faint, Math.round(x.mask * 100), x.isSelf, x.tone])])]));
 
     function computeDps() {
         const tid = targetId();
@@ -380,11 +380,13 @@ export function useOverlayData(): OverlayData {
             : null;
         const dungeon = session.inDungeon.value;
         const judge = { ccBoss: !!o.boss, ccSelf: dungeon, ccParty: dungeon, burst: false, misc: false };
+        const given = awakeningGiven(actorManager.value.castStarts, o.actors, { ownerId: o.ownerId, party: o.party, now: o.now });
+        const burstActors = given ? withConditions(o.actors, new Map([[o.ownerId, given]])) : o.actors;
         const out = emptyTiles();
         for (const id of CC_SECTION_IDS) {
             // 崩壞的波動 sits on the boss, unlike the other burst items.
             const holdersOf = id === 'burst' ? (item: CcItem) => item.id === 803 ? holders.ccBoss : undefined : undefined;
-            out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf, actors: o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
+            out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf, actors: id === 'burst' ? burstActors : o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
         }
         addMechanicTiles(out.misc, s.misc.items, o.mechanics, nameOf, s.general.tenths);
         const am = actorManager.value;
@@ -393,6 +395,7 @@ export function useOverlayData(): OverlayData {
             casting.songs = casting.songs.filter(x => !hiddenIn(x.id, 'playing'));
             addCastingTiles(out.burst, s.burst.items, casting, holder, o.ownerId);
         }
+        addBurstTones(out.burst, s.burst.items, dungeon && self.length ? self[0] : null);
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);
         const rows = cooldowns.rows(o.now, skills, o.ownerId).filter(r => !hiddenIn(r.id, 'cooldown'));

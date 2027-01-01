@@ -54,6 +54,14 @@ describe('mechanics', () => {
         expect(b.layer.rects.length).toBeGreaterThan(8);
         expect(b.layer.rects.every(r => r.color === 0xe0b040 && Math.min(r.w, r.h) === 2)).toBe(true);
     });
+    it('lights a tile in the colour of its state', () => {
+        const draw = (o: Partial<TileVM>) => tilesBox([{ tile: tile('a', { tone: '#112233', ...o }), label: '' }], 99, style, { ...opts, bg: 'rgba(0,0,0,0)' }, [], null).layer;
+        expect(draw({ state: 'ok' }).tiles[0]).toMatchObject({ border: 0x112233, glow: true, badge: 0x112233, gone: false });
+        expect(draw({ state: 'gone', hl: true }).tiles[0]).toMatchObject({ border: 0x112233, badge: -1, gone: true });
+        const cast = draw({ state: 'casting' });
+        expect(cast.tiles[0]).toMatchObject({ border: -1, glow: false, badge: 0x112233 });
+        expect(cast.rects.every(r => r.color === 0x112233)).toBe(true);
+    });
     it('dots the four clocks before the rocks land, with the seconds once known', () => {
         const box = (sec: number | null) => fieldBox({ rocks: [], orbs: [], soon: { sec } }, 13, 440, bg, '#00ff00');
         expect(box(null).layer.rects).toHaveLength(41);

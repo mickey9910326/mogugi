@@ -36,6 +36,10 @@ export interface CcItem {
     arcana: number[];
     /** 隊友秘法 (ccParty): show a teammate's tile only when THEIR arcana is listed. */
     mateArcana: number[];
+    /** 爆發提示 only: colours that differ from TONES. */
+    tones?: Partial<Record<ToneKey, string>>;
+    /** 爆發提示 only: nothing is shown while there is no effect. */
+    noneOff?: true;
 }
 export interface CcSection { look: CcLook; items: CcItem[] }
 
@@ -57,6 +61,12 @@ export const MUSIC_CC: readonly number[] = [680, 192, 193];
 export const TUAN_CC = 1124;
 /** 爆發提示: the time until a song being played starts to work, apart from 戰吼 itself; a made-up id. */
 export const WARCRY_PLAY_ITEM = 900207;
+/** The three states of a 爆發提示 tile: counting down to the effect, no effect, in effect. */
+export type ToneKey = 'cast' | 'none' | 'on';
+export const TONES: Record<ToneKey, string> = { cast: '#e8a33d', none: '#8a93a0', on: '#5cc26a' };
+export const toneOf = (item: CcItem, key: ToneKey): string => item.tones?.[key] ?? TONES[key];
+/** The states an item can be in: only a song and 崩壞 are announced before they work. */
+export const toneKeysOf = (id: number): ToneKey[] => id === WARCRY_PLAY_ITEM || id === 803 ? ['cast', 'none', 'on'] : ['none', 'on'];
 /** 雜項 items that follow a boss mechanic instead of a CC; the ids are made up. */
 export const SAFE_ROOM_ITEM = 907622;
 export const BALL_ITEM = 952407;
@@ -208,6 +218,12 @@ function idArray(v: unknown, max = Infinity): number[] {
     return out;
 }
 
+function burstFields(r: Record<string, unknown>, id: number): Pick<CcItem, 'tones' | 'noneOff'> {
+    const t = rec(r.tones);
+    const own = toneKeysOf(id).map(k => [k, color(t[k], TONES[k])] as const).filter(([k, c]) => c !== TONES[k]);
+    return { ...(own.length ? { tones: Object.fromEntries(own) } : {}), ...(r.noneOff === true ? { noneOff: true as const } : {}) };
+}
+
 function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
     const r = rec(v);
     const id = posInt(r.id);
@@ -228,6 +244,7 @@ function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
         renew: posInt(r.renew) ?? 0,
         arcana: idArray(r.arcana, ARCANA_MAX),
         mateArcana: idArray(r.mateArcana, ARCANA_MAX),
+        ...(section === 'burst' ? burstFields(r, id) : {}),
     };
 }
 

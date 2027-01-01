@@ -339,8 +339,6 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             await tick(250);
             expect(data.inDungeon.value).toBe(true);
             expect(tilesOf('ccSelf', '680').map(t => [t.holderId, t.state])).toEqual([['me', 'gone']]);
-            // 覺醒 and 戰吼 never count as gone.
-            expect(tilesOf('burst', '516')).toEqual([]);
         });
 
         it('does not replace the view model when nothing changed', async () => {
@@ -870,13 +868,49 @@ describe('useOverlayData, casts and mechanics', () => {
         await tick(10_000);
         ev({ EventId: 25, At: Math.floor(Date.now() / 1000), Id: 'me', Targets: ['me'], Stop: false });
         await tick(250);
-        expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'warn' }]);
-        expect(tilesOf('burst', '900207')).toEqual([]);
+        expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'warn', tone: '#5cc26a' }]);
+        expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'ok', sec: '10', tone: '#5cc26a' }]);
         await tick(5000);
         cast('me', 10003);
         await tick(250);
         expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'warn' }]);
         expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'casting' }]);
+    });
+
+    it('shows every 爆發提示 item in a dungeon, in the colour of its state', async () => {
+        await mountHook();
+        burstOn();
+        appear('me', 8001, 100);
+        me(100);
+        await tick(250);
+        expect(tilesOf('burst', '516')).toEqual([]);
+        sessionMock.inDungeon.value = true;
+        await tick(250);
+        for (const id of ['516', '900206', '803', '900207']) expect(tilesOf('burst', id)).toMatchObject([{ state: 'gone', tone: '#8a93a0' }]);
+        const s = defaultOverlaySettings();
+        Object.assign(s.burst.items.find(i => i.id === 900207)!, { tones: { cast: '#112233' } });
+        s.burst.items.find(i => i.id === 516)!.noneOff = true;
+        fire(OV.settings, s);
+        cast('me', 10003);
+        await tick(250);
+        expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'casting', tone: '#112233' }]);
+        expect(tilesOf('burst', '516')).toEqual([]);
+    });
+
+    it('counts 覺醒 for the one who gave it', async () => {
+        await mountHook();
+        burstOn();
+        appear('me', 8001, 100);
+        appear('p1', 8001, 100);
+        me(100);
+        party(100, 'me', 'p1');
+        cast('me', 58014);
+        const now = Date.now() / 1000;
+        cc('p1', 516, now + 1, now + 11);
+        await tick(2000);
+        expect(tilesOf('burst', '516')).toMatchObject([{ holderId: 'me', sec: '9', tone: '#5cc26a' }]);
+        await tick(10_000);
+        expect(tilesOf('burst', '516')).toEqual([]);
     });
 
     it('counts 安全屋 down in a dungeon and speaks once', async () => {

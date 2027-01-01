@@ -13,6 +13,7 @@ import (
 const (
 	skillPlayInstrument uint16 = 10003 // the SkillId of a performance with a score
 	skillCollapseWave   uint16 = 59005
+	skillRally          uint16 = 58014 // 力量團聚: 覺醒 for the party, but not for its caster
 
 	waveCastKind   = 778 // 0x9093: sub 1 starts the cast, sub 2 completes it
 	resonanceKind  = 457 // 0x9093 on a rock: (kind, long, byte flag, "stance", name, ...)

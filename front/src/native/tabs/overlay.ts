@@ -29,8 +29,8 @@ import { ownerCharacterName, condNameMap } from '@/store';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
-    BALL_ITEM, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX,
-    type CcItem, type CcLook, type CcSectionId, type CooldownLook, type PanelBg, type SectionId, type SizePresets,
+    BALL_ITEM, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, toneKeysOf, toneOf, TONES,
+    type CcItem, type CcLook, type CcSectionId, type CooldownLook, type PanelBg, type SectionId, type SizePresets, type ToneKey,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
 import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
@@ -51,6 +51,7 @@ const PICKER_VIEWS = ['圖示', '清單'];
 /** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 籠罩之神的奇蹟 (icon and arcana only). */
 const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : 0);
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
+const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
 const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
@@ -207,7 +208,10 @@ export const overlay: TabSetup = active => {
         return {
             title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
             frameOn: section === 'burst' && frameOn('burst'),
-            burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({ ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled })),
+            burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({
+                ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled, open: cc!.openId.value === it.id, noneShown: !it.noneOff,
+                tones: toneKeysOf(it.id).map(k => ({ key: k, label: TONE_NAMES[k], color: rgb(toneOf(it, k)), hex: toneOf(it, k) })),
+            })),
             blocks: blocks.map(f => ({
                 id: f.id, title: f.title, summary: f.summary, open: f.open, main: f.kind === 'section',
                 look: f.open ? lookView(f, section, blocks[0].title) : undefined, items: items(f),
@@ -282,6 +286,13 @@ export const overlay: TabSetup = active => {
             case 'warnSec': cc.setWarnSec(n, value); break;
             case 'enabled': cc.setItem(n, x => { x.enabled = on; }); break;
             case 'warnHl': cc.setItem(n, x => { x.warnHl = on; }); break;
+            case 'noneShown': cc.setItem(n, x => { if (on) delete x.noneOff; else x.noneOff = true; }); break;
+            case 'tone.cast': case 'tone.none': case 'tone.on': cc.setItem(n, x => {
+                const k = field.slice(5) as ToneKey;
+                const { [k]: _, ...rest } = x.tones ?? {};
+                const tones = value === TONES[k] ? rest : { ...rest, [k]: value };
+                if (Object.keys(tones).length) x.tones = tones; else delete x.tones;
+            }); break;
             case 'goneHl': cc.setItem(n, x => { x.goneHl = on; }); break;
             case 'arcana': cc.setItem(n, x => { x.arcana = value === '0' ? [] : toggleArcana(x.arcana, Number(value)); }); break;
             case 'mate': cc.setItem(n, x => { x.mateArcana = value === '0' ? [] : toggleArcana(x.mateArcana, Number(value)); }); break;

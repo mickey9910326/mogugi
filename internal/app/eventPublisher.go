@@ -2797,6 +2797,9 @@ func (t *eventPublisher) handleSkillPrepareStart(p *packet.GamePacket) {
 		},
 		SkillId: skillId,
 	})
+	if skillId == skillRally && ownerId != 0 {
+		t.publishCast(p, ownerId, skillRally, false, 0)
+	}
 }
 
 // 0x698B carries no skillId, so it reuses the one 0x6984 remembered; nothing

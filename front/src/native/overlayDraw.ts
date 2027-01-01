@@ -237,7 +237,7 @@ const tileWidth = (label: string, s: TileStyle) => Math.max(s.px, Math.min(label
 const tileHeight = (label: string, s: TileStyle) => s.px + (label ? 1 + labelSize(s) * 1.2 : 0);
 
 /** A dashed border of small rects: add() keeps rects and scales them, not paths. */
-function dashedRing(l: Layer, r: Rect): void {
+function dashedRing(l: Layer, r: Rect, color: number): void {
     const gap = 3, line = 2;
     const n = Math.max(3, Math.round((r.w + gap) / 9));
     const on = (r.w - (n - 1) * gap) / n;
@@ -246,7 +246,7 @@ function dashedRing(l: Layer, r: Rect): void {
         for (const d of [
             { l: r.l + at, t: r.t, w: on, h: line }, { l: r.l + at, t: r.t + r.h - line, w: on, h: line },
             { l: r.l, t: r.t + at, w: line, h: on }, { l: r.l + r.w - line, t: r.t + at, w: line, h: on },
-        ]) rect(l, d, C.warn, 1);
+        ]) rect(l, d, color, 1);
     }
 }
 
@@ -256,16 +256,17 @@ export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: numbe
     const h = tileHeight(label, s);
     // warn, safe and gone only light up with the highlight option; ready is always styled.
     const lit = t.state === 'ready' || t.hl ? t.state : 'ok';
-    const color = lit === 'warn' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
+    const color = t.tone ? rgb(t.tone) : lit === 'warn' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
         : lit === 'safe' || lit === 'ready' ? rgb(s.highlight.ok) : -1;
     const alpha = t.faint ? s.dim / 100 : 1;
     const marked = color >= 0 && lit !== 'gone';
+    const casting = t.state === 'casting';
     l.tiles.push({
         x: x + (w - s.px) / 2, y, px: s.px, kind: t.icon.kind === 'skill' ? 'skill' : 'cc', id: Number(t.icon.id), alpha, gone: lit === 'gone',
-        sweep: t.state === 'cooling' ? sweepPath(t.mask) : '', border: color, glow: color >= 0, sec: t.sec, unit: 1,
+        sweep: t.state === 'cooling' ? sweepPath(t.mask) : '', border: casting ? -1 : color, glow: color >= 0 && !casting, sec: t.sec, unit: 1,
         secw: t.sec ? Math.ceil(textWidth(t.sec, 12, true, true)) + 4 : 0, badge: marked ? color : -1, ink: marked ? C.deep : C.white,
     });
-    if (t.state === 'casting') dashedRing(l, { l: x + (w - s.px) / 2 - 2, t: y - 2, w: s.px + 4, h: s.px + 4 });
+    if (casting) dashedRing(l, { l: x + (w - s.px) / 2 - 2, t: y - 2, w: s.px + 4, h: s.px + 4 }, t.tone ? color : C.warn);
     if (label) {
         const size = labelSize(s);
         const full = textWidth(label, size);

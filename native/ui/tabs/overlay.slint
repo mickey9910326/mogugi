@@ -37,7 +37,7 @@ export struct OsChip { id: int, label: string, on: bool }
 export struct OsItem {
     key: string, block: string, icon-kind: string, icon: int, name: string, enabled: bool, open: bool, label: string, watch: [OsChip],
     music: bool, renew: int, renew-text: string, warn-sec: string, warn-hl: bool, gone-hl: bool, arcana: [OsChip], mate: [OsChip],
-    secs: string, who: int, mechanic: int,
+    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
@@ -516,6 +516,45 @@ component Item inherits Rectangle {
     }
 }
 
+/// An item of 爆發提示: a fixed set, so only its colours are set here.
+component BurstItem inherits Rectangle {
+    in property <OsItem> it;
+    function set(change: string) { Act.pair("ovset.item", root.it.key, change); }
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 6px;
+    background: Theme.bg;
+    VerticalLayout {
+        Rectangle {
+            height: 46px;
+            background: head.has-hover ? Theme.surface-2 : transparent;
+            border-radius: 5px;
+            head := TouchArea { mouse-cursor: pointer; clicked => { root.set("open"); } }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Icon { width: 16px; glyph: root.it.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
+                VerticalLayout { alignment: center; GameIcon { kind: root.it.icon-kind; id: root.it.icon; width: 28px; opacity: root.it.enabled ? 1 : 0.45; } }
+                Label { text: root.it.name; horizontal-stretch: 1; color: root.it.enabled ? Theme.text : Theme.dim; }
+                VerticalLayout { alignment: center; IconBtn { size: 17px; glyph: Mdi.restore; tip: "重設這個項目的設定"; clicked => { root.set("reset"); } } }
+                VerticalLayout { alignment: center; Switch { checked: root.it.enabled; toggled(v) => { root.set(v ? "enabled=1" : "enabled=0"); } } }
+            }
+        }
+        if root.it.open: Rectangle { height: 1px; background: Theme.line; }
+        if root.it.open: VerticalLayout {
+            padding: 10px;
+            padding-left: 16px;
+            spacing: 6px;
+            for c in root.it.tones: Row {
+                name: c.label;
+                Swatch { value: Theme.rgb(c.color); hex: c.hex; picked(v) => { root.set("tone." + c.key + "=" + v); } }
+                if c.key == "none": Check { text: "在副本內顯示"; checked: root.it.none-shown; toggled(v) => { root.set(v ? "noneShown=1" : "noneShown=0"); } }
+            }
+        }
+    }
+}
+
 component Look inherits VerticalLayout {
     in property <OsLook> look;
     in property <string> owner;
@@ -589,12 +628,7 @@ component Section inherits VerticalLayout {
         if root.s.look-only && b.main: Label { text: "顯示項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
         if b.main: VerticalLayout {
             spacing: 6px;
-            for it in root.s.burst: HorizontalLayout {
-                spacing: 8px;
-                VerticalLayout { alignment: center; GameIcon { kind: it.icon-kind; id: it.icon; width: 28px; opacity: it.enabled ? 1 : 0.45; } }
-                Label { text: it.name; horizontal-stretch: 1; color: it.enabled ? Theme.text : Theme.dim; }
-                Switch { checked: it.enabled; toggled(v) => { Act.pair("ovset.item", it.key, v ? "enabled=1" : "enabled=0"); } }
-            }
+            for it in root.s.burst: BurstItem { it: it; }
         }
         if !root.s.look-only: Label { text: "監測項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
         if !root.s.look-only && b.items.length == 0: Dim { text: "還沒有監測項目"; }

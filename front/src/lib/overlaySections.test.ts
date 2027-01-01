@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultGeneral, defaultCcItem, defaultCooldownItem,
     iconPx, dpsFontPx, orderedKeys, normalizeCcSection, normalizeCooldownSection, normalizeGeneral, normalizeDpsLook,
-    itemKey, unitId, textPx, normalizeCcLook, normalizeCooldownLook,
+    itemKey, unitId, textPx, normalizeCcLook, normalizeCooldownLook, TONES,
 } from './overlaySections';
 
 describe('defaults', () => {
@@ -112,6 +112,14 @@ describe('normalize', () => {
         expect(normalizeCcSection({}, 'burst')).toEqual(defaultCcSection('burst'));
         expect(normalizeCcSection(null, 'ccSelf')).toEqual(defaultCcSection('ccSelf'));
         expect(normalizeCcSection({ items: [] }, 'ccSelf').items).toEqual([]);
+    });
+    it('爆發提示 keeps only the colours that differ, and drops broken ones', () => {
+        const item = (o: object, sec: 'burst' | 'ccSelf' = 'burst') => normalizeCcSection({ items: [{ id: 516, ...o }] }, sec).items[0];
+        const tones = { on: '#112233', none: TONES.none, cast: '#445566' };
+        expect(item({ tones, noneOff: true })).toMatchObject({ tones: { on: '#112233' }, noneOff: true });
+        for (const it of [item({ tones: { on: 'red' }, noneOff: 1 }), item({ tones, noneOff: true }, 'ccSelf')]) {
+            expect('tones' in it || 'noneOff' in it).toBe(false);
+        }
     });
     it('雜項 saved before the mechanics gets them, switched off ones stay off', () => {
         const ids = (items: object[]) => normalizeCcSection({ items }, 'misc').items.map(i => [i.id, i.enabled]);

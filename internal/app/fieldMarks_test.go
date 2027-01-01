@@ -96,6 +96,17 @@ func TestPerformanceAlreadyUnderWay(t *testing.T) {
 	}
 }
 
+func TestRallyOfTheLocalPlayerIsACast(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	for _, skill := range []uint16{46004, 58014} {
+		p.handleSkillPrepareStart(prepareStartPacket(t, skill, packet.Message{packet.NewMessageElemInt(0)}))
+	}
+	got := eventsOfType[*event.EventCastStart](p)
+	if len(got) != 1 || got[0].Id != "999" || got[0].SkillId != 58014 || got[0].Stop {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestWaveCastStartAndEnd(t *testing.T) {
 	p := newEventPublisherForTest(t)
 	for _, sub := range []packet.IMessageElem{packet.NewMessageElemInt(1), packet.NewMessageElemInt(3), packet.NewMessageElemByte(2)} {

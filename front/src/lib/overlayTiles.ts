@@ -1,7 +1,7 @@
 import type { EntityActor } from '@/eventActor';
 import type { Casting } from './castLive';
 import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
-import { BALL_ITEM, itemKey, SAFE_ROOM_ITEM, WARCRY_PLAY_ITEM, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
+import { BALL_ITEM, itemKey, SAFE_ROOM_ITEM, toneOf, WARCRY_PLAY_ITEM, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
 
@@ -16,6 +16,8 @@ export interface TileVM {
     /** Cooldown left as a 0..1 fraction for the sweep mask; 0 = none. */
     mask: number;
     isSelf: boolean;
+    /** Colour of its state, lit at all times; absent follows the highlight options. */
+    tone?: string;
 }
 export interface Holder { id: string; name: string; isSelf: boolean }
 
@@ -90,13 +92,30 @@ export function addCastingTiles(map: Map<string, TileVM[]>, items: CcItem[], cas
         const key = itemKey(item);
         // Absent = the item is off or hidden.
         if (map.get(key)?.length !== 0) continue;
-        const tile = (h: Holder, label: string, sec: string): TileVM => ({
+        const tile = (h: Holder, label: string, sec: string, state: TileState = 'casting'): TileVM => ({
             key, holderId: h.id, holderName: h.name, isSelf: h.isSelf, label, itemLabel: label, fixedLabel: true,
-            icon: item.icon, sec, state: 'casting', hl: false, faint: false, mask: 0,
+            icon: item.icon, sec, state, hl: false, faint: false, mask: 0,
         });
         if (item.id === WARCRY_PLAY_ITEM) {
-            map.set(key, casting.songs.map(s => { const h = holderOf(s.id); return tile(h, h.name, String(s.sec)); }));
+            map.set(key, casting.songs.map(s => { const h = holderOf(s.id); return tile(h, h.name, String(s.sec), s.on ? 'ok' : 'casting'); }));
         } else if (casting.wave && item.ids.includes(WAVE_CC)) map.set(key, [tile(holderOf(ownerId), '施放中', '')]);
+    }
+}
+
+/** Colours every tile of 爆發提示 by its state; an item without an effect gets a tile for that when `owner` is given. */
+export function addBurstTones(map: Map<string, TileVM[]>, items: CcItem[], owner: Holder | null): void {
+    for (const item of items) {
+        const key = itemKey(item);
+        const tiles = map.get(key);
+        if (!tiles) continue;
+        if (tiles.length) {
+            map.set(key, tiles.map(t => ({ ...t, tone: toneOf(item, t.state === 'casting' ? 'cast' : 'on') })));
+        } else if (owner && !item.noneOff) {
+            map.set(key, [{
+                key, holderId: owner.id, holderName: owner.name, isSelf: owner.isSelf, label: item.label, itemLabel: item.label, fixedLabel: false,
+                icon: item.icon, sec: '', state: 'gone', hl: true, faint: false, mask: 0, tone: toneOf(item, 'none'),
+            }]);
+        }
     }
 }
 

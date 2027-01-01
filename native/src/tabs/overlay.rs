@@ -14,7 +14,7 @@ adopt! {
     OsDps { font, columns, top };
     OsLook { follow_options, size, text, names };
     OsChip {};
-    OsItem { watch, arcana, mate };
+    OsItem { watch, arcana, mate, tones };
     OsBlock { look, items };
     OsSection { who, blocks, burst };
     OsPick {};
