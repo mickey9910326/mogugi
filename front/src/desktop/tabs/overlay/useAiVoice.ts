@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { pickedVoice, sameVoice, type AiVoice, type VoiceModel } from '@/lib/overlaySettings';
-import { generateVoice, getVoiceStatus, postVoice, type VoiceStatus } from '@/lib/voiceApi';
+import { generateVoice, getVoiceStatus, postVoice, prepareVoice, type VoiceStatus } from '@/lib/voiceApi';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 
 export const VOICE_MODELS: { id: VoiceModel; name: string; note: string }[] = [
@@ -24,10 +24,11 @@ export const SPEAKERS: { sid: number; title: string }[] = [
 
 export const setAiVoice = (mut: (a: AiVoice) => void) => updateOverlaySettings(s => mut(s.voice.ai));
 const mb = (n: number) => Math.round(n / 1e6);
+const sizeText = (n: number) => (n === 0 ? '0 MB' : n < 1e7 ? `${Math.max(0.1, n / 1e6).toFixed(1)} MB` : `${mb(n)} MB`);
 const POLL_MS = 1000;
 
-/** The AI voice part of the alerts page. */
-export function useAiVoice() {
+/** The AI voice part of 語音提醒. `texts`: the sentences whose files the page asks about. */
+export function useAiVoice(texts: () => string[]) {
     const status = ref<VoiceStatus | null>(null);
     const error = ref('');
     const ai = computed(() => overlaySettings.value.voice.ai);
@@ -41,7 +42,16 @@ export function useAiVoice() {
         }
     }
     let timer: ReturnType<typeof setInterval> | undefined;
-    const poll = () => { if (ai.value.on) void take(getVoiceStatus()); };
+    /** The sentences that have a file in the voice in use. */
+    const made = ref<ReadonlySet<string>>(new Set());
+    async function look() {
+        try {
+            const r = await prepareVoice('look', ai.value.made ?? picked.value, texts().slice(0, 500));
+            made.value = new Set(Object.keys(r.clips));
+        } catch { /* shown by the status */ }
+    }
+    const poll = () => { void take(getVoiceStatus()); if (ai.value.on) void look(); };
+    const picked = computed(() => pickedVoice(overlaySettings.value.voice));
     onMounted(() => { poll(); timer = setInterval(poll, POLL_MS); });
     onBeforeUnmount(() => clearInterval(timer));
 
@@ -55,7 +65,6 @@ export function useAiVoice() {
             error: s?.error ? `下載失敗：${s.error}` : '',
         };
     }));
-    const picked = computed(() => pickedVoice(overlaySettings.value.voice));
     /** The choice is not the voice in use. */
     const other = computed(() => !!ai.value.made && !sameVoice(ai.value.made, picked.value));
     /** The voice the reminders use. */
@@ -78,13 +87,20 @@ export function useAiVoice() {
     });
     const complete = computed(() => !other.value && !!status.value?.total && status.value.ready === status.value.total);
     const percent = computed(() => (status.value?.total ? Math.round(status.value.ready / status.value.total * 100) : 0));
+    const space = computed(() => {
+        const s = status.value?.space;
+        return s && {
+            total: sizeText(s.clipBytes + s.models + s.runtime), clips: `生成的語音（${s.clips} 個音檔）`, clipSize: sizeText(s.clipBytes),
+            models: sizeText(s.models), runtime: sizeText(s.runtime), any: s.clips > 0,
+        };
+    });
     return {
+        made, space, clear: () => take(postVoice('clear')),
         models, progress, percent,
         error: computed(() => error.value || (status.value?.error ? `生成失敗：${status.value.error}` : '')),
         /** All are there: the button makes them anew. */
         complete, other, inUse,
         canGenerate: computed(() => !!status.value?.total && !status.value.working && stateOf(ai.value.model)?.state === 'ready'),
-        turn: (on: boolean) => { setAiVoice(a => { a.on = on; }); poll(); },
         pick: (id: VoiceModel) => setAiVoice(a => { a.model = id; }),
         download: (id: VoiceModel) => { setAiVoice(a => { a.model = id; }); void take(postVoice('download', id)); },
         remove: (id: VoiceModel) => take(postVoice('delete', id)),

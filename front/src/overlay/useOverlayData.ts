@@ -19,7 +19,7 @@ import { activeCondition, buildDpsOverlay, resolveOverlayTarget, type DpsOverlay
 import { layoutOf } from '@/lib/overlayComponents';
 import { isOverlayState, OV, type OverlayState } from '@/lib/overlayProtocol';
 import { loadOverlaySettings, normalizeOverlaySettings, type AlertRule, type OverlaySettings } from '@/lib/overlaySettings';
-import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId } from '@/lib/overlaySections';
+import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId, type TextLook } from '@/lib/overlaySections';
 import { addBurstTones, addCastingTiles, addMechanicTiles, buildCcTiles, buildCooldownTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
 import { wsUrl } from '@/lib/runtimeEnv';
 import { createCooldownTracker } from '@/lib/skillCooldown';
@@ -77,6 +77,7 @@ export interface AlertItem {
     castKey: string;
     expireAt: number;
     loud?: boolean;
+    look?: TextLook;
 }
 
 /**
@@ -108,8 +109,8 @@ export function applyAlerts(o: {
     });
     if (added.length === 0 && kept.length === o.items.length) return o.items;
     return [...kept, ...added.map(f => ({
-        key: o.nextKey(), text: f.text, at: o.nowMs, ruleId: f.ruleId, actorId: f.actorId, castKey: f.castKey, loud: f.loud,
-        expireAt: o.nowMs + (ruleOf.get(f.ruleId)?.textKeep ?? 5) * 1000,
+        key: o.nextKey(), text: f.text, at: o.nowMs, ruleId: f.ruleId, actorId: f.actorId, castKey: f.castKey, loud: f.loud, look: f.look,
+        expireAt: o.nowMs + (f.look?.keep ?? ruleOf.get(f.ruleId)?.textKeep ?? 5) * 1000,
     }))];
 }
 

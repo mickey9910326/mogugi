@@ -25,10 +25,10 @@ export struct OsGeneral {
 export struct OsSize { options: [string], index: int, px: string, custom: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsNamed { key: string, label: string, on: bool }
-@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsDps { font: OsSize, rows: int, fewest: bool, most: bool, bg: OsBg, columns: [OsNamed], top: [OsNamed] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default))
 export struct OsPreview { w: length, h: length, layer: OvLayer }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsDps { font: OsSize, rows: int, fewest: bool, most: bool, bg: OsBg, columns: [OsNamed], top: [OsNamed], preview: OsPreview }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsLook {
     follow: int, follow-options: [string], title-on: bool, title-text: string, placeholder: string, size: OsSize, text: OsSize,
@@ -45,7 +45,7 @@ export struct OsNotice {
 export struct OsItem {
     key: string, block: string, icon-kind: string, icon: int, name: string, enabled: bool, open: bool, label: string, watch: [OsChip],
     music: bool, renew: int, renew-text: string, warn-sec: string, warn-hl: bool, gone-hl: bool, arcana: [OsChip], mate: [OsChip],
-    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool, ways: string, notices: [OsNotice], warn-at: string, warn-at-hint: string,
+    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool, ways: string, notices: [OsNotice], warn-at: string, warn-at-hint: string, jump: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
@@ -74,23 +74,29 @@ export struct OsEditor {
     sound-error: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsRule { id: string, enabled: bool, summary: string, open: bool, editor: OsEditor }
+export struct OsRule { id: string, enabled: bool, jump: bool, summary: string, open: bool, editor: OsEditor }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsFound { id: int, label: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsGeneralAlert { page: string, key: string, tag: string, icon-kind: string, icon: int, name: string, summary: string, on: bool }
+export struct OsReminder {
+    key: string, icon-kind: string, icon: int, name: string, when: string, on: bool, live: bool, message: string, hint: string, fixed: bool,
+    open: bool, jump: bool, named: bool, px: string, keep: string, loud: bool, own-color: bool, color: int, hex: string,
+    state: string, tone: int, sound-name: string, sound-error: string,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsSpace { total: string, clips: string, clip-size: string, models: string, runtime: string, any: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsVoiceModel { id: string, name: string, note: string, state: int, picked: bool, size: string, busy: string, error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAiVoice {
-    on: bool, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, progress: string, percent: int,
+    space: OsSpace, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, progress: string, percent: int,
     complete: bool, other: bool, in-use: string, can-generate: bool, error: string, making: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
-    frame-on: bool, ink: int, ink-hex: string, keep: string, general: [OsGeneralAlert],
+    frame-on: bool, ink: int, ink-hex: string, keep: string, rows: [OsReminder], preview: OsPreview, panel-summary: string, source: int, voice-summary: string,
     opacity: int, bg: int, hex: string, swatches: [OsColor], size: OsSize, voices: [string], voice: int, rate: int,
-    rate-text: string, volume: int, muted: bool, ai: OsAiVoice, kinds: [string], targets: [string], modes: [string], joins: [string],
+    rate-text: string, volume: int, ai: OsAiVoice, kinds: [string], targets: [string], modes: [string], joins: [string],
     rules: [OsRule], found: [OsFound], found-note: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -101,6 +107,11 @@ export struct OsRegion { id: string, label: string, sub: string, take: bool, pla
 export struct OsImport { open: bool, step: int, error: string, undone: bool, done: string, any: bool, rows: [OsRegion] }
 
 export global OverlayPage {
+    /// Where the thing a link led to stands in the window; the page scrolls there once.
+    in-out property <length> jump-to: -99999px;
+    in-out property <bool> panel-open;
+    in-out property <bool> voice-open: true;
+    in-out property <bool> space-open: true;
     in property <OsPage> page;
     in property <OsBar> bar;
     in property <OsGeneral> general;
@@ -110,6 +121,16 @@ export global OverlayPage {
     in property <OsAlerts> alerts;
     in property <OsExport> export-box;
     in property <OsImport> import-box;
+}
+
+/// Brings what it stands in into view, once.
+component Jump inherits Rectangle {
+    in property <bool> on;
+    property <bool> done;
+    width: 0px;
+    height: 0px;
+    // The page needs a moment to take its place.
+    Timer { interval: 80ms; running: root.on && !root.done; triggered => { root.done = true; OverlayPage.jump-to = root.absolute-position.y; } }
 }
 
 component Switch inherits Rectangle {
@@ -400,7 +421,6 @@ component Ticks inherits Row {
 component Dps inherits VerticalLayout {
     property <OsDps> d: OverlayPage.dps;
     spacing: 10px;
-    Label { text: "簡易戰鬥資訊"; font-size: Theme.lg; font-weight: 600; }
     Box {
         title: "外觀";
         resettable: true;
@@ -484,13 +504,23 @@ component SoundPick inherits VerticalLayout {
     if root.error != "": Dim { text: root.error; color: Theme.err; }
 }
 
+component RowLink inherits Text {
+    callback clicked;
+    color: Theme.share;
+    font-size: Theme.sm;
+    vertical-alignment: center;
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 /// The ways a CC item reminds; the sentences are edited in NoticeEdit below it.
 component NoticeWays inherits HorizontalLayout {
     in property <OsNotice> n;
     in property <string> item;
     spacing: 16px;
     Check { text: "文字"; checked: root.n.text; toggled(v) => { Act.pair("ovset.item", root.item, "notice." + root.n.key + ".text=" + (v ? "1" : "0")); } }
+    if root.n.text: RowLink { text: "文字提醒 ›"; clicked => { Act.pair("ovset.toRow", "text", root.n.target); } }
     Check { text: "語音"; checked: root.n.voice; toggled(v) => { Act.pair("ovset.item", root.item, "notice." + root.n.key + ".voice=" + (v ? "1" : "0")); } }
+    if root.n.voice: RowLink { text: "語音提醒 ›"; clicked => { Act.pair("ovset.toRow", "voice", root.n.target); } }
 }
 
 component NoticeEdit inherits VerticalLayout {
@@ -536,6 +566,7 @@ component Item inherits Rectangle {
     border-color: Theme.line;
     border-radius: 6px;
     background: Theme.bg;
+    Jump { x: 0; y: 0; on: root.it.jump; }
     VerticalLayout {
         Rectangle {
             height: 46px;
@@ -617,7 +648,7 @@ component Item inherits Rectangle {
             if root.it.notices.length == 3: NoticeEdit { n: root.it.notices[2]; item: root.it.key; }
             if root.it.notices.length == 3: Row { name: "出現提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
             if root.it.notices.length == 3: NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
-            if root.it.notices.length == 3: Dim { text: "內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。只在副本內提醒，文字外觀在「提醒」頁設定。"; wrap: word-wrap; }
+            if root.it.notices.length == 3: Dim { text: "內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。只在副本內提醒，文字外觀在「文字提醒」頁設定。"; wrap: word-wrap; }
             if root.faith: Row {
                 name: "顯示時機";
                 Check { text: "副本外也顯示"; checked: root.spoken.outside; toggled(v) => { Act.pair("ovset.check", "faith=outside", v ? "1" : "0"); } }
@@ -629,6 +660,7 @@ component Item inherits Rectangle {
                 Field { width: 65px; number: true; value: root.spoken.lead; edited(t) => { Act.pair("ovset.lead", root.speaker, t); } }
                 Value { text: "秒"; }
                 Btn { small: true; text: "試聽"; clicked => { Act.text("ovset.tryLead", root.speaker); } }
+                if root.spoken.voice: RowLink { text: "語音提醒 ›"; clicked => { Act.pair("ovset.toRow", "voice", root.speaker); } }
             }
             if (root.it.mechanic == 1 || root.faith) && root.spoken.voice: Row {
                 SoundPick { target: root.speaker; file: root.spoken.sound-name; error: root.spoken.sound-error; }
@@ -638,6 +670,7 @@ component Item inherits Rectangle {
                 name: "指定語音";
                 Check { text: "念出被指定的玩家"; checked: root.spoken.say-name; toggled(v) => { Act.pair("ovset.check", "safeRoom=sayName", v ? "1" : "0"); } }
                 Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryRoomName"); } }
+                if root.spoken.say-name: RowLink { text: "語音提醒 ›"; clicked => { Act.pair("ovset.toRow", "voice", "roomName"); } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -855,22 +888,23 @@ component Pinned inherits VerticalLayout {
     in property <bool> narrow;
     /// A taller preview scrolls by itself.
     in property <length> room;
-    property <OsSection> s: OverlayPage.section;
+    in property <string> title;
+    in property <OsPreview> preview;
     padding: 14px;
     padding-bottom: 10px;
     spacing: 10px;
     HorizontalLayout {
         spacing: 10px;
         if root.narrow: BackBtn { }
-        Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: root.title; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
     }
     Box {
         title: "預覽";
         view := ScrollView {
-            height: min(root.s.preview.h, root.room);
+            height: min(root.preview.h, root.room);
             content-width: self.visible-width;
-            content-height: root.s.preview.h;
-            Scene { width: view.visible-width; height: root.s.preview.h; layer: root.s.preview.layer; }
+            content-height: root.preview.h;
+            Scene { width: view.visible-width; height: root.preview.h; layer: root.preview.layer; }
         }
     }
 }
@@ -1048,9 +1082,11 @@ component Editor inherits Rectangle {
             name: "提醒方式";
             Line {
                 Check { text: "文字"; checked: root.e.text; toggled(v) => { root.set(v ? "text=1" : "text=0"); } }
+                if root.e.text: RowLink { text: "文字提醒 ›"; clicked => { Act.pair("ovset.toRow", "text", root.rule); } }
                 Check { text: "語音"; checked: root.e.voice; toggled(v) => { root.set(v ? "voice=1" : "voice=0"); } }
+                if root.e.voice: RowLink { text: "語音提醒 ›"; clicked => { Act.pair("ovset.toRow", "voice", root.rule); } }
                 if root.e.text: Check { text: "醒目"; checked: root.e.loud; toggled(v) => { root.set(v ? "loud=1" : "loud=0"); } }
-                Value { text: "都不勾：不提醒"; }
+                if !root.e.text && !root.e.voice: Value { text: "都不勾：不提醒"; }
             }
         }
         if root.e.text: Field-row {
@@ -1151,94 +1187,202 @@ component AiVoice inherits VerticalLayout {
     if root.v.error != "": Dim { text: root.v.error; color: Theme.err; wrap: word-wrap; }
 }
 
-component Alerts inherits VerticalLayout {
-    property <OsAlerts> a: OverlayPage.alerts;
-    spacing: 10px;
-    Label { text: "提醒"; font-size: Theme.lg; font-weight: 600; }
-    Box {
-        title: "面板";
-        FrameRow { name: "顯示外框"; frame: "alerts"; on: root.a.frame-on; }
-        Row { name: "不透明度"; Slide { target: "opacity"; value: root.a.opacity; step: 1; } }
-        Row {
-            name: "底色";
-            HorizontalLayout {
-                spacing: 6px;
-                for c in root.a.swatches: Rectangle {
-                    width: 23px;
-                    height: 28px;
-                    Rectangle {
-                        y: 4px; width: 20px; height: 20px; border-radius: 4px; background: Theme.rgb(c.color);
-                        border-width: c.color == root.a.bg ? 2px : 1px; border-color: c.color == root.a.bg || pick.has-hover ? Theme.accent : Theme.line;
-                        pick := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.color", "alerts", c.hex); } }
-                    }
-                }
-                ColorField {
-                    glyph: Mdi.eyedropper-variant;
-                    value: Theme.rgb(root.a.bg);
-                    hex: root.a.hex;
-                    picked(c) => { Act.pair("ovset.color", "alerts", c); }
-                }
-            }
-        }
-        SizeRow {
-            name: "文字大小";
-            size: root.a.size;
-            option(i) => { Act.pair("ovset.alertSet", "size", i); }
-            typed(t) => { Act.pair("ovset.alertSet", "px", t); }
-        }
-        Row { name: "文字顏色"; Swatch { value: Theme.rgb(root.a.ink); hex: root.a.ink-hex; picked(c) => { Act.pair("ovset.color", "alertText", c); } } }
-        Row {
-            name: "停留";
-            Field { width: 65px; number: true; value: root.a.keep; edited(t) => { Act.pair("ovset.alertSet", "keep", t); } }
-            Value { text: "秒（一般提醒）"; }
-        }
-    }
-    Box {
-        title: "語音";
-        Row {
-            name: "語音來源";
-            Choice { options: ["Windows 語音", "AI 語音"]; index: root.a.ai.on ? 1 : 0; picked(i) => { Act.int("ovset.voiceSource", i); } }
-        }
-        if root.a.ai.on: AiVoice { v: root.a.ai; }
-        Row {
-            name: root.a.ai.on ? "Windows 聲音" : "聲音";
-            FilterSelect {
-                width: 300px;
-                options: root.a.voices;
-                index: root.a.voice;
-                placeholder: "預設（中文）";
-                picked(i) => { Act.int("ovset.voiceName", i + 1); }
-            }
-        }
-        Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 6; maximum: 18; step: 1; shown: root.a.rate-text; } }
-        Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
-        Row { name: "靜音"; Switch { checked: root.a.muted; toggled(v) => { Act.pair("ovset.check", "muted", v ? "1" : "0"); } } }
-        if !root.a.ai.on: Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
-    }
-    Box {
-        title: "一般提醒";
-        Dim { text: "在 CC 項目裡勾選「文字」或「語音」就會列在這裡。"; wrap: word-wrap; }
-        for g in root.a.general: Rectangle {
-            height: 37px;
-            border-radius: Theme.radius;
-            background: go.has-hover ? Theme.surface-2 : transparent;
-            go := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.goto", g.page, g.key); } }
-            HorizontalLayout {
-                padding-left: 4px;
-                padding-right: 4px;
-                spacing: 8px;
-                Dim { width: 65px; text: g.tag; }
-                VerticalLayout { alignment: center; GameIcon { kind: g.icon-kind; id: g.icon; width: 26px; opacity: g.on ? 1 : 0.45; } }
-                Label { text: g.name; color: g.on ? Theme.text : Theme.dim; horizontal-stretch: 1; }
-                Dim { text: g.on ? g.summary : g.summary + "（項目已關閉）"; }
-                Icon { width: 16px; glyph: Mdi.chevron-right; color: Theme.dim; }
-            }
-        }
-        if root.a.general.length == 0: Dim { text: "還沒有一般提醒"; }
-    }
+/// The heading of a box that folds.
+component FoldHead inherits Rectangle {
+    in property <string> title;
+    in property <string> summary;
+    in property <bool> open;
+    callback toggled;
+    height: 28px;
+    Rectangle { x: -4px; width: parent.width + 8px; border-radius: Theme.radius; background: area.has-hover ? Theme.surface-2 : transparent; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
     HorizontalLayout {
         spacing: 8px;
-        Label { text: "進階提醒"; font-weight: 600; horizontal-stretch: 1; }
+        Icon { width: 16px; glyph: root.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
+        Label { text: root.title; font-weight: 600; }
+        Dim { text: root.open ? "" : root.summary; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+    }
+}
+
+/// One reminder of 文字提醒 or 語音提醒; its own settings open below it.
+component ReminderRow inherits Rectangle {
+    in property <OsReminder> r;
+    in property <bool> voice;
+    in property <string> panel-keep;
+    function set(change: string) { Act.pair("ovset.remind", root.r.key, change); }
+    property <bool> more: !root.voice || !root.r.fixed || !root.r.named;
+    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    Jump { x: 0; y: 0; on: root.r.jump; }
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 40px;
+            spacing: 8px;
+            VerticalLayout { alignment: center; IconBtn { size: 17px; enabled: root.more; glyph: root.r.open ? Mdi.menu-down : Mdi.chevron-right; tip: root.r.open ? "收合" : "這一列的設定"; clicked => { root.set("open"); } } }
+            VerticalLayout { alignment: center; Switch { checked: root.r.on; toggled(v) => { root.set(v ? "on=1" : "on=0"); } } }
+            VerticalLayout { alignment: center; GameIcon { kind: root.r.icon-kind; id: root.r.icon; width: 26px; opacity: root.r.on && root.r.live ? 1 : 0.45; } }
+            VerticalLayout {
+                width: 150px;
+                alignment: center;
+                Label { text: root.r.name; overflow: elide; color: root.r.on && root.r.live ? Theme.text : Theme.dim; }
+                Dim { text: root.r.when; overflow: elide; font-size: Theme.xs; }
+            }
+            if !root.r.fixed: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Field { value: root.r.message; placeholder: root.r.hint; edited(t) => { root.set("message=" + t); } }
+            }
+            if root.r.fixed: Dim { text: root.r.hint; horizontal-stretch: 1; overflow: elide; }
+            if root.r.state != "": Dim { text: root.r.state; font-size: Theme.xs; color: root.r.tone == 1 ? Theme.ok : root.r.tone == 2 ? Theme.accent : Theme.dim; }
+            if root.voice: VerticalLayout { alignment: center; IconBtn { size: 20px; glyph: Mdi.play-circle-outline; tip: "試聽"; clicked => { root.set("try"); } } }
+            RowLink { text: "原設定 ›"; clicked => { root.set("back"); } }
+        }
+        if root.r.open && root.voice && !root.r.named: HorizontalLayout {
+            padding-left: 72px;
+            SoundPick { target: root.r.key; file: root.r.sound-name; error: root.r.sound-error; }
+        }
+        if root.r.open && !root.voice: VerticalLayout {
+            padding-left: 72px;
+            spacing: 6px;
+            Row {
+                name: "文字顏色";
+                Choice { options: ["跟隨面板", "自訂"]; index: root.r.own-color ? 1 : 0; picked(i) => { root.set("ownColor=" + i); } }
+                if root.r.own-color: Swatch { value: Theme.rgb(root.r.color); hex: root.r.hex; picked(c) => { Act.pair("ovset.color", "remind=" + root.r.key, c); } }
+            }
+            Row {
+                name: "文字大小";
+                Field { width: 81px; number: true; value: root.r.px; placeholder: "跟隨面板"; edited(t) => { root.set("px=" + t); } }
+                Value { text: "px"; }
+            }
+            Row {
+                name: "停留";
+                Field { width: 81px; number: true; value: root.r.keep; placeholder: root.panel-keep; edited(t) => { root.set("keep=" + t); } }
+                Value { text: "秒"; }
+            }
+            Row { name: "醒目"; Switch { checked: root.r.loud; toggled(v) => { root.set(v ? "loud=1" : "loud=0"); } } Value { text: "放大並閃動"; } }
+        }
+    }
+}
+
+component ReminderList inherits Box {
+    in property <bool> voice;
+    property <OsAlerts> a: OverlayPage.alerts;
+    title: "提醒列表";
+    Dim { text: "在 CC、雜項或進階提醒裡勾選" + (root.voice ? "「語音」" : "「文字」") + "就會列在這裡。內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。"; wrap: word-wrap; }
+    for r in root.a.rows: ReminderRow { r: r; voice: root.voice; panel-keep: root.a.keep; }
+    if root.a.rows.length == 0: Dim { text: root.voice ? "還沒有語音提醒" : "還沒有文字提醒"; }
+}
+
+component TextReminders inherits VerticalLayout {
+    property <OsAlerts> a: OverlayPage.alerts;
+    spacing: 10px;
+    Box {
+        FoldHead { title: "面板"; summary: root.a.panel-summary; open: OverlayPage.panel-open; toggled => { OverlayPage.panel-open = !OverlayPage.panel-open; } }
+        if OverlayPage.panel-open: VerticalLayout {
+            spacing: 6px;
+            FrameRow { name: "顯示外框"; frame: "alerts"; on: root.a.frame-on; }
+            Row { name: "不透明度"; Slide { target: "opacity"; value: root.a.opacity; step: 1; } }
+            Row {
+                name: "底色";
+                HorizontalLayout {
+                    spacing: 6px;
+                    for c in root.a.swatches: Rectangle {
+                        width: 23px;
+                        height: 28px;
+                        Rectangle {
+                            y: 4px; width: 20px; height: 20px; border-radius: 4px; background: Theme.rgb(c.color);
+                            border-width: c.color == root.a.bg ? 2px : 1px; border-color: c.color == root.a.bg || pick.has-hover ? Theme.accent : Theme.line;
+                            pick := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.color", "alerts", c.hex); } }
+                        }
+                    }
+                    ColorField {
+                        glyph: Mdi.eyedropper-variant;
+                        value: Theme.rgb(root.a.bg);
+                        hex: root.a.hex;
+                        picked(c) => { Act.pair("ovset.color", "alerts", c); }
+                    }
+                }
+            }
+            SizeRow {
+                name: "文字大小";
+                size: root.a.size;
+                option(i) => { Act.pair("ovset.alertSet", "size", i); }
+                typed(t) => { Act.pair("ovset.alertSet", "px", t); }
+            }
+            Row { name: "文字顏色"; Swatch { value: Theme.rgb(root.a.ink); hex: root.a.ink-hex; picked(c) => { Act.pair("ovset.color", "alertText", c); } } }
+            Row {
+                name: "停留";
+                Field { width: 65px; number: true; value: root.a.keep; edited(t) => { Act.pair("ovset.alertSet", "keep", t); } }
+                Value { text: "秒（進階提醒各自設定）"; }
+            }
+        }
+    }
+    ReminderList { }
+}
+
+component SpaceRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> note;
+    in property <string> size;
+    in property <bool> can-clear;
+    height: 30px;
+    spacing: 8px;
+    Label { text: root.name; }
+    Dim { text: root.note; horizontal-stretch: 1; }
+    Value { text: root.size; color: Theme.text; }
+    Rectangle { width: 28px; if root.can-clear: ArmButton { y: 1px; fire => { Act.run("ovset.voiceClear"); } } }
+}
+
+component VoiceReminders inherits VerticalLayout {
+    property <OsAlerts> a: OverlayPage.alerts;
+    spacing: 10px;
+    Label { text: "語音提醒"; font-size: Theme.lg; font-weight: 600; }
+    Box {
+        FoldHead { title: "語音設定"; summary: root.a.voice-summary; open: OverlayPage.voice-open; toggled => { OverlayPage.voice-open = !OverlayPage.voice-open; } }
+        if OverlayPage.voice-open: VerticalLayout {
+            spacing: 6px;
+            Row {
+                name: "語音來源";
+                Choice { options: ["不使用語音", "Windows 語音", "AI 語音"]; index: root.a.source; picked(i) => { Act.int("ovset.voiceSource", i); } }
+            }
+            if root.a.source == 2: AiVoice { v: root.a.ai; }
+            if root.a.source > 0: Row {
+                name: root.a.source == 2 ? "Windows 聲音" : "聲音";
+                FilterSelect {
+                    width: 300px;
+                    options: root.a.voices;
+                    index: root.a.voice;
+                    placeholder: "預設（中文）";
+                    picked(i) => { Act.int("ovset.voiceName", i + 1); }
+                }
+            }
+            if root.a.source > 0: Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 6; maximum: 18; step: 1; shown: root.a.rate-text; } }
+            if root.a.source > 0: Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
+            if root.a.source == 1: Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
+            if root.a.source == 0: Dim { text: "不會念任何提醒，下面的設定會保留。"; wrap: word-wrap; }
+        }
+    }
+    Box {
+        FoldHead { title: "使用空間"; summary: "共 " + root.a.ai.space.total; open: OverlayPage.space-open; toggled => { OverlayPage.space-open = !OverlayPage.space-open; } }
+        if OverlayPage.space-open: VerticalLayout {
+            SpaceRow { name: root.a.ai.space.clips; size: root.a.ai.space.clip-size; can-clear: root.a.ai.space.any; }
+            SpaceRow { name: "模型"; size: root.a.ai.space.models; note: "在 AI 語音裡各自刪除"; }
+            SpaceRow { name: "執行元件"; size: root.a.ai.space.runtime; }
+            SpaceRow { name: "合計"; size: root.a.ai.space.total; }
+        }
+    }
+    ReminderList { voice: true; }
+}
+
+/// 進階提醒: reminders with conditions of their own, for text and voice alike.
+component Rules inherits VerticalLayout {
+    property <OsAlerts> a: OverlayPage.alerts;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "進階提醒"; font-size: Theme.lg; font-weight: 600; horizontal-stretch: 1; }
         Btn { small: true; text: "新增進階提醒"; clicked => { Act.run("ovset.addRule"); } }
     }
     Dim { text: "要同時看多個 CC，或每隔一段時間檢查時使用。"; wrap: word-wrap; }
@@ -1246,6 +1390,7 @@ component Alerts inherits VerticalLayout {
     for r in root.a.rules: Rectangle {
         border-width: 1px;
         border-color: Theme.line;
+        Jump { x: 0; y: 0; on: r.jump; }
         VerticalLayout {
             padding: 1px;
             Rectangle {
@@ -1569,14 +1714,20 @@ export component OverlayTab inherits Rectangle {
                 }
                 if !root.narrow || OverlayPage.page.detail: Rectangle {
                     horizontal-stretch: 1;
-                    property <bool> pinned: root.current >= 2 && root.current <= 7 && OverlayPage.section.preview.h > 0;
+                    property <bool> pinned: self.pin-view.h > 0;
+                    property <OsPreview> pin-view: root.current == 1 ? OverlayPage.dps.preview : root.current == 8 ? OverlayPage.alerts.preview
+                        : root.current >= 2 && root.current <= 7 ? OverlayPage.section.preview : { h: 0px };
                     head := Rectangle {
+                        property <OsPreview> parent-view: parent.pin-view;
                         x: 0;
                         y: 0;
                         width: 100%;
                         height: parent.pinned ? pin.preferred-height : 0px;
                         visible: parent.pinned;
-                        pin := Pinned { width: 100%; height: self.preferred-height; narrow: root.narrow; room: body.height * 0.4; }
+                        pin := Pinned {
+                            title: root.current == 1 ? "簡易戰鬥資訊" : root.current == 8 ? "文字提醒" : OverlayPage.section.title;
+                            preview: head.parent-view;
+                            width: 100%; height: self.preferred-height; narrow: root.narrow; room: body.height * 0.4; }
                         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     }
                     pane := ScrollView {
@@ -1595,11 +1746,20 @@ export component OverlayTab inherits Rectangle {
                             if root.current == 0: General {}
                             if root.current == 1: Dps {}
                             if root.current >= 2 && root.current <= 7: Section {}
-                            if root.current == 8: Alerts {}
+                            if root.current == 8: TextReminders {}
+                            if root.current == 9: VoiceReminders {}
+                            if root.current == 10: Rules {}
                         }
                         // A new page starts at its top.
                         property <int> page: root.current;
                         changed page => { self.content-y = 0; }
+                        property <length> jump-to: OverlayPage.jump-to;
+                        changed jump-to => {
+                            if (self.jump-to > -9999px) {
+                                self.content-y = max(min(0px, self.visible-height - self.content-height), min(0px, self.content-y - (self.jump-to - self.absolute-position.y) + 10px));
+                                OverlayPage.jump-to = -99999px;
+                            }
+                        }
                     }
                 }
             }

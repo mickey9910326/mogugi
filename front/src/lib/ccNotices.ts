@@ -1,4 +1,4 @@
-// 一般提醒: text and voice of the CC items, apart from the rules (進階提醒).
+// Text and voice of the CC items, apart from the rules (進階提醒).
 import type { EntityActor } from '@/eventActor';
 import { APPEAR_FRESH_SEC, type AlertFire } from './alertRules';
 import { activeCondition, outlasts } from './overlayModel';
@@ -82,7 +82,7 @@ export function createCcNotices() {
                     if (!n?.text && !n?.voice) return;
                     fires.push({
                         ruleId, actorId: h.id, sec: at, ...noticeWords(n, kind, section === 'ccParty', { name: h.name, cc: i.nameOf(item), label: item.label, sec: at }),
-                        voice: n.voice, showText: n.text, loud: false, sound: n.sound, castKey,
+                        voice: n.voice, showText: n.text, loud: !!n.textLook?.loud, look: n.textLook, sound: n.sound, castKey,
                     });
                 };
                 if (!cond) {

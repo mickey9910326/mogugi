@@ -2,15 +2,16 @@
 import { buildMemberGrid } from '@/lib/memberGrid';
 import { memberClassOf, type SectionLook } from '@/lib/overlayFrames';
 import type { Rect } from '@/lib/overlayLayout';
-import type { OverlaySettings } from '@/lib/overlaySettings';
+import { alertPx, type OverlaySettings } from '@/lib/overlaySettings';
 import {
     BALL_ITEM, DEFAULT_PAD, FAITH_ITEM, dpsFontPx, iconPx, itemKey, SAFE_ROOM_ITEM, textPx, dimOf, toneKeysOf, toneOf, WARCRY_PLAY_ITEM,
     type CcItem, type CcLook, type ToneKey, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
 import { addMechanicTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
-import { SAMPLE_NAMES, sampleField, sampleMemberTiles, sampleTiles } from '@/overlay/sampleData';
+import type { AlertItem } from '@/overlay/useOverlayData';
+import { sampleDps, SAMPLE_NAMES, sampleField, sampleMemberTiles, sampleTiles } from '@/overlay/sampleData';
 import { labelOf, rgba, sectionOf } from '@/overlay/sectionView';
-import { add, C, emptyLayer, fieldBox, gridBox, orbsBox, text, textWidth, tilesBox, type Box, type Layer } from '../overlayDraw';
+import { add, alertsBox, C, dpsBox, emptyLayer, fieldBox, gridBox, orbsBox, text, textWidth, tilesBox, type Box, type Layer } from '../overlayDraw';
 
 /** The box beside the settings of one frame, with room for its heading. */
 const SMALL = { width: 290, top: 30 };
@@ -139,6 +140,16 @@ export function pagePreview(s: OverlaySettings, section: SectionId, frames: read
     const parts = used.flatMap(f => frameParts(s, section, f, self, WIDE.width)
         .map(p => (used.length > 1 ? { ...p, caption: p.caption ?? f.name } : p)));
     return compose(parts, s.scale / 100, WIDE);
+}
+
+/** 簡易戰鬥資訊 as wide and with as many rows as in the overlay. */
+export const dpsPreview = (s: OverlaySettings, rows: number, width: number): Preview =>
+    compose([{ box: dpsBox(sampleDps(), s.dpsLook, rows, dpsFontPx(s.dpsLook), width, bgCss(s, s.dpsLook.bg)) }], s.scale / 100, WIDE);
+
+/** The text box with the given reminders, the first on top. */
+export function alertsPreview(s: OverlaySettings, items: Pick<AlertItem, 'text' | 'loud' | 'look'>[], width: number): Preview {
+    const list = items.map((x, i) => ({ ...x, key: -1 - i }) as AlertItem);
+    return compose([{ box: alertsBox(list, list.length, true, alertPx(s.alerts), width, rgba(s.alerts.bg, s.alerts.opacity), s.alerts.color) }], s.scale / 100, WIDE);
 }
 
 export function fieldPreview(s: OverlaySettings, id: 'rocks' | 'orbs', orbsWidth: number): Preview {

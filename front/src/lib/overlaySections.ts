@@ -33,7 +33,9 @@ export interface CcLook {
 export type NoticeKind = 'appear' | 'warn' | 'gone';
 export const NOTICE_KINDS: readonly NoticeKind[] = ['appear', 'warn', 'gone'];
 /** Empty messages use the built-in sentence. `sound`: a .wav on this machine played instead of the voice. */
-export interface CcNotice { text: boolean; voice: boolean; textMessage: string; voiceMessage: string; sound: string }
+/** How one reminder is written; what is absent follows the panel. */
+export interface TextLook { px?: number; color?: string; keep?: number; loud?: true }
+export interface CcNotice { text: boolean; voice: boolean; textMessage: string; voiceMessage: string; sound: string; textLook?: TextLook }
 export const emptyNotice = (): CcNotice => ({ text: false, voice: false, textMessage: '', voiceMessage: '', sound: '' });
 export interface CcItem {
     id: number; ids: number[]; enabled: boolean; label: string; icon: IconRef;
@@ -241,6 +243,16 @@ function burstFields(r: Record<string, unknown>, id: number): Pick<CcItem, 'tone
     return { ...(own.length ? { tones: Object.fromEntries(own) } : {}), ...(dims.length ? { dims: Object.fromEntries(dims) } : {}), ...(r.noneOff === true ? { noneOff: true as const } : {}) };
 }
 
+export function cleanTextLook(v: unknown): { textLook?: TextLook } {
+    const r = rec(v);
+    const own = color(r.color, '');
+    const textLook: TextLook = {
+        ...(typeof r.px === 'number' ? { px: int(r.px, 14, 10, 60) } : {}), ...(own ? { color: own } : {}),
+        ...(typeof r.keep === 'number' ? { keep: int(r.keep, 5, 1, 600) } : {}), ...(r.loud === true ? { loud: true as const } : {}),
+    };
+    return Object.keys(textLook).length ? { textLook } : {};
+}
+
 const message = (v: unknown): string => (typeof v === 'string' ? v : '');
 /** Keeps only what is set, so an item without reminders stays as it was before they existed. */
 export function cleanNotices(v: unknown): Pick<CcItem, 'notices'> {
@@ -249,9 +261,9 @@ export function cleanNotices(v: unknown): Pick<CcItem, 'notices'> {
         const r = rec(rec(v)[k]);
         const n: CcNotice = {
             text: bool(r.text, false), voice: bool(r.voice, false),
-            textMessage: message(r.textMessage), voiceMessage: message(r.voiceMessage), sound: message(r.sound),
+            textMessage: message(r.textMessage), voiceMessage: message(r.voiceMessage), sound: message(r.sound), ...cleanTextLook(r.textLook),
         };
-        if (n.text || n.voice || n.textMessage || n.voiceMessage || n.sound) out[k] = n;
+        if (n.text || n.voice || n.textMessage || n.voiceMessage || n.sound || n.textLook) out[k] = n;
     }
     return Object.keys(out).length ? { notices: out } : {};
 }

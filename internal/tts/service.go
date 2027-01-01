@@ -64,6 +64,15 @@ type Status struct {
 	Working bool   `json:"working"`
 	Held    bool   `json:"held"`
 	Error   string `json:"error,omitempty"`
+	Space   Space  `json:"space"`
+}
+
+// Space is what the voices take on disk, in bytes.
+type Space struct {
+	Clips     int   `json:"clips"`
+	ClipBytes int64 `json:"clipBytes"`
+	Models    int64 `json:"models"`
+	Runtime   int64 `json:"runtime"`
 }
 
 const (
@@ -158,7 +167,7 @@ func (s *Service) prune() {
 
 // Prepare names the files that exist and has the missing ones made.
 func (s *Service) Prepare(r Request) (Clips, error) {
-	if !r.valid() || (r.Who != "overlay" && r.Who != "settings") || len(r.Texts) > maxTexts {
+	if !r.valid() || (r.Who != "overlay" && r.Who != "settings" && r.Who != "look") || len(r.Texts) > maxTexts {
 		return Clips{}, fmt.Errorf("bad request")
 	}
 	out := Clips{Clips: map[string]string{}}
@@ -179,6 +188,10 @@ func (s *Service) Prepare(r Request) (Clips, error) {
 	}
 	r.Texts = kept
 	out.Ready = s.state[r.Model].State == "ready"
+	// Only asks what there is.
+	if r.Who == "look" {
+		return out, nil
+	}
 	s.want[r.Who] = r
 	s.wake()
 	return out, nil
@@ -281,10 +294,39 @@ func (s *Service) work() {
 	}
 }
 
-func (s *Service) Status() Status {
+func folder(dir string) (files int, size int64) {
+	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if i, err := d.Info(); err == nil {
+				files++
+				size += i.Size()
+			}
+		}
+		return nil
+	})
+	return files, size
+}
+
+func (s *Service) space() (sp Space) {
+	sp.Clips, sp.ClipBytes = folder(s.cacheDir())
+	_, sp.Models = folder(filepath.Join(s.dir, "models"))
+	_, sp.Runtime = folder(s.runtimeDir())
+	return sp
+}
+
+// Clear drops every file made; the player generates them again.
+func (s *Service) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Working: s.working && !s.sample, Error: s.lastErr}
+	s.run = nil
+	return os.RemoveAll(s.cacheDir())
+}
+
+func (s *Service) Status() Status {
+	sp := s.space()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := Status{Working: s.working && !s.sample, Error: s.lastErr, Space: sp}
 	for _, id := range []string{"kokoro", "melo", "matcha"} {
 		st.Models = append(st.Models, *s.state[id])
 	}

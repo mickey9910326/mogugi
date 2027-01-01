@@ -120,6 +120,11 @@ describe('texts', () => {
         expect(texts(false).map(t => t.text)).toEqual(['t3', 't2']);
         expect(texts(true).map(t => [t.text, t.pulse])).toEqual([['t2', 0], ['t3', 3]]);
     });
+    it('writes an alert in its own size and colour, a loud one twice as large', () => {
+        const items = [{ key: 1, text: 'a', look: { px: 20, color: '#010203' } }, { key: 2, text: 'b', loud: true, look: { px: 20 } }, { key: 3, text: 'c' }] as never;
+        const l = alertsBox(items, 3, true, 10, 200, 'rgba(0,0,0,0)', '#040506').layer.texts;
+        expect(l.map(t => [t.size, t.color])).toEqual([[20, 0x010203], [40, 0xffd75e], [10, 0x040506]]);
+    });
     it('cuts the name where the numbers of a row begin', () => {
         const rows = [{ id: '1', name: '甲', dps: 1, total: 2, share: 0.5, isSelf: true }, { id: '2', name: '乙', dps: 1, total: 2, share: 0.5, isSelf: false }];
         const look = { top: { boss: true, hpPct: true, hpLeft: true, time: true, partyDps: false }, columns: { dps: false, total: false, share: true } };

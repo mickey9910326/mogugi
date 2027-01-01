@@ -3,7 +3,9 @@ import { LicenseRequiredError } from './configApi';
 import type { VoicePick } from './overlaySettings';
 
 export interface VoiceModelStatus { id: string; state: 'missing' | 'downloading' | 'unpacking' | 'ready'; got: number; size: number; error?: string }
-export interface VoiceStatus { models: VoiceModelStatus[]; ready: number; total: number; working: boolean; held: boolean; error?: string }
+export interface VoiceStatus { models: VoiceModelStatus[]; ready: number; total: number; working: boolean; held: boolean; error?: string; space: VoiceSpace }
+/** Bytes on disk, and the number of files made. */
+export interface VoiceSpace { clips: number; clipBytes: number; models: number; runtime: number }
 /** `clips`: files by text. `left`: texts without one yet. `ready`: the model is there to make them. */
 export interface VoiceClips { clips: Record<string, string>; left: number; ready: boolean }
 
@@ -15,7 +17,7 @@ async function answer<T>(r: Response): Promise<T> {
 }
 
 export const getVoiceStatus = async (): Promise<VoiceStatus> => answer(await fetch('/api/voice'));
-export const postVoice = async (action: 'download' | 'delete', model: string): Promise<VoiceStatus> =>
+export const postVoice = async (action: 'download' | 'delete' | 'clear', model = ''): Promise<VoiceStatus> =>
     answer(await fetch(`/api/voice/${action}?model=${encodeURIComponent(model)}`, { method: 'POST' }));
 
 const post = (path: string, body: unknown) =>
@@ -25,7 +27,7 @@ const post = (path: string, body: unknown) =>
 export const generateVoice = async (v: VoicePick, again: boolean): Promise<VoiceStatus> =>
     answer(await post(`/api/voice/generate${again ? '?again=1' : ''}`, v));
 
-/** Names the files that exist. For the overlay only those of `auto` are made, and none during `hold`. */
-export async function prepareVoice(who: 'overlay' | 'settings', v: VoicePick, texts: string[], hold = false, auto: string[] = []): Promise<VoiceClips> {
+/** Names the files that exist. For the overlay only those of `auto` are made, and none during `hold`; `look` makes none. */
+export async function prepareVoice(who: 'overlay' | 'settings' | 'look', v: VoicePick, texts: string[], hold = false, auto: string[] = []): Promise<VoiceClips> {
     return answer(await post('/api/voice/prepare', { who, texts, hold, auto, ...v }));
 }

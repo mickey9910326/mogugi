@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { patchReminder, reminderRows, ROOM_NAME, type ReminderNames } from './reminders';
+import { defaultOverlaySettings, normalizeOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
+import { emptyNotice, SAFE_ROOM_ITEM } from '@/lib/overlaySections';
+
+const names: ReminderNames = { ccNameOf: id => `狀態${id}`, itemNameOf: (_s, it) => `項目${it.id}`, player: '甲' };
+const rule = (o: Partial<AlertRule> = {}): AlertRule => ({
+    id: 'r', enabled: true, kind: 'countdown', target: 'boss', ccId: 9, times: [30], every: 1, conds: [], join: 'and', text: true, textMessage: '',
+    voice: true, voiceMessage: '', textKeep: 5, loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false }, dungeonOnly: true, sound: '', ...o,
+});
+function quiet() {
+    const s = defaultOverlaySettings();
+    for (const sec of ['ccBoss', 'ccSelf', 'ccParty'] as const) for (const it of s[sec].items) delete it.notices;
+    s.misc.items = s.misc.items.filter(i => i.id === SAFE_ROOM_ITEM);
+    s.mechanics.safeRoom = { voice: false, lead: 10, sound: '', sayName: false };
+    return s;
+}
+
+describe('reminderRows', () => {
+    it('lists the reminders of each way with where they are set up', () => {
+        const s = quiet();
+        const it0 = s.ccSelf.items[0];
+        it0.notices = { warn: { ...emptyNotice(), voice: true, voiceMessage: '快 {秒}' }, gone: { ...emptyNotice(), text: true } };
+        it0.warnAt = [30, 10];
+        s.mechanics.safeRoom.voice = true;
+        s.rules = [rule()];
+        const key = `cc/ccSelf/${it0.id}`;
+        expect(reminderRows(s, 'text', names).map(r => [r.key, r.page, r.sample])).toEqual([
+            [`${key}/gone`, 'ccSelf', `項目${it0.id} 消失了`], ['r', 'rules', '甲 狀態9 剩 30 秒'],
+        ]);
+        const voice = reminderRows(s, 'voice', names);
+        expect(voice.map(r => [r.key, r.sample])).toEqual([[`${key}/warn`, '快 30'], ['safeRoom', '安全屋 10 秒'], ['r', '目標 狀態9 剩 30 秒']]);
+        expect(voice[0].when).toBe('自身 CC・剩 30、10 秒');
+    });
+
+    it('keeps a row that was just turned off', () => {
+        const s = quiet();
+        s.mechanics.safeRoom.sayName = true;
+        expect(reminderRows(s, 'voice', names).map(r => r.key)).toEqual([ROOM_NAME]);
+        patchReminder(s, ROOM_NAME, 'voice', { on: false });
+        expect(reminderRows(s, 'voice', names)).toEqual([]);
+        expect(reminderRows(s, 'voice', names, new Set([ROOM_NAME])).map(r => r.on)).toEqual([false]);
+    });
+});
+
+describe('patchReminder', () => {
+    it('writes words and looks where the reminder lives, and lets a look follow the panel again', () => {
+        const s = quiet();
+        const id = s.ccSelf.items[0].id;
+        const key = `cc/ccSelf/${id}/gone`;
+        patchReminder(s, key, 'text', { on: true });
+        patchReminder(s, key, 'text', { message: '沒了' });
+        patchReminder(s, key, 'text', { look: { px: 20, color: '#ff0000' } });
+        patchReminder(s, key, 'text', { look: { keep: 8, color: undefined } });
+        const saved = normalizeOverlaySettings(JSON.parse(JSON.stringify(s)));
+        expect(saved.ccSelf.items[0].notices?.gone).toEqual({ ...emptyNotice(), text: true, textMessage: '沒了', textLook: { px: 20, keep: 8 } });
+    });
+
+    it('keeps the time and the emphasis of a rule in its own fields', () => {
+        const s = quiet();
+        s.rules = [rule()];
+        patchReminder(s, 'r', 'text', { look: { loud: true } });
+        patchReminder(s, 'r', 'text', { look: { keep: 12 } });
+        patchReminder(s, 'r', 'text', { look: { px: 30 } });
+        patchReminder(s, 'r', 'text', { look: { keep: undefined } });
+        expect(normalizeOverlaySettings(JSON.parse(JSON.stringify(s))).rules[0]).toMatchObject({ loud: true, textKeep: 12, textLook: { px: 30 } });
+    });
+});

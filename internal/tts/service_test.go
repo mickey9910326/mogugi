@@ -143,6 +143,25 @@ func (f slowSpeaker) make(v Voice, text, file string) error {
 	return f.fakeSpeaker.make(v, text, file)
 }
 
+func TestClearAndLook(t *testing.T) {
+	s, made, _ := testService(t, "")
+	r := Request{Voice: melo, Who: "overlay", Texts: []string{"一", "二"}}
+	_, _ = s.Prepare(r)
+	_ = s.Generate(melo, false)
+	idle(t, s)
+	if sp := s.Status().Space; sp.Clips != 2 || sp.ClipBytes == 0 {
+		t.Fatal(sp)
+	}
+	if err := s.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := s.Prepare(Request{Voice: melo, Who: "look", Texts: []string{"一"}})
+	idle(t, s)
+	if st := s.Status(); c.Left != 1 || st.Space.Clips != 0 || st.Total != 2 || made.Load() != 2 {
+		t.Fatal(c, st)
+	}
+}
+
 func TestASampleIsNotTheWorkOfTheOverlay(t *testing.T) {
 	s, made, closed := testService(t, "")
 	s.open = func(string, string) (speaker, error) { return slowSpeaker{fakeSpeaker{made, closed, ""}}, nil }

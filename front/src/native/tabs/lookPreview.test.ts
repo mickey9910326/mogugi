@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultOverlaySettings } from '@/lib/overlaySettings';
 import { itemKey, type SectionId } from '@/lib/overlaySections';
 import { sectionOf } from '@/overlay/sectionView';
-import { fieldPreview, framePreview, pagePreview, type Preview } from './lookPreview';
+import { alertsPreview, dpsPreview, fieldPreview, framePreview, pagePreview, type Preview } from './lookPreview';
 
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
 
@@ -23,6 +23,24 @@ const inside = (p: Preview) => {
 };
 
 describe('look preview', () => {
+    it('draws the reminders in their own looks, and fits at the largest', () => {
+        const s = defaultOverlaySettings();
+        const p = alertsPreview(s, [{ text: '甲', look: { px: 20 } }, { text: '乙' }], 300);
+        expect(words(p)).toEqual(['甲', '乙']);
+        expect(p.layer.texts[0].size).not.toBe(p.layer.texts[1].size);
+        inside(p);
+        s.scale = 150;
+        inside(alertsPreview(s, [1, 2, 3, 4].map(n => ({ text: `第${n}句`, loud: true, look: { px: 60 } })), 300));
+    });
+    it('draws the rows of 簡易戰鬥資訊', () => {
+        const s = defaultOverlaySettings();
+        for (const scale of [100, 150]) {
+            s.scale = scale;
+            const p = dpsPreview(s, 5, 300);
+            expect(p.layer.texts.length).toBeGreaterThan(5);
+            inside(p);
+        }
+    });
     it.each(['ccBoss', 'ccSelf', 'ccParty', 'burst', 'misc', 'cooldown'] as const)('%s fits, at the largest sizes too', section => {
         for (const big of [false, true]) {
             const p = show(section, undefined, s => {

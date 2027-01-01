@@ -1,7 +1,7 @@
 import type { EntityActor } from '@/eventActor';
 import type { AlertKind, AlertRule } from './overlaySettings';
 import { activeCondition, outlasts } from './overlayModel';
-import { MUSIC_CC, TUAN_CC } from './overlaySections';
+import { MUSIC_CC, TUAN_CC, type TextLook } from './overlaySections';
 
 export interface AlertFire {
     ruleId: string;
@@ -12,6 +12,8 @@ export interface AlertFire {
     voice: boolean;
     showText: boolean;
     loud: boolean;
+    /** Of its own; absent = the panel's. */
+    look?: TextLook;
     /** The rule's own .wav; '' speaks `voiceText`. */
     sound: string;
     /** `${ruleId}:${actorId}:${DisableAt}` of the cast that fired; '' for periodic rules. */
@@ -129,7 +131,7 @@ export function createAlertTracker() {
                     fires.push({
                         ruleId: rule.id, actorId, sec: 0, text,
                         voiceText: spokenWords(rule, { sec: 0, name, cc: '' }),
-                        voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: '',
+                        voice: rule.voice, showText: rule.text, loud: rule.loud, look: rule.textLook, sound: rule.sound, castKey: '',
                     });
                     continue;
                 }
@@ -154,7 +156,7 @@ export function createAlertTracker() {
                     fires.push({
                         ruleId: rule.id, actorId, sec: 0, text,
                         voiceText: spokenWords(rule, { sec: 0, name, cc }),
-                        voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: key,
+                        voice: rule.voice, showText: rule.text, loud: rule.loud, look: rule.textLook, sound: rule.sound, castKey: key,
                     });
                     continue;
                 }
@@ -177,7 +179,7 @@ export function createAlertTracker() {
                     fires.push({
                         ruleId: rule.id, actorId, sec: t, text,
                         voiceText: spokenWords(rule, { sec, name, cc }),
-                        voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: key,
+                        voice: rule.voice, showText: rule.text, loud: rule.loud, look: rule.textLook, sound: rule.sound, castKey: key,
                     });
                 }
             }

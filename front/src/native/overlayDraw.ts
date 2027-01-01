@@ -143,12 +143,13 @@ export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, 
     if (!bottom) latest.reverse();
     let y = 0;
     for (const a of latest) {
-        const px = a.loud ? size * 2 : size;
+        const own = a.look?.px ?? size;
+        const px = a.loud ? own * 2 : own;
         const h = px * 1.4;
         if (y) y += 4;
         y += 2;
         for (const s of wrap(a.text, width - 16, t => textWidth(t, px, !!a.loud))) {
-            text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.loud ? C.loud : rgb(ink), pulse: a.loud ? a.key : 0 });
+            text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.look?.color ? rgb(a.look.color) : a.loud ? C.loud : rgb(ink), pulse: a.loud ? a.key : 0 });
             y += h;
         }
         y += 2;

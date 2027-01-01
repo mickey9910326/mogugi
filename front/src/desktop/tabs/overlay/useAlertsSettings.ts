@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { condNameMap } from '@/store';
 import { ccName } from '@/lib/util';
 import { fillMessage } from '@/lib/alertRules';
-import { pickedVoice, type AlertKind, type AlertRule, type AlertsOverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
+import { pickedVoice, type AlertKind, type AlertRule, type AlertsOverlaySettings, type VoicePick, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice } from '@/lib/voiceApi';
 import { createSpeechQueue } from '@/overlay/speechQueue';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
@@ -66,29 +66,30 @@ export function useAlertsSettings() {
     /** A sentence is being made by the AI voice, to be played once it is there. */
     const making = ref(false);
     let asked = 0;
-    async function clipOf(text: string, v: VoiceSettings, wanted: () => boolean): Promise<string> {
+    async function clipOf(text: string, v: VoicePick, wanted: () => boolean): Promise<string> {
         for (let i = 0; i < CLIP_TRIES && wanted(); i++) {
-            const r = await prepareVoice('settings', pickedVoice(v), [text]);
+            const r = await prepareVoice('settings', v, [text]);
             if (r.clips[text] || !r.left || !r.ready) return r.clips[text] ?? '';
             await new Promise(done => { setTimeout(done, CLIP_WAIT_MS); });
         }
         return '';
     }
-    const speak = (text: string, sound: string) => {
+    /** In the voice the reminders use; `choosing` in the one picked just now. */
+    const speak = (text: string, sound: string, choosing = false) => {
         queue.cancel();
         const mine = ++asked;
         const v = overlaySettings.value.voice;
         const play = (file: string) => queue.say(text, v, file ? { sound: file } : {});
         making.value = !sound && v.ai.on;
         if (!making.value) { play(sound); return; }
-        void clipOf(text, v, () => mine === asked).catch(() => '').then(file => {
+        void clipOf(text, (!choosing && v.ai.made) || pickedVoice(v), () => mine === asked).catch(() => '').then(file => {
             if (mine !== asked) return;
             making.value = false;
             play(file);
         });
     };
-    const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '') => {
-        speak(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), sound);
+    const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '', choosing = false) => {
+        speak(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), sound, choosing);
     };
     return { nameOf, rules, editing, addRule, patchRule, removeRule, voiceItems, preview, speak, making };
 }

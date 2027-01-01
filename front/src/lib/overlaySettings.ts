@@ -1,7 +1,7 @@
 import { normalizeMembers, type MemberFilter } from './memberFilter';
 import { loadSetting, saveSetting } from './settingsStorage';
 import {
-    defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
+    cleanTextLook, type TextLook, defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
     normalizeCooldownSection, normalizeDpsLook, normalizeFieldLook, normalizeOrbsLook, defaultOrbsLook, type OrbsLook, normalizeGeneral,
     DEFAULT_ALERT_COLOR, type SizeChoice,
     type CcSection as CcSectionData, type CcSectionId, type CooldownSection, type DpsLook, type FieldLook, type OverlayGeneral,
@@ -43,6 +43,8 @@ export interface AlertRule {
     textKeep: number;
     /** Shown large and highlighted. */
     loud: boolean;
+    /** Its own size and colour; absent = the panel's. */
+    textLook?: Pick<TextLook, 'px' | 'color'>;
     dismiss: AlertDismiss;
     dungeonOnly: boolean;
     /** Absolute path of a .wav played instead of the voice; '' speaks. Local to this machine. */
@@ -225,6 +227,7 @@ function normalizeRule(v: unknown): AlertRule | null {
         voiceMessage: typeof r.voiceMessage === 'string' ? r.voiceMessage : '',
         textKeep: intIn(r.textKeep, DEFAULT_TEXT_KEEP, 1, 600),
         loud: bool(r.loud, false),
+        ...cleanTextLook(r.textLook),
         dismiss: {
             condFails: bool(d.condFails, false),
             ccEnds: bool(d.ccEnds, false),

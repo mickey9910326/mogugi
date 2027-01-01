@@ -11,11 +11,11 @@ adopt! {
     OsGeneral { colors, columns, party, filtered };
     OsSize { options };
     OsNamed {};
-    OsDps { font, columns, top };
+    OsDps { font, columns, top, preview };
     OsLook { follow_options, size, text, names, preview };
     OsChip {};
     OsNotice {};
-    OsGeneralAlert {};
+    OsReminder {};
     OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
     OsPreview { layer };
@@ -30,8 +30,9 @@ adopt! {
     OsRule { editor };
     OsFound {};
     OsVoiceModel {};
-    OsAiVoice { models, speakers };
-    OsAlerts { swatches, size, general, voices, ai, kinds, targets, modes, joins, rules, found };
+    OsAiVoice { models, speakers, space };
+    OsSpace {};
+    OsAlerts { swatches, size, rows, preview, voices, ai, kinds, targets, modes, joins, rules, found };
     OsExport {};
     OsRegion {};
     OsImport { rows };
