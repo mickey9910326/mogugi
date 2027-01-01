@@ -179,6 +179,16 @@ func (u *UI) Run(ctx context.Context) error {
 	}
 }
 
+// keepWriting hides the errors of a log: the first one would end the copy of
+// the UI's stderr, and the UI ends when it cannot print. Without a console
+// stdout always fails.
+type keepWriting struct{ w io.Writer }
+
+func (k keepWriting) Write(p []byte) (int, error) {
+	_, _ = k.w.Write(p)
+	return len(p), nil
+}
+
 func (u *UI) once(ctx context.Context) error {
 	ctx, kill := context.WithCancel(ctx)
 	defer kill()
@@ -208,7 +218,7 @@ func (u *UI) once(ctx context.Context) error {
 	)
 	for try := 0; ; try++ {
 		cmd = exec.CommandContext(ctx, u.Path, args...)
-		cmd.Stderr = u.Log
+		cmd.Stderr = keepWriting{u.Log}
 		var err error
 		if in, err = cmd.StdinPipe(); err != nil {
 			return err
