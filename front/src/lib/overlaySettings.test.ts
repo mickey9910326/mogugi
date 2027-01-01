@@ -16,7 +16,7 @@ describe('defaults', () => {
         expect(d.dpsLook.font).toBe('m');
         expect(d.ccBoss.items.map(i => i.id)).toContain(323);
         expect(d.ccBoss.items.map(i => i.id)).not.toContain(516);
-        expect(d.burst.items.map(i => i.id)).toEqual([516, 900206, 803]);
+        expect(d.burst.items.map(i => i.id)).toEqual([516, 900206, 803, 900207]);
         expect(d.cooldown.items.map(i => i.skillId)).toEqual([59005, 59143, 59123, 59163]);
         expect(FONT_PX).toEqual({ s: 12, m: 14, l: 16 });
     });
@@ -249,12 +249,12 @@ describe('alert rule extras', () => {
 });
 
 describe('mechanics', () => {
-    const d = { enabled: true, voice: true, lead: 10, sound: '' };
+    const d = { voice: true, lead: 10, sound: '' };
     it('defaults and bounds', () => {
         expect(defaultOverlaySettings().mechanics.safeRoom).toEqual(d);
         const n = (safeRoom: object) => normalizeOverlaySettings({ mechanics: { safeRoom } }).mechanics.safeRoom;
         expect(n({ enabled: false, voice: false, lead: 99, sound: 'C:/a.wav' }))
-            .toEqual({ enabled: false, voice: false, lead: 60, sound: 'C:/a.wav' });
+            .toEqual({ voice: false, lead: 60, sound: 'C:/a.wav' });
         expect(n({ from: 15, lead: 0, sound: 3 })).toEqual({ ...d, lead: 1 });
     });
 });
@@ -263,7 +263,7 @@ describe('burst items', () => {
     it('drops unknown ids, adds missing ones, keeps saved settings', () => {
         const items = [{ id: 900206, enabled: false, label: '吼' }, { id: 680 }];
         const n = normalizeOverlaySettings({ burst: { items } }).burst.items;
-        expect(n.map(i => [i.id, i.enabled, i.label])).toEqual([[900206, false, '吼'], [516, true, '覺醒'], [803, true, '崩壞']]);
+        expect(n.map(i => [i.id, i.enabled, i.label])).toEqual([[900206, false, '吼'], [516, true, '覺醒'], [803, true, '崩壞'], [900207, true, '演奏中']]);
         expect(n[2]).toMatchObject({ icon: { kind: 'skill', id: 59005 }, warnHl: false, goneHl: false });
     });
 });

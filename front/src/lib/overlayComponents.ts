@@ -3,7 +3,7 @@ import type { ComponentId, OverlayLayout, OverlayState } from './overlayProtocol
 import type { OverlaySettings } from './overlaySettings';
 import { itemKey, unitId, type CcItem, type CooldownItem, type SectionId } from './overlaySections';
 
-export type ComponentKind = 'dps' | 'section' | 'unit' | 'group' | 'alerts' | 'timers' | 'field';
+export type ComponentKind = 'dps' | 'section' | 'unit' | 'group' | 'alerts' | 'field';
 
 export interface ComponentDef {
     id: ComponentId;
@@ -26,14 +26,13 @@ export const SECTION_ORDER: readonly SectionId[] = ['ccBoss', 'ccSelf', 'ccParty
 export const COMPONENT_NAMES: Record<SectionId | FixedId, string> = {
     dps: '簡易戰鬥資訊', ccBoss: 'BOSS CC', ccSelf: '自身 CC', ccParty: '隊伍 CC',
     cooldown: '技能冷卻', burst: '爆發提示', misc: '雜項', alerts: '提醒',
-    timers: '機制倒數', field: '機制方位',
+    field: '機制方位',
 };
 
-type FixedId = 'dps' | 'alerts' | 'timers' | 'field';
+type FixedId = 'dps' | 'alerts' | 'field';
 const FIXED: Record<FixedId, OverlayLayout> = {
     dps: { enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 },
     alerts: { enabled: false, anchor: 'tr', x: -765, y: 33, width: 320, maxRows: 4 },
-    timers: { enabled: true, anchor: 'center', x: 0, y: -200, width: 200, maxRows: 4 },
     field: { enabled: true, anchor: 'center', x: 330, y: -60, width: 440, maxRows: 1 },
 };
 const isFixedId = (id: ComponentId): id is FixedId => Object.hasOwn(FIXED, id);
@@ -45,9 +44,9 @@ const PRESET: Record<string, OverlayLayout> = {
         enabled: true, anchor: 'bl', x: 26, y: -175, width: 300, maxRows: 8,
         order: ['680', '192', '193', '1225', '1150', '1121', '63', '476', '1120', '1122'],
     },
-    burst: { enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1, order: ['900206', '516', '803'] },
+    burst: { enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1, order: ['900206', '900207', '516', '803'] },
     cooldown: { enabled: true, anchor: 'bl', x: 26, y: -38, width: 149, maxRows: 6, order: ['59005', '59143', '59123', '59163'] },
-    misc: { enabled: true, anchor: 'center', x: 0, y: -309, width: 123, maxRows: 1 },
+    misc: { enabled: true, anchor: 'center', x: 0, y: -309, width: 150, maxRows: 1 },
 };
 const UNIT: OverlayLayout = { enabled: true, anchor: 'tl', x: 0, y: 0, width: 120, maxRows: 1 };
 /** An id with no preset starts in the middle of the screen, where it is easy to find. */
@@ -91,7 +90,7 @@ export function componentsOf(
             });
         }
     }
-    return [fixed('dps'), ...sections, fixed('alerts'), fixed('timers'), fixed('field'), ...units];
+    return [fixed('dps'), ...sections, fixed('alerts'), fixed('field'), ...units];
 }
 
 export function layoutOf(id: ComponentId, stored: OverlayState['layout'] | undefined): OverlayLayout {

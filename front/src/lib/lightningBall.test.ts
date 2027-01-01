@@ -8,9 +8,9 @@ const here = () => false;
 it('shows the time and energy left until it bursts', () => {
     const b = createLightningBalls();
     b.apply(ball(1));
-    expect(b.rows(100, here)).toEqual([{ name: '雷電球 能量 100%', sec: 20, part: 1, calm: true }]);
+    expect(b.rows(100, here)).toEqual([{ id: 'b', left: 19.9, energy: 1 }]);
     b.apply(ball(0.4));
-    expect(b.rows(5000, here)).toMatchObject([{ name: '雷電球 能量 40%', sec: 15, part: 0.4 }]);
+    expect(b.rows(5000, here)).toMatchObject([{ id: 'b', left: 15, energy: 0.4 }]);
     b.apply(ball(0, true));
     expect(b.rows(5100, here)).toEqual([]);
 });

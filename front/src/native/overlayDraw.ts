@@ -6,7 +6,6 @@ import type { FieldView } from '@/lib/fieldMarks';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';
 import type { DpsLook } from '@/lib/overlaySections';
-import type { TimerRow } from '@/lib/safeRoom';
 import type { TileVM } from '@/lib/overlayTiles';
 import { formatDuration, humanReadableNumber } from '@/lib/util';
 import type { AlertItem } from '@/overlay/useOverlayData';
@@ -153,28 +152,6 @@ export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, 
             y += h;
         }
         y += 2;
-    }
-    const r = { l: 0, t: 0, w: width, h: y };
-    if (y) panelFirst(layer, r, bg);
-    return { h: y, ink: r, layer, keys: [] };
-}
-
-const TIMER_WARN_SEC = 10;
-
-export function timersBox(rows: TimerRow[], maxRows: number, size: number, width: number, bg: string): Box {
-    const layer = emptyLayer();
-    const h = size * LINE;
-    let y = 0;
-    for (const r of rows.slice(0, maxRows)) {
-        y += 3;
-        const warn = !r.calm && r.sec <= TIMER_WARN_SEC;
-        const sec = String(r.sec);
-        const w = Math.ceil(textWidth(sec, size, true, true) + 0.5);
-        text(layer, width - 8 - w, y, h, sec, size, { bold: true, mono: true, color: warn ? C.accent : C.text });
-        text(layer, 8, y, h, r.name, size, { w: Math.max(0, width - 22 - w), elide: true });
-        y += h;
-        rect(layer, { l: 8, t: y, w: (width - 16) * r.part, h: 3 }, warn ? C.accent : C.dim, 1, { radius: 1.5 });
-        y += 6;
     }
     const r = { l: 0, t: 0, w: width, h: y };
     if (y) panelFirst(layer, r, bg);

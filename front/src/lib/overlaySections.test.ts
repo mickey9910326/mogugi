@@ -26,7 +26,7 @@ describe('defaults', () => {
     it('burst', () => {
         const s = defaultCcSection('burst');
         expect(s.look).toEqual({ size: 'c', px: 52, text: 'm', tpx: 12, names: 'label', dim: 100, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
-        expect(s.items.map(i => [i.id, i.label, i.warnHl, i.goneHl])).toEqual([[516, '覺醒', false, false], [900206, '戰吼', false, false], [803, '崩壞', false, false]]);
+        expect(s.items.map(i => [i.id, i.label, i.warnHl, i.goneHl])).toEqual([[516, '覺醒', false, false], [900206, '戰吼', false, false], [803, '崩壞', false, false], [900207, '演奏中', false, false]]);
     });
     it('cooldown, dps, general', () => {
         const c = defaultCooldownSection();
@@ -113,8 +113,13 @@ describe('normalize', () => {
         expect(normalizeCcSection(null, 'ccSelf')).toEqual(defaultCcSection('ccSelf'));
         expect(normalizeCcSection({ items: [] }, 'ccSelf').items).toEqual([]);
     });
+    it('雜項 saved before the mechanics gets them, switched off ones stay off', () => {
+        const ids = (items: object[]) => normalizeCcSection({ items }, 'misc').items.map(i => [i.id, i.enabled]);
+        expect(ids([{ id: 680 }])).toEqual([[680, true], [907622, true], [952407, true]]);
+        expect(ids([{ id: 952407, enabled: false }])).toEqual([[952407, false], [907622, true]]);
+    });
     it('round-trips defaults', () => {
-        for (const id of ['ccBoss', 'ccSelf', 'ccParty', 'burst'] as const) {
+        for (const id of ['ccBoss', 'ccSelf', 'ccParty', 'burst', 'misc'] as const) {
             expect(normalizeCcSection(JSON.parse(JSON.stringify(defaultCcSection(id))), id)).toEqual(defaultCcSection(id));
         }
         expect(normalizeCooldownSection(JSON.parse(JSON.stringify(defaultCooldownSection())))).toEqual(defaultCooldownSection());

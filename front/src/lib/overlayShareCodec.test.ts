@@ -42,6 +42,17 @@ describe('overlayShareCodec', () => {
         expect(r.payload.settingsV).toBe(SETTINGS_VERSION);
     });
 
+    it('carries a fixed item only once it is changed', async () => {
+        const s = sample();
+        const plain = (await encodeShare(s, {})).length;
+        s.misc.items.find(i => i.id === 907622)!.enabled = false;
+        s.burst.items.find(i => i.id === 900207)!.label = '唱';
+        const code = await encodeShare(s, {});
+        expect(code.length).toBeGreaterThan(plain);
+        const r = await decodeShare(code);
+        expect(r.ok && [r.payload.settings.misc, r.payload.settings.burst]).toEqual([s.misc, s.burst]);
+    });
+
     it('exports a legacy cc record as ccBoss and never exports cc', async () => {
         const cc = { enabled: true, anchor: 'tr', x: -40, y: 60, width: 250, maxRows: 5 } as OverlayLayout;
         const r = await decodeShare(await encodeShare(sample(), { cc, dps: L.dps }));

@@ -3,7 +3,7 @@ import type { ComponentDef, ItemNamer } from '@/lib/overlayComponents';
 import { sectionItems } from '@/lib/overlayComponents';
 import { FONT_PX, type OverlaySettings } from '@/lib/overlaySettings';
 import {
-    DEFAULT_PAD, dpsFontPx, iconPx, itemKey, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
+    DEFAULT_PAD, dpsFontPx, iconPx, itemKey, MECHANIC_NAMES, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
 import type { Layouts } from '@/lib/overlayGroups';
 import { missingFrameRecords, parseFrame, sectionTitle, type SectionLook } from '@/lib/overlayFrames';
@@ -48,7 +48,7 @@ export function frameName(s: OverlaySettings, c: ComponentDef, layouts: Layouts)
 export function bgOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): string {
     if (c.kind === 'alerts') return rgba(s.alerts.bg, s.alerts.opacity);
     if (c.kind === 'dps') return panel(s.dpsLook.bg ?? s.general.bg);
-    if (c.kind === 'timers' || c.kind === 'field') return panel(s.general.bg);
+    if (c.kind === 'field') return panel(s.general.bg);
     return panel(frameLook(s, c, layouts).bg ?? s.general.bg);
 }
 
@@ -95,7 +95,7 @@ export const itemEnabled = (s: OverlaySettings, sec: SectionId, key: string): bo
 export const itemName: ItemNamer = (_sec, key, item) => {
     if ('skillId' in item) return skillNameMap.value[item.skillId] ?? key;
     if (condNameMap.value[item.id]) return ccName(condNameMap.value, item.id);
-    return item.label || key;
+    return MECHANIC_NAMES[item.id] ?? (item.label || key);
 };
 
 /** Live frames: dps and BOSS CC need a living boss; the dungeon sections need a dungeon. */

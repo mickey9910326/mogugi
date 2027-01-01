@@ -29,7 +29,7 @@ import { ownerCharacterName, condNameMap } from '@/store';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
-    DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, TEXT_PX,
+    BALL_ITEM, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX,
     type CcItem, type CcLook, type CcSectionId, type CooldownLook, type PanelBg, type SectionId, type SizePresets,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
@@ -48,7 +48,9 @@ const PAGES: { id: Page; label: string }[] = [
     { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
-const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動' };
+/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 雷電球 (icon and arcana only). */
+const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : 0);
+const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
 const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
@@ -182,7 +184,7 @@ export const overlay: TabSetup = active => {
                         if (cc) {
                 return section === 'burst' ? [] : cc.itemsOf(f.keys).map(it => {
                     const open = cc.openId.value === it.id;
-                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open };
+                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open, mechanic: mechanicOf(it.id) };
                     if (!open) return view;
                     return {
                         ...view, label: it.label,
@@ -378,8 +380,8 @@ export const overlay: TabSetup = active => {
         const f = found.value;
         const room = s.mechanics.safeRoom;
         return {
-            frameOn: frameOn('alerts'), fieldOn: frameOn('field'), timersOn: frameOn('timers'),
-            safeRoom: { enabled: room.enabled, voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) },
+            frameOn: frameOn('alerts'), fieldOn: frameOn('field'),
+            safeRoom: { voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) },
             opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
             sizes: labels(ALERT_SIZES), size: indexOf(ALERT_SIZES, s.alerts.fontSize),
             // The first entry is the default voice: the list shows it as the empty choice.
@@ -509,7 +511,7 @@ export const overlay: TabSetup = active => {
             else if (name === 'top') ctx.value.dps?.set(x => { x.top[key as keyof typeof x.top] = on; });
             else if (name === 'muted') setVoice(x => { x.muted = on; });
             else if (name === 'frame') setFrame(key, on);
-            else if (name === 'safeRoom') setSafeRoom(r => { r[key as 'enabled' | 'voice'] = on; });
+            else if (name === 'safeRoom') setSafeRoom(r => { r.voice = on; });
         },
         slide: ([target, v]: [string, string]) => {
             const n = Number(v);

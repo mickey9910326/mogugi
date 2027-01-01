@@ -2,8 +2,7 @@
 export const SAFE_ROOM_BOSS = 7615;
 export const SAFE_ROOM_RACE = 7622;
 const FIRST_AFTER = 8.4;
-export const SAFE_ROOM_PERIOD = 62.7;
-const PERIOD = SAFE_ROOM_PERIOD;
+const PERIOD = 62.7;
 /** Appearances this soon after the boss are the opening nine, not a safe room. */
 const OPENING = 5;
 /** A predicted one this far gone was missed. */
@@ -12,7 +11,6 @@ const MISSED = 3;
 export interface SafeRoomActor {
     id: string; raceId: number; appearAt?: number; maxLife?: number; life?: number; alive: boolean;
 }
-export interface TimerRow { name: string; sec: number; /** Bar left, 0..1. */ part: number; /** Never turns to the warning colour. */ calm?: boolean }
 
 export function createSafeRoom() {
     let bossId = '';
@@ -24,7 +22,7 @@ export function createSafeRoom() {
     const reset = () => { bossId = ''; attached = false; last = null; spoken = -Infinity; seen.clear(); };
 
     /** Null while nothing can be told; `speak` is true once per spawn, as `lead` is crossed. */
-    function step(actors: readonly SafeRoomActor[], now: number, lead: number): { remaining: number; speak: boolean } | null {
+    function step(actors: readonly SafeRoomActor[], now: number, lead: number): { bossId: string; remaining: number; speak: boolean } | null {
         let boss: SafeRoomActor | undefined;
         const rooms: SafeRoomActor[] = [];
         for (const a of actors) {
@@ -53,7 +51,7 @@ export function createSafeRoom() {
         // A real appearance moves the prediction by a second or so; that is the same spawn.
         const speak = remaining > 0 && remaining <= lead && next - spoken > PERIOD / 2;
         if (speak) spoken = next;
-        return { remaining, speak };
+        return { bossId, remaining, speak };
     }
 
     return { step, reset };

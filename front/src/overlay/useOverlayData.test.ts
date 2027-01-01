@@ -836,6 +836,7 @@ describe('applyAlerts', () => {
 
 describe('useOverlayData, casts and mechanics', () => {
     const ev = (e: object) => actorManager.value.onEvent(e as unknown as eventBase);
+    const room = () => tilesOf('misc', '907622');
     const me = (At: number) => ev({ EventId: 14, At, Id: 'me', Name: 'Me' });
     const burstOn = () => {
         const s = defaultOverlaySettings();
@@ -845,17 +846,24 @@ describe('useOverlayData, casts and mechanics', () => {
     const cast = (Id: string, SkillId: number) => ev({ EventId: 47, At: Math.floor(Date.now() / 1000), Id, SkillId, Ms: Date.now() });
     beforeEach(() => vi.setSystemTime(1_000_000_000));
 
-    it('shows a preparing tile while the owner starts 戰吼, the active one once on', async () => {
+    it('counts 演奏中 in its own tile, also while the last 戰吼 still runs', async () => {
         await mountHook();
         burstOn();
         appear('me', 8001, 100);
         me(100);
         cast('me', 10003);
         await tick(250);
-        expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'casting', sec: '10', label: '起唱中', faint: false }]);
+        expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'casting', sec: '10', label: '演奏中', faint: false }]);
+        expect(tilesOf('burst', '900206')).toEqual([]);
         ev({ EventId: 25, At: Math.floor(Date.now() / 1000), Id: 'me', Targets: ['me'], Stop: false });
         await tick(250);
         expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'warn' }]);
+        expect(tilesOf('burst', '900207')).toEqual([]);
+        await tick(5000);
+        cast('me', 10003);
+        await tick(250);
+        expect(tilesOf('burst', '900206')).toMatchObject([{ state: 'warn' }]);
+        expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'casting' }]);
     });
 
     it('counts 安全屋 down in a dungeon and speaks once', async () => {
@@ -864,12 +872,24 @@ describe('useOverlayData, casts and mechanics', () => {
         const now = Math.floor(Date.now() / 1000);
         appear('boss', 7615, now);
         await tick(250);
-        expect(data.timers.value).toMatchObject([{ name: '安全屋', sec: 9 }]);
+        expect(room()).toMatchObject([{ label: '安全屋', sec: '9', state: 'warn', hl: true }]);
         await tick(3000);
         expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(['安全屋 9 秒']);
         sessionMock.inDungeon.value = false;
         await tick(250);
-        expect(data.timers.value).toEqual([]);
+        expect(room()).toEqual([]);
+    });
+
+    it('speaks 安全屋 with its 雜項 item off', async () => {
+        await mountHook();
+        const s = defaultOverlaySettings();
+        s.misc.items.find(i => i.id === 907622)!.enabled = false;
+        fire(OV.settings, s);
+        sessionMock.inDungeon.value = true;
+        appear('boss', 7615, Math.floor(Date.now() / 1000));
+        await tick(1000);
+        expect(data.tiles.value.misc.has('907622')).toBe(false);
+        expect(speechMock.say).toHaveBeenCalledTimes(1);
     });
 
     it('ends 安全屋 when the boss vanishes alive, and never picks it up again', async () => {
@@ -878,27 +898,27 @@ describe('useOverlayData, casts and mechanics', () => {
         const At = () => Math.floor(Date.now() / 1000);
         appear('boss', 7615, At());
         await tick(12_000);
-        expect(data.timers.value).toMatchObject([{ name: '安全屋', sec: 60 }]);
+        expect(room()).toMatchObject([{ sec: '60', state: 'ok', hl: false, faint: false }]);
         ev({ EventId: 2, At: At(), Id: 'boss' });
         speechMock.say.mockClear();
         await tick(130_000);
-        expect(data.timers.value).toEqual([]);
+        expect(room()).toEqual([]);
         expect(speechMock.say).not.toHaveBeenCalled();
         // Left without a disappear packet, then back in.
         appear('boss2', 7615, At());
         await tick(5000);
-        expect(data.timers.value).toHaveLength(1);
+        expect(room()).toHaveLength(1);
         sessionMock.inDungeon.value = false;
         await tick(5000);
         sessionMock.inDungeon.value = true;
         await tick(130_000);
-        expect(data.timers.value).toEqual([]);
+        expect(room()).toEqual([]);
         appear('boss3', 7615, At());
         await tick(250);
-        expect(data.timers.value).toMatchObject([{ name: '安全屋', sec: 9 }]);
+        expect(room()).toMatchObject([{ label: '安全屋', sec: '9', state: 'warn', hl: true }]);
     });
 
-    it('shows a ball beside 安全屋, soonest first, until it bursts', async () => {
+    it('shows a ball beside 安全屋 until it bursts', async () => {
         await mountHook();
         sessionMock.inDungeon.value = true;
         const now = Date.now();
@@ -906,10 +926,12 @@ describe('useOverlayData, casts and mechanics', () => {
         appear('boss', 7615, At);
         ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Energy: 0.6 });
         await tick(250);
-        expect(data.timers.value.map(r => r.name)).toEqual(['安全屋', '雷電球 能量 60%']);
+        expect(tilesOf('misc', '952407')).toMatchObject([{ label: '60%', sec: '20', state: 'cooling', mask: 0.4 }]);
+        expect(room()).toHaveLength(1);
         ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Energy: 0, Gone: true });
         await tick(250);
-        expect(data.timers.value.map(r => r.name)).toEqual(['安全屋']);
+        expect(tilesOf('misc', '952407')).toEqual([]);
+        expect(room()).toHaveLength(1);
     });
 
     it('tells the rocks of 二王 from 53% life, then counts to their landing', async () => {

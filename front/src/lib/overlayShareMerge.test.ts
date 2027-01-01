@@ -284,9 +284,9 @@ describe('local sounds', () => {
     it.each([true, false])('a string from before the mechanics leaves them alone (position: %s)', position => {
         const own = defaultOverlaySettings();
         own.mechanics.safeRoom.voice = false;
-        const timers = { ...layoutOf('timers', {}), enabled: false };
-        const r = mergeImport(own, { timers }, { ...payload({}, sentSettings()), mechanics: false }, { alerts: { import: true, position } });
+        const field = { ...layoutOf('field', {}), enabled: false };
+        const r = mergeImport(own, { field }, { ...payload({}, sentSettings()), mechanics: false }, { alerts: { import: true, position } });
         expect(r.settings.mechanics.safeRoom.voice).toBe(false);
-        expect([r.saves.timers, r.removes]).toEqual([undefined, []]);
+        expect([r.saves.field, r.removes]).toEqual([undefined, []]);
     });
 });

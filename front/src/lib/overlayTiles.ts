@@ -1,8 +1,7 @@
 import type { EntityActor } from '@/eventActor';
-import { BARDSONG_CC_ID } from './bardsongTrack';
 import type { Casting } from './castLive';
 import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
-import { itemKey, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
+import { BALL_ITEM, itemKey, SAFE_ROOM_ITEM, WARCRY_PLAY_ITEM, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
 
@@ -85,20 +84,50 @@ export function buildCcTiles(sec: CcSection, i: {
     return out;
 }
 
-/** A preparing tile for each burst item being cast and not active yet. */
+/** 演奏中 counts beside the running 戰吼; 崩壞 shows its cast in its own tile until it is active. */
 export function addCastingTiles(map: Map<string, TileVM[]>, items: CcItem[], casting: Casting, holder: Holder): void {
     for (const item of items) {
         const key = itemKey(item);
         // Absent = the item is off or hidden.
         if (map.get(key)?.length !== 0) continue;
-        const warcry = item.ids.includes(BARDSONG_CC_ID) ? casting.warcry : null;
+        const warcry = item.id === WARCRY_PLAY_ITEM ? casting.warcry : null;
         const wave = casting.wave && item.ids.includes(WAVE_CC);
         if (warcry === null && !wave) continue;
-        const label = wave ? '施放中' : '起唱中';
+        const label = wave ? '施放中' : '演奏中';
         map.set(key, [{
             key, holderId: holder.id, holderName: holder.name, isSelf: holder.isSelf, label, itemLabel: label, fixedLabel: true,
             icon: item.icon, sec: wave ? '' : String(warcry), state: 'casting', hl: false, faint: false, mask: 0,
         }]);
+    }
+}
+
+/** What the mechanic items of 雜項 show; `left` is in seconds. */
+export interface Mechanics {
+    safeRoom: { bossId: string; left: number } | null;
+    balls: { id: string; left: number; /** 0..1 */ energy: number }[];
+}
+export const NO_MECHANICS: Mechanics = { safeRoom: null, balls: [] };
+
+/** 安全屋 counts down through the whole fight; 雷電球 shows its time on the icon and its energy below. */
+export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m: Mechanics, nameOf: (id: string) => string, tenths = false): void {
+    for (const item of items) {
+        const key = itemKey(item);
+        // Absent = the item is off or hidden.
+        if (!map.has(key)) continue;
+        const base = { key, icon: item.icon, itemLabel: item.label, isSelf: false, faint: false };
+        if (item.id === SAFE_ROOM_ITEM && m.safeRoom) {
+            const { bossId, left } = m.safeRoom;
+            const warn = left <= item.warnSec;
+            map.set(key, [{
+                ...base, holderId: bossId, holderName: nameOf(bossId), label: item.label, fixedLabel: false,
+                sec: cooldownText(left, tenths), state: warn ? 'warn' : 'ok', hl: warn && item.warnHl, mask: 0,
+            }]);
+        } else if (item.id === BALL_ITEM) {
+            map.set(key, m.balls.map(b => ({
+                ...base, holderId: b.id, holderName: nameOf(b.id), label: `${Math.round(b.energy * 100)}%`, fixedLabel: true,
+                sec: cooldownText(b.left, tenths), state: 'cooling', hl: false, mask: 1 - b.energy,
+            })));
+        }
     }
 }
 

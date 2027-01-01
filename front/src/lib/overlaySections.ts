@@ -55,6 +55,12 @@ export interface DpsLook {
 
 export const MUSIC_CC: readonly number[] = [680, 192, 193];
 export const TUAN_CC = 1124;
+/** 爆發提示: the time until the owner's 戰吼 starts to work, apart from 戰吼 itself; a made-up id. */
+export const WARCRY_PLAY_ITEM = 900207;
+/** 雜項 items that follow a boss mechanic instead of a CC; the ids are made up. */
+export const SAFE_ROOM_ITEM = 907622;
+export const BALL_ITEM = 952407;
+export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋', [BALL_ITEM]: '三四王雷電球' };
 
 const DEFAULT_PANEL = '#0e1013';
 const LABEL_MAX = 6;
@@ -124,11 +130,16 @@ export function defaultCcSection(id: CcSectionId): CcSection {
                 cc(1225, '倉鼠', { mateArcana: [1, 3, 4, 5, 6, 7, 8, 9, 10] }),
             ] };
         case 'misc':
-            return { look: { ...look, size: 'l' }, items: [cc(428, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false })] };
+            return { look: { ...look, size: 'l' }, items: [
+                cc(428, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
+                cc(SAFE_ROOM_ITEM, '安全屋', { icon: { kind: 'cc', id: 694 }, warnSec: 10, goneHl: false }),
+                cc(BALL_ITEM, '雷電球', { icon: { kind: 'skill', id: 30106 }, warnHl: false, goneHl: false }),
+            ] };
         case 'burst':
             return { look: { ...look, size: 'c', px: 52, dim: 100 }, items: [
                 cc(516, '覺醒', { warnHl: false, goneHl: false }), cc(900206, '戰吼', { warnHl: false, goneHl: false }),
                 cc(803, '崩壞', { icon: { kind: 'skill', id: 59005 }, warnHl: false, goneHl: false }),
+                cc(WARCRY_PLAY_ITEM, '演奏中', { icon: { kind: 'cc', id: 900206 }, warnHl: false, goneHl: false }),
             ] };
     }
 }
@@ -237,7 +248,16 @@ export function normalizeCcSection(v: unknown, id: CcSectionId): CcSection {
         kept = kept.filter(i => d.items.some(x => x.id === i.id));
         kept.push(...d.items.filter(x => !kept.some(i => i.id === x.id)));
     }
+    // The mechanics are always there, also in settings saved before they existed.
+    if (id === 'misc') kept.push(...d.items.filter(x => x.id in MECHANIC_NAMES && !kept.some(i => i.id === x.id)));
     return { look: normalizeCcLook(l, d.look), items: kept };
+}
+
+/** The items without the fixed ones left at their defaults, when reading them back adds those again. */
+export function itemsToShare(sec: CcSection, id: CcSectionId): CcItem[] {
+    const d = new Map(defaultCcSection(id).items.map(i => [i.id, JSON.stringify(i)]));
+    const items = sec.items.filter(i => !(i.id === WARCRY_PLAY_ITEM || i.id in MECHANIC_NAMES) || JSON.stringify(i) !== d.get(i.id));
+    return JSON.stringify(normalizeCcSection({ items }, id).items) === JSON.stringify(sec.items) ? items : sec.items;
 }
 
 /** `l`: a raw look object; `d`: the defaults for missing or invalid fields. */

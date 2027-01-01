@@ -37,7 +37,7 @@ export struct OsChip { id: int, label: string, on: bool }
 export struct OsItem {
     key: string, block: string, icon-kind: string, icon: int, name: string, enabled: bool, open: bool, label: string, watch: [OsChip],
     music: bool, renew: int, renew-text: string, warn-sec: string, warn-hl: bool, gone-hl: bool, arcana: [OsChip], mate: [OsChip],
-    secs: string, who: int,
+    secs: string, who: int, mechanic: int,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
@@ -63,10 +63,10 @@ export struct OsRule { id: string, enabled: bool, summary: string, open: bool, e
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsFound { id: int, label: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsSafeRoom { enabled: bool, voice: bool, lead: string, sound-name: string, sound-error: string }
+export struct OsSafeRoom { voice: bool, lead: string, sound-name: string, sound-error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
-    frame-on: bool, field-on: bool, timers-on: bool, safe-room: OsSafeRoom,
+    frame-on: bool, field-on: bool, safe-room: OsSafeRoom,
     opacity: int, bg: int, hex: string, swatches: [OsColor], sizes: [string], size: int, voices: [string], voice: int, rate: int,
     rate-text: string, volume: int, muted: bool, restorable: bool, kinds: [string], targets: [string], modes: [string], joins: [string],
     rules: [OsRule], found: [OsFound], found-note: string,
@@ -452,7 +452,7 @@ component Item inherits Rectangle {
                     }
                 }
                 VerticalLayout { alignment: center; IconBtn { size: 17px; glyph: Mdi.restore; tip: "重設這個項目的設定"; clicked => { root.set("reset"); } } }
-                VerticalLayout { alignment: center; ArmButton { fire => { root.set("remove"); } } }
+                if root.it.mechanic == 0: VerticalLayout { alignment: center; ArmButton { fire => { root.set("remove"); } } }
                 VerticalLayout { alignment: center; Switch { checked: root.it.enabled; toggled(v) => { root.set(v ? "enabled=1" : "enabled=0"); } } }
             }
         }
@@ -477,8 +477,8 @@ component Item inherits Rectangle {
                     pick := TipArea { tip: "更換圖示"; mouse-cursor: pointer; clicked => { root.set("icon"); } }
                 }
             }
-            if !root.cooldown: Row { name: "顯示文字"; Field { width: 115px; value: root.it.label; edited(t) => { root.set("label=" + t); } } }
-            if !root.cooldown: HorizontalLayout {
+            if !root.cooldown && root.it.mechanic != 2: Row { name: "顯示文字"; Field { width: 115px; value: root.it.label; edited(t) => { root.set("label=" + t); } } }
+            if !root.cooldown && root.it.mechanic == 0: HorizontalLayout {
                 spacing: 8px;
                 Dim { width: 97px; text: "監測 CC"; }
                 HorizontalLayout {
@@ -494,14 +494,14 @@ component Item inherits Rectangle {
                 if root.it.renew == 0: Btn { small: true; text: "＋ 指定 CC"; clicked => { root.set("renew"); } }
                 Value { text: "這個 CC 撐得過到期時間時不提醒"; }
             }
-            if !root.cooldown: Row {
+            if !root.cooldown && root.it.mechanic != 2: Row {
                 name: "到期提醒";
                 Value { text: "剩"; }
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
             }
-            if !root.cooldown: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } Soon {} }
-            if !root.cooldown: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } Soon {} }
+            if !root.cooldown && root.it.mechanic != 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } Soon {} }
+            if !root.cooldown && root.it.mechanic == 0: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } Soon {} }
             HorizontalLayout {
                 spacing: 8px;
                 Dim { width: 97px; text: "自身秘法"; vertical-alignment: top; }
@@ -878,12 +878,8 @@ component Alerts inherits VerticalLayout {
     Box {
         title: "機制";
         FrameRow { name: "機制方位"; frame: "field"; on: root.a.field-on; Value { text: "二王隕石與四王三球的位置"; } }
-        FrameRow { name: "機制倒數"; frame: "timers"; on: root.a.timers-on; Value { text: "四王安全屋、三四王雷電球"; } }
         Row {
-            name: "安全屋";
-            Switch { checked: root.a.safe-room.enabled; toggled(v) => { Act.pair("ovset.check", "safeRoom=enabled", v ? "1" : "0"); } }
-        }
-        Row {
+            name: "四王安全屋";
             Check { text: "語音"; checked: root.a.safe-room.voice; toggled(v) => { Act.pair("ovset.check", "safeRoom=voice", v ? "1" : "0"); } }
             Value { text: "提前幾秒念"; }
             Field { width: 65px; number: true; value: root.a.safe-room.lead; edited(t) => { Act.text("ovset.safeRoomLead", t); } }

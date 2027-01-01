@@ -25,7 +25,7 @@ export interface LayoutOps { saves: Record<string, OverlayLayout>; removes: stri
 export interface MergeResult extends LayoutOps { settings: OverlaySettings }
 
 /** Frames the 提醒 region carries. */
-const MECHANIC_IDS: readonly string[] = ['timers', 'field'];
+const MECHANIC_IDS: readonly string[] = ['field'];
 const ALERT_IDS: readonly string[] = ['alerts', ...MECHANIC_IDS];
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 const ANCHORS: readonly string[] = ['tl', 'tr', 'bl', 'br', 'center'];

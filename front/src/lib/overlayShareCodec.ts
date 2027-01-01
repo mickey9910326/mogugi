@@ -1,4 +1,5 @@
 import { defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
+import { itemsToShare } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
 import { deflateToBase64Url, inflateText } from './deflateText';
@@ -23,7 +24,7 @@ export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
 
 /**
  * What a share string carries of the rules and mechanics: no .wav paths, which belong to the
- * sender's machine, and default mechanics as {}, to keep the string within Discord's limit.
+ * sender's machine, and default mechanics as {} and fixed items left out, to keep the string within Discord's limit.
  */
 function shared(s: OverlaySettings) {
     const safeRoom = { ...s.mechanics.safeRoom, sound: '' };
@@ -31,6 +32,8 @@ function shared(s: OverlaySettings) {
     return {
         rules: s.rules.map(r => ({ ...r, sound: undefined })),
         mechanics: plain ? {} : { safeRoom: { ...safeRoom, sound: undefined } },
+        burst: { ...s.burst, items: itemsToShare(s.burst, 'burst') },
+        misc: { ...s.misc, items: itemsToShare(s.misc, 'misc') },
     };
 }
 

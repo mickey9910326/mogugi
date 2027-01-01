@@ -19,8 +19,9 @@ beforeEach(() => {
 });
 
 describe('the items of a CC page', () => {
-    it('雜項 starts with the 信念 item', () => {
-        expect(ids('misc')).toEqual([428]);
+    it('雜項 starts with the 信念 item and the mechanics', () => {
+        expect(ids('misc')).toEqual([428, 907622, 952407]);
+        expect(page('misc').nameOf(item('misc', 907622))).toBe('四王安全屋');
     });
 
     it('自動延續 is only for music CCs', () => {

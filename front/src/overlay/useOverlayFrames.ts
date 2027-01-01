@@ -12,7 +12,7 @@ import { useLayoutDrag } from './layoutDrag';
 import { usePendingLayouts } from './pendingLayouts';
 import { dropSpot, useTileDrag, type TileDragCtx } from './tileDrag';
 import { frameOfKey, planPlace, planTakeOut, type LayoutOp, type PlaceTarget } from '@/lib/overlayGroups';
-import { sampleAlerts, sampleDps, sampleField, sampleMemberTiles, sampleTiles, sampleTimers } from './sampleData';
+import { sampleAlerts, sampleDps, sampleField, sampleMemberTiles, sampleTiles } from './sampleData';
 import {
     frameLook, frameTitle, gateOpen, inOrder, itemEnabled, itemName, labelOf, sectionOf, sectionOrder,
     tilesFor,
@@ -72,7 +72,7 @@ export function useOverlayFrames(dom: StageDom) {
     const keysOf = (c: ComponentDef): string[] => (isPulled(c) ? membersOf(c)
         : orderOf(c.section!).filter(k => !detached.value.get(c.section!)?.has(k)));
 
-    const samples = { dps: sampleDps(), alerts: sampleAlerts(), timers: sampleTimers(), field: sampleField() };
+    const samples = { dps: sampleDps(), alerts: sampleAlerts(), field: sampleField() };
     interface FrameView { tiles: TileVM[]; live: boolean }
     // By-member party and cooldown frames are drawn as a grid, in the layout editor too.
     const isGridFrame = (c: ComponentDef) => {
@@ -84,7 +84,6 @@ export function useOverlayFrames(dom: StageDom) {
         for (const c of components.value) {
             if (c.kind === 'dps') out[c.id] = { tiles: [], live: data.dps.value.rows.length > 0 };
             else if (c.kind === 'alerts') out[c.id] = { tiles: [], live: data.alerts.value.length > 0 };
-            else if (c.kind === 'timers') out[c.id] = { tiles: [], live: data.timers.value.length > 0 };
             else if (c.kind === 'field') {
                 const { rocks, orbs } = data.field.value;
                 out[c.id] = { tiles: [], live: rocks.length + orbs.length > 0 };
@@ -269,7 +268,6 @@ export function useOverlayFrames(dom: StageDom) {
     const dpsVm = (c: ComponentDef) => (useSample(c) ? samples.dps : data.dps.value);
     const alertItems = (c: ComponentDef) => (useSample(c) ? samples.alerts : data.alerts.value);
 
-    const timerRows = (c: ComponentDef) => (useSample(c) ? samples.timers : data.timers.value);
     const fieldVm = (c: ComponentDef) => (useSample(c) ? samples.field : data.field.value);
 
     const editorComps = computed(() => ids.value.map(id => ({
@@ -279,7 +277,7 @@ export function useOverlayFrames(dom: StageDom) {
     return {
         settings, state, layouts, components, scale, viewport, editing, panelOpen, drag, rects, hostOf, start, undock,
         views, visible, tdrag, moveTile, endTile, cancelTile, tileDown, frameMove, frameUp, frameCancel, liftedIn, insertIn, ghost,
-        recallFrame, cycleAnchor, toggle, reset, lock, titleOf, lookOf, grids, flowTiles, dpsVm, alertItems, timerRows, fieldVm, editorComps,
+        recallFrame, cycleAnchor, toggle, reset, lock, titleOf, lookOf, grids, flowTiles, dpsVm, alertItems, fieldVm, editorComps,
         isPulled, useSample, layoutFor,
     };
 }

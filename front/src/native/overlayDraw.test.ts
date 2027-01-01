@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import type { TileVM } from '@/lib/overlayTiles';
-import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, panelColor, sweepPath, textWidth, tilesBox, timersBox, wrap, type TileStyle } from './overlayDraw';
+import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
 
 // Every letter is half as wide as the text is high.
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
@@ -53,15 +53,6 @@ describe('mechanics', () => {
         expect(b.layer.tiles[0]).toMatchObject({ border: -1, glow: false });
         expect(b.layer.rects.length).toBeGreaterThan(8);
         expect(b.layer.rects.every(r => r.color === 0xe0b040 && Math.min(r.w, r.h) === 2)).toBe(true);
-    });
-    it('shrinks a countdown bar and turns it warn within 10 s', () => {
-        const at = (sec: number, part: number) => timersBox([{ name: '安全屋', sec, part }], 4, 14, 200, bg);
-        expect(at(15, 1).layer.rects[1]).toMatchObject({ w: 184, color: 0x6b7280 });
-        expect(at(8, 0.5).layer.rects[1]).toMatchObject({ w: 92, color: 0xe8a33d });
-        expect(timersBox([], 4, 14, 200, bg).h).toBe(0);
-    });
-    it('keeps a calm countdown plain', () => {
-        expect(timersBox([{ name: '雷電球', sec: 5, part: 0.5, calm: true }], 4, 14, 200, bg).layer.rects[1].color).toBe(0x6b7280);
     });
     it('dots the four clocks before the rocks land, with the seconds once known', () => {
         const box = (sec: number | null) => fieldBox({ rocks: [], orbs: [], soon: { sec } }, 13, 440, bg, '#00ff00');
