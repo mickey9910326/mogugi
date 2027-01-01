@@ -1,5 +1,5 @@
 // Which sentences the overlay may speak, and the files made of them ahead of time.
-import { fillMessage } from '@/lib/alertRules';
+import { spokenWords } from '@/lib/alertRules';
 import { noticeWords, NOTICE_SECTIONS } from '@/lib/ccNotices';
 import { FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
 import type { OverlaySettings, VoiceSettings } from '@/lib/overlaySettings';
@@ -48,7 +48,7 @@ export function voiceTexts(s: OverlaySettings, n: VoiceNames): string[] {
         if (!r.enabled || !r.voice || r.sound) continue;
         const names = r.target === 'self' ? own : r.target === 'party' ? mates : r.target === 'all' ? [...own, ...mates] : [];
         for (const sec of r.kind === 'countdown' ? r.times : [0]) {
-            add(names, name => fillMessage(r.voiceMessage || r.textMessage, { sec, name, cc: n.ccNameOf(r.ccId) }, r.kind));
+            add(names, name => spokenWords(r, { sec, name, cc: n.ccNameOf(r.ccId) }));
         }
     }
     return [...plain, ...named].filter(t => t.trim()).slice(0, MAX_TEXTS);

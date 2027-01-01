@@ -57,6 +57,12 @@ export function fillMessage(
         .replaceAll('{秒}', kind === 'countdown' ? String(v.sec) : '');
 }
 
+/** What a rule says. Without words of its own the voice reads the text, with 目標 for the name of a boss. */
+export function spokenWords(r: Pick<AlertRule, 'kind' | 'target' | 'voiceMessage' | 'textMessage'>, v: { sec: number; name: string; cc: string }): string {
+    if (r.voiceMessage) return fillMessage(r.voiceMessage, v, r.kind);
+    return fillMessage(r.textMessage, r.target === 'boss' ? { ...v, name: '目標' } : v, r.kind);
+}
+
 function targetIds(rule: AlertRule, i: AlertStepInput): string[] {
     switch (rule.target) {
         case 'boss': return i.bossId ? [i.bossId] : [];
@@ -122,7 +128,7 @@ export function createAlertTracker() {
                     const text = fillMessage(rule.textMessage, { sec: 0, name, cc: '' }, 'periodic');
                     fires.push({
                         ruleId: rule.id, actorId, sec: 0, text,
-                        voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec: 0, name, cc: '' }, 'periodic') : text,
+                        voiceText: spokenWords(rule, { sec: 0, name, cc: '' }),
                         voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: '',
                     });
                     continue;
@@ -147,7 +153,7 @@ export function createAlertTracker() {
                     const text = fillMessage(rule.textMessage, { sec: 0, name, cc }, 'appear');
                     fires.push({
                         ruleId: rule.id, actorId, sec: 0, text,
-                        voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec: 0, name, cc }, 'appear') : text,
+                        voiceText: spokenWords(rule, { sec: 0, name, cc }),
                         voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: key,
                     });
                     continue;
@@ -170,7 +176,7 @@ export function createAlertTracker() {
                     const text = fillMessage(rule.textMessage, { sec, name, cc });
                     fires.push({
                         ruleId: rule.id, actorId, sec: t, text,
-                        voiceText: rule.voiceMessage ? fillMessage(rule.voiceMessage, { sec, name, cc }) : text,
+                        voiceText: spokenWords(rule, { sec, name, cc }),
                         voice: rule.voice, showText: rule.text, loud: rule.loud, sound: rule.sound, castKey: key,
                     });
                 }

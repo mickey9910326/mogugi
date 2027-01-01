@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityActor } from '@/eventActor';
 import type { AlertRule } from './overlaySettings';
-import { APPEAR_FRESH_SEC, createAlertTracker, fillMessage } from './alertRules';
+import { APPEAR_FRESH_SEC, createAlertTracker, fillMessage, spokenWords } from './alertRules';
 
 const OVERTURE = 1001;
 const TUAN = 680;
@@ -235,6 +235,14 @@ describe('alertRules', () => {
     });
 
     describe('messages', () => {
+        it('the voice says 目標 for a boss, unless its own words ask for the name', () => {
+            const v = { sec: 5, name: 'N', cc: 'C' };
+            const r = { kind: 'countdown', target: 'boss', voiceMessage: '', textMessage: '' } as const;
+            expect(spokenWords(r, v)).toBe('目標 C 剩 5 秒');
+            expect(spokenWords({ ...r, voiceMessage: '{名字} {秒}' }, v)).toBe('N 5');
+            expect(spokenWords({ ...r, target: 'self' }, v)).toBe('N C 剩 5 秒');
+        });
+
         it('voiceText falls back to the filled text sentence', () => {
             const t = createAlertTracker();
             const a = actors({ me: { [OVERTURE]: 130 } });

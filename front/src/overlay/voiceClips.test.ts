@@ -46,10 +46,10 @@ describe('voiceTexts', () => {
         expect(voiceTexts(s, names)).toEqual([]);
     });
 
-    it('fills the rules with each time; the name of a boss is not known beforehand', () => {
+    it('fills the rules with each time; a boss is 目標 unless the player asks for its name', () => {
         const s = quiet();
-        s.rules = [rule({}), rule({ target: 'boss' }), rule({ target: 'boss', voiceMessage: '{CC} {秒}', times: [5] })];
-        expect(voiceTexts(s, names)).toEqual(['我 狀態9 剩 30 秒', '我 狀態9 剩 10 秒', '狀態9 5']);
+        s.rules = [rule({}), rule({ target: 'boss', times: [5] }), rule({ target: 'boss', voiceMessage: '{名字} {秒}' })];
+        expect(voiceTexts(s, names)).toEqual(['我 狀態9 剩 30 秒', '我 狀態9 剩 10 秒', '目標 狀態9 剩 5 秒']);
     });
 });
 

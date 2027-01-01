@@ -28,6 +28,7 @@ import { useShareImport } from '@/desktop/tabs/overlay/useShareImport';
 import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import type { MemberKey } from '@/lib/memberFilter';
 import { ownerCharacterName, condNameMap } from '@/store';
+import { spokenWords } from '@/lib/alertRules';
 import { hasNotice, NOTICE_SECTIONS, noticeTemplate, noticeWords } from '@/lib/ccNotices';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
@@ -492,7 +493,7 @@ export const overlay: TabSetup = active => {
                 conds: r.conds.map((x, i) => ({ mode: indexOf(COND_MODES, x.mode), cc: cc(x.ccId, i) })),
                 join: indexOf(JOINS, r.join), text: r.text, voice: r.voice, loud: r.loud,
                 textMessage: r.textMessage, voiceMessage: r.voiceMessage, sentence: defaultSentence(r),
-                textHint: `可用 ${placeholders(r)}；留空用預設句`, voiceHint: `可用 ${placeholders(r)}`,
+                textHint: `可用 ${placeholders(r)}；留空用預設句`, voiceHint: `可用 ${placeholders(r)}${r.target === 'boss' ? '；留空時名字念「目標」' : ''}`,
                 keep: `${r.textKeep}`, condFails: r.dismiss.condFails, ccEnds: r.dismiss.ccEnds, replaced: r.dismiss.replaced,
                 dungeonOnly: r.dungeonOnly, ...soundView(r.id, r.sound),
             };
@@ -534,7 +535,7 @@ export const overlay: TabSetup = active => {
             case 'enabled': patch({ enabled: on }); break;
             case 'edit': c.editing.value = c.editing.value === id ? null : id; ccPick.value = ''; break;
             case 'remove': c.removeRule(id); break;
-            case 'preview': c.preview(r.voiceMessage || r.textMessage, r.ccId, r.kind, r.sound); break;
+            case 'preview': c.speak(spokenWords(r, { sec: 15, name: '測試', cc: c.nameOf(r.ccId) }), r.sound); break;
             case 'kind': patch(kindPatch(r, KINDS[i].value)); break;
             case 'target': patch({ target: TARGETS[i].value }); break;
             case 'cc': ccPick.value = ccPick.value === `${id}/${i}` ? '' : `${id}/${i}`; ccQuery.value = ''; break;
