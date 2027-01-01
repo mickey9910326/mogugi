@@ -70,6 +70,29 @@ component TileView {
     }
 }
 
+/// The renderer has no blur for texts: faint copies around one add up to a soft shadow.
+global Shadow {
+    out property <[{x: length, y: length, a: float}]> copies: [
+        { x: 0px, y: -1px, a: 0.03 }, { x: -2px, y: 1px, a: 0.03 }, { x: 2px, y: 1px, a: 0.03 }, { x: 0px, y: 3px, a: 0.03 },
+        { x: -1px, y: 0px, a: 0.07 }, { x: 1px, y: 0px, a: 0.07 }, { x: -1px, y: 2px, a: 0.07 }, { x: 1px, y: 2px, a: 0.07 },
+        { x: 0px, y: 0px, a: 0.12 }, { x: -1px, y: 1px, a: 0.12 }, { x: 1px, y: 1px, a: 0.12 }, { x: 0px, y: 2px, a: 0.12 },
+        { x: 0px, y: 1px, a: 0.19 },
+    ];
+    out property <[{x: length, y: length, a: float}]> none: [];
+}
+
+component Line inherits Text {
+    in property <OvText> t;
+    in property <float> grow;
+    text: root.t.text;
+    font-family: root.t.mono ? Theme.num-font : Theme.font;
+    font-weight: root.t.bold ? 700 : 400;
+    font-size: root.t.size * root.grow;
+    horizontal-alignment: root.t.center ? center : left;
+    vertical-alignment: center;
+    overflow: root.t.elide ? elide : clip;
+}
+
 component TextView {
     in property <OvText> t;
     /// A loud alert grows for a moment, three times.
@@ -88,20 +111,11 @@ component TextView {
     width: root.t.w;
     height: root.t.h;
     opacity: root.t.alpha;
-    for dark in root.t.shadow ? [true, false] : [false]: Text {
-        x: dark ? 1px : 0px;
-        y: dark ? 1px : 0px;
-        width: root.width;
-        height: root.height;
-        text: root.t.text;
-        color: dark ? #000000cc : Theme.rgb(root.t.color);
-        font-family: root.t.mono ? Theme.num-font : Theme.font;
-        font-weight: root.t.bold ? 700 : 400;
-        font-size: root.t.size * root.grow;
-        horizontal-alignment: root.t.center ? center : left;
-        vertical-alignment: center;
-        overflow: root.t.elide ? elide : clip;
+    for c in root.t.shadow ? Shadow.copies : Shadow.none: Line {
+        x: c.x; y: c.y; width: root.width; height: root.height;
+        t: root.t; grow: root.grow; color: black.with-alpha(c.a);
     }
+    Line { width: root.width; height: root.height; t: root.t; grow: root.grow; color: Theme.rgb(root.t.color); }
 }
 
 export component LayerView {
