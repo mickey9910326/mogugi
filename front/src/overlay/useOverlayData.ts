@@ -12,7 +12,7 @@ import { castingNow } from '@/lib/castLive';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
 import { createLightningBalls } from '@/lib/lightningBall';
 import { createRocksSoon, ROCK_BOSS } from '@/lib/rocksSoon';
-import { createSafeRoom, SAFE_ROOM_BOSS, SAFE_ROOM_RACE, type SafeRoomActor, type TimerRow } from '@/lib/safeRoom';
+import { createSafeRoom, SAFE_ROOM_BOSS, SAFE_ROOM_PERIOD, SAFE_ROOM_RACE, type SafeRoomActor, type TimerRow } from '@/lib/safeRoom';
 import { ARCANA_BY_SKILL } from '@/lib/arcanaTable';
 import { activeCondition, buildDpsOverlay, resolveOverlayTarget, type DpsOverlayVM } from '@/lib/overlayModel';
 import { layoutOf } from '@/lib/overlayComponents';
@@ -144,6 +144,8 @@ export function useOverlayData(): OverlayData {
     let timerSig = '[]';
     let fieldSig = JSON.stringify(EMPTY_FIELD);
     let wasInDungeon = false;
+    /** When a dungeon was last left: a boss from before that is over. */
+    let leftAt = -Infinity;
     let alertKey = 0;
     // null until the main window announces; '' means all targets.
     let announced: string | null = null;
@@ -281,7 +283,7 @@ export function useOverlayData(): OverlayData {
 
         // The latest boss, whatever the main window has selected.
         const latest = titleBoss({ selected: null, actors: real, isBoss: isBossRace });
-        const bossDead = !!latest && !isAlive(latest);
+        const bossDead = !!latest && !inFight(latest);
         // Filtered after the tracker has stepped, so nothing held back here is caught up later.
         announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all') && inPlay(f, bossDead)), step);
     }
@@ -302,13 +304,16 @@ export function useOverlayData(): OverlayData {
         return a.goneAt !== null || !isAlive(a) ? null : { life: a.lifeAt(null), max: a.maxLife };
     }
 
+    /** A failed try takes the boss away without a death. */
+    const inFight = (a: EntityActor) => isAlive(a) && a.goneAt === null && (a.appearAt ?? 0) >= leftAt;
+
     function resetMarks() { fieldMarks.reset(); rocksSoon.reset(); balls.reset(); }
 
     function fieldView(now: number): FieldView {
         const view = fieldMarks.view(now, orbLife);
         const boss = titleBoss({ selected: null, actors: actorManager.value.entityMap, isBoss: isBossRace });
         const life = boss?.lifeAt(null);
-        const near = boss?.raceId === ROCK_BOSS && isAlive(boss) && life !== undefined && boss.maxLife
+        const near = boss?.raceId === ROCK_BOSS && inFight(boss) && life !== undefined && boss.maxLife
             ? { id: boss.id, pct: life / boss.maxLife * 100 } : null;
         const soon = rocksSoon.step(near, view.rocks.length > 0, now * 1000);
         return soon ? { ...view, soon } : view;
@@ -323,7 +328,7 @@ export function useOverlayData(): OverlayData {
         am.balls.splice(0).forEach(balls.apply);
         const dungeon = session.inDungeon.value;
         // Leaving drops the marks, so a quick return does not bring them back.
-        if (!dungeon && wasInDungeon) resetMarks();
+        if (!dungeon && wasInDungeon) { resetMarks(); leftAt = Math.floor(now); }
         wasInDungeon = dungeon;
         setField(dungeon ? fieldView(now) : EMPTY_FIELD);
 
@@ -340,7 +345,7 @@ export function useOverlayData(): OverlayData {
         const actors: SafeRoomActor[] = [];
         for (const a of Object.values(am.entityMap)) {
             if (a.raceId !== SAFE_ROOM_BOSS && a.raceId !== SAFE_ROOM_RACE) continue;
-            actors.push({ id: a.id, raceId: a.raceId, appearAt: a.appearAt, life: a.lifeAt(null), maxLife: a.maxLife, alive: isAlive(a) });
+            actors.push({ id: a.id, raceId: a.raceId, appearAt: a.appearAt, life: a.lifeAt(null), maxLife: a.maxLife, alive: inFight(a) });
         }
         const next = safeRoom.step(actors, now, cfg.lead);
         if (!next) return null;
@@ -348,7 +353,7 @@ export function useOverlayData(): OverlayData {
             speech.say(`安全屋 ${Math.ceil(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
         }
         const left = Math.max(0, next.remaining);
-        return left > cfg.from ? null : { name: '安全屋', sec: Math.ceil(left), part: Math.round(left / cfg.from * 100) / 100 };
+        return { name: '安全屋', sec: Math.ceil(left), part: Math.round(left / SAFE_ROOM_PERIOD * 100) / 100 };
     }
 
     // In a dungeon a dead boss ends all reminders until the next one appears.

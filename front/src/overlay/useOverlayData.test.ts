@@ -872,6 +872,32 @@ describe('useOverlayData, casts and mechanics', () => {
         expect(data.timers.value).toEqual([]);
     });
 
+    it('ends 安全屋 when the boss vanishes alive, and never picks it up again', async () => {
+        await mountHook();
+        sessionMock.inDungeon.value = true;
+        const At = () => Math.floor(Date.now() / 1000);
+        appear('boss', 7615, At());
+        await tick(12_000);
+        expect(data.timers.value).toMatchObject([{ name: '安全屋', sec: 60 }]);
+        ev({ EventId: 2, At: At(), Id: 'boss' });
+        speechMock.say.mockClear();
+        await tick(130_000);
+        expect(data.timers.value).toEqual([]);
+        expect(speechMock.say).not.toHaveBeenCalled();
+        // Left without a disappear packet, then back in.
+        appear('boss2', 7615, At());
+        await tick(5000);
+        expect(data.timers.value).toHaveLength(1);
+        sessionMock.inDungeon.value = false;
+        await tick(5000);
+        sessionMock.inDungeon.value = true;
+        await tick(130_000);
+        expect(data.timers.value).toEqual([]);
+        appear('boss3', 7615, At());
+        await tick(250);
+        expect(data.timers.value).toMatchObject([{ name: '安全屋', sec: 9 }]);
+    });
+
     it('shows a ball beside 安全屋, soonest first, until it bursts', async () => {
         await mountHook();
         sessionMock.inDungeon.value = true;

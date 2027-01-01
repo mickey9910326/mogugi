@@ -2,7 +2,8 @@
 export const SAFE_ROOM_BOSS = 7615;
 export const SAFE_ROOM_RACE = 7622;
 const FIRST_AFTER = 8.4;
-const PERIOD = 62.7;
+export const SAFE_ROOM_PERIOD = 62.7;
+const PERIOD = SAFE_ROOM_PERIOD;
 /** Appearances this soon after the boss are the opening nine, not a safe room. */
 const OPENING = 5;
 /** A predicted one this far gone was missed. */

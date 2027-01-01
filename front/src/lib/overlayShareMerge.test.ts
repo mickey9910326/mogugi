@@ -276,10 +276,10 @@ describe('local sounds', () => {
         const sent = sentSettings();
         sent.rules[0].sound = 'D:/theirs.wav';
         sent.rules[1].sound = 'D:/theirs.wav';
-        sent.mechanics.safeRoom = { ...sent.mechanics.safeRoom, from: 30, sound: 'D:/theirs.wav' };
+        sent.mechanics.safeRoom = { ...sent.mechanics.safeRoom, lead: 30, sound: 'D:/theirs.wav' };
         const r = mergeImport(own, {}, payload({}, sent), only('alerts')).settings;
         expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
-        expect(r.mechanics.safeRoom).toMatchObject({ from: 30, sound: 'C:/room.wav' });
+        expect(r.mechanics.safeRoom).toMatchObject({ lead: 30, sound: 'C:/room.wav' });
     });
     it.each([true, false])('a string from before the mechanics leaves them alone (position: %s)', position => {
         const own = defaultOverlaySettings();

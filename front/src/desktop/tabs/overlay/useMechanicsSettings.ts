@@ -17,11 +17,9 @@ export const setSound = (target: string, path: string) => updateOverlaySettings(
 
 export const setSafeRoom = (mut: (r: SafeRoomSettings) => void) => updateOverlaySettings(s => mut(s.mechanics.safeRoom));
 
-const SECONDS = { from: [5, 60], lead: [1, 60] } as const;
-export function setSafeRoomSeconds(key: keyof typeof SECONDS, raw: string) {
+export function setSafeRoomLead(raw: string) {
     const n = Math.round(Number(raw));
-    const [lo, hi] = SECONDS[key];
-    if (raw.trim() && Number.isFinite(n)) setSafeRoom(r => { r[key] = Math.min(hi, Math.max(lo, n)); });
+    if (raw.trim() && Number.isFinite(n)) setSafeRoom(r => { r.lead = Math.min(60, Math.max(1, n)); });
 }
 
 /** Whether a frame of the overlay is shown; the switch lives in its layout. */

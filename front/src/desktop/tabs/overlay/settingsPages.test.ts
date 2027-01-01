@@ -12,7 +12,7 @@ import { setVoice, useAlertsSettings } from './useAlertsSettings';
 import { useCooldownSettings } from './useCooldownSettings';
 import { useDpsSettings } from './useDpsSettings';
 import { resetBg, resetColors, set, setScale, setTenths } from './useGeneralSettings';
-import { SAFE_ROOM, setSafeRoomSeconds, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
+import { SAFE_ROOM, setSafeRoomLead, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
 import { useMemberFilter } from './useMemberFilter';
 import { ruleSummary } from './ruleSummary';
 
@@ -160,10 +160,11 @@ describe('機制與外框', () => {
     });
 
     it('the safe room seconds are whole and limited; an empty field changes nothing', () => {
-        setSafeRoomSeconds('from', '99');
-        setSafeRoomSeconds('lead', '7.4');
-        setSafeRoomSeconds('lead', '');
-        expect(settings.value.mechanics.safeRoom).toMatchObject({ from: 60, lead: 7 });
+        setSafeRoomLead('99');
+        expect(settings.value.mechanics.safeRoom.lead).toBe(60);
+        setSafeRoomLead('7.4');
+        setSafeRoomLead('');
+        expect(settings.value.mechanics.safeRoom.lead).toBe(7);
     });
 
     it('a sound belongs to a rule or to the safe room', () => {

@@ -249,13 +249,13 @@ describe('alert rule extras', () => {
 });
 
 describe('mechanics', () => {
-    const d = { enabled: true, from: 15, voice: true, lead: 10, sound: '' };
+    const d = { enabled: true, voice: true, lead: 10, sound: '' };
     it('defaults and bounds', () => {
         expect(defaultOverlaySettings().mechanics.safeRoom).toEqual(d);
         const n = (safeRoom: object) => normalizeOverlaySettings({ mechanics: { safeRoom } }).mechanics.safeRoom;
-        expect(n({ enabled: false, from: 1, voice: false, lead: 99, sound: 'C:/a.wav' }))
-            .toEqual({ enabled: false, from: 5, voice: false, lead: 60, sound: 'C:/a.wav' });
-        expect(n({ from: 'x', lead: 0, sound: 3 })).toEqual({ ...d, lead: 1 });
+        expect(n({ enabled: false, voice: false, lead: 99, sound: 'C:/a.wav' }))
+            .toEqual({ enabled: false, voice: false, lead: 60, sound: 'C:/a.wav' });
+        expect(n({ from: 15, lead: 0, sound: 3 })).toEqual({ ...d, lead: 1 });
     });
 });
 

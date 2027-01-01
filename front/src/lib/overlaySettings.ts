@@ -47,8 +47,8 @@ export interface AlertRule {
     sound: string;
 }
 
-/** 安全屋: shown from `from` seconds before it, spoken at `lead`. */
-export interface SafeRoomSettings { enabled: boolean; from: number; voice: boolean; lead: number; sound: string }
+/** 安全屋: spoken `lead` seconds before it. */
+export interface SafeRoomSettings { enabled: boolean; voice: boolean; lead: number; sound: string }
 export interface MechanicsSettings { safeRoom: SafeRoomSettings }
 
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean }
@@ -124,7 +124,7 @@ export function defaultOverlaySettings(): OverlaySettings {
         alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm' },
         rules: defaultRules(),
         voice: { voiceName: '', rate: 1.2, volume: 100, muted: false },
-        mechanics: { safeRoom: { enabled: true, from: 15, voice: true, lead: 10, sound: '' } },
+        mechanics: { safeRoom: { enabled: true, voice: true, lead: 10, sound: '' } },
         members: [],
     };
 }
@@ -254,7 +254,6 @@ function normalizeSafeRoom(v: unknown, d: SafeRoomSettings): SafeRoomSettings {
     const r = rec(v);
     return {
         enabled: bool(r.enabled, d.enabled),
-        from: intIn(r.from, d.from, 5, 60),
         voice: bool(r.voice, d.voice),
         lead: intIn(r.lead, d.lead, 1, 60),
         sound: str(r.sound),

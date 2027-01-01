@@ -18,7 +18,7 @@ import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCoo
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
 import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
 import {
-    SAFE_ROOM, setSafeRoom, setSafeRoomSeconds, setSound, soundName, useFrameSwitch,
+    SAFE_ROOM, setSafeRoom, setSafeRoomLead, setSound, soundName, useFrameSwitch,
 } from '@/desktop/tabs/overlay/useMechanicsSettings';
 import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
 import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
@@ -379,7 +379,7 @@ export const overlay: TabSetup = active => {
         const room = s.mechanics.safeRoom;
         return {
             frameOn: frameOn('alerts'), fieldOn: frameOn('field'), timersOn: frameOn('timers'),
-            safeRoom: { enabled: room.enabled, from: `${room.from}`, voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) },
+            safeRoom: { enabled: room.enabled, voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) },
             opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
             sizes: labels(ALERT_SIZES), size: indexOf(ALERT_SIZES, s.alerts.fontSize),
             // The first entry is the default voice: the list shows it as the empty choice.
@@ -575,7 +575,7 @@ export const overlay: TabSetup = active => {
             if (v) setVoice(x => { x.voiceName = v.value; });
         },
         tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID),
-        safeRoomSeconds: ([key, v]: [string, string]) => setSafeRoomSeconds(key as 'from' | 'lead', v),
+        safeRoomLead: (v: string) => setSafeRoomLead(v),
         trySafeRoom: () => {
             const { lead, sound } = overlaySettings.value.mechanics.safeRoom;
             ctx.value.alerts?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);

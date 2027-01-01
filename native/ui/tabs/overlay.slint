@@ -63,7 +63,7 @@ export struct OsRule { id: string, enabled: bool, summary: string, open: bool, e
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsFound { id: int, label: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsSafeRoom { enabled: bool, from: string, voice: bool, lead: string, sound-name: string, sound-error: string }
+export struct OsSafeRoom { enabled: bool, voice: bool, lead: string, sound-name: string, sound-error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
     frame-on: bool, field-on: bool, timers-on: bool, safe-room: OsSafeRoom,
@@ -884,13 +884,9 @@ component Alerts inherits VerticalLayout {
             Switch { checked: root.a.safe-room.enabled; toggled(v) => { Act.pair("ovset.check", "safeRoom=enabled", v ? "1" : "0"); } }
         }
         Row {
-            Value { text: "剩幾秒開始顯示"; }
-            Field { width: 65px; number: true; value: root.a.safe-room.from; edited(t) => { Act.pair("ovset.safeRoomSeconds", "from", t); } }
-        }
-        Row {
             Check { text: "語音"; checked: root.a.safe-room.voice; toggled(v) => { Act.pair("ovset.check", "safeRoom=voice", v ? "1" : "0"); } }
             Value { text: "提前幾秒念"; }
-            Field { width: 65px; number: true; value: root.a.safe-room.lead; edited(t) => { Act.pair("ovset.safeRoomSeconds", "lead", t); } }
+            Field { width: 65px; number: true; value: root.a.safe-room.lead; edited(t) => { Act.text("ovset.safeRoomLead", t); } }
         }
         if root.a.safe-room.voice: Row {
             SoundPick { target: "safeRoom"; file: root.a.safe-room.sound-name; error: root.a.safe-room.sound-error; }

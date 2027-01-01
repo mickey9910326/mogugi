@@ -58,7 +58,7 @@ export function sampleDps(): DpsOverlayVM {
 }
 
 export function sampleTimers(): TimerRow[] {
-    return [{ name: '安全屋', sec: 8, part: 8 / 15 }, { name: '雷電球 能量 60%', sec: 14, part: 0.6, calm: true }];
+    return [{ name: '安全屋', sec: 8, part: 8 / 62.7 }, { name: '雷電球 能量 60%', sec: 14, part: 0.6, calm: true }];
 }
 
 export function sampleField(): FieldView {
