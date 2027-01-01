@@ -1,6 +1,7 @@
 // Decides what an imported share changes: new settings plus layout saves/removes.
 import { layoutOf, SECTION_ORDER } from './overlayComponents';
 import type { Anchor, OverlayLayout } from './overlayProtocol';
+import { withSounds, type CcSection } from './overlaySections';
 import type { OverlaySettings } from './overlaySettings';
 import type { SharePayload } from './overlayShareCodec';
 
@@ -73,7 +74,7 @@ export function regionSummary(p: SharePayload, r: RegionId): string {
         case 'general': return '背景、狀態顏色、整體縮放';
         case 'dps': return '';
         case 'cooldown': return `${s.cooldown.items.length} 個技能`;
-        case 'alerts': return `${s.rules.length} 條規則、提醒框外觀、語音`;
+        case 'alerts': return `${s.rules.length} 條進階提醒、提醒框外觀、語音`;
         case 'misc': return `${s.misc.items.length} 個圖示、機制方位、安全屋語音`;
         default: return `${s[r].items.length} 個圖示`;
     }
@@ -86,6 +87,8 @@ const sameLayout = (a: OverlayLayout | undefined, b: OverlayLayout | undefined) 
 
 function applySettings(next: OverlaySettings, own: OverlaySettings, from: OverlaySettings, r: RegionId, hasMechanics: boolean) {
     const c = <T>(v: T): T => structuredClone(v);
+    // Sound files stay each player's own.
+    const mine = (sec: CcSection, old: CcSection) => withSounds(c(sec), (it, k) => old.items.find(o => o.id === it.id)?.notices?.[k]?.sound ?? '');
     switch (r) {
         case 'general':
             next.general = c(from.general);
@@ -103,10 +106,10 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
             break;
         case 'cooldown': next.cooldown = c(from.cooldown); break;
         case 'misc':
-            next.misc = c(from.misc);
+            next.misc = mine(from.misc, own.misc);
             if (hasMechanics) next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
             break;
-        default: next[r] = c(from[r]);
+        default: next[r] = mine(from[r], own[r]);
     }
 }
 

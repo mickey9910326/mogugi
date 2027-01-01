@@ -14,7 +14,9 @@ adopt! {
     OsDps { font, columns, top };
     OsLook { follow_options, size, text, names };
     OsChip {};
-    OsItem { watch, arcana, mate, tones };
+    OsNotice {};
+    OsGeneralAlert {};
+    OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
     OsSafeRoom {};
     OsSection { who, blocks, burst, fields };
@@ -25,7 +27,7 @@ adopt! {
     OsEditor { cc, conds };
     OsRule { editor };
     OsFound {};
-    OsAlerts { swatches, sizes, voices, kinds, targets, modes, joins, rules, found };
+    OsAlerts { swatches, size, general, voices, kinds, targets, modes, joins, rules, found };
     OsExport {};
     OsRegion {};
     OsImport { rows };

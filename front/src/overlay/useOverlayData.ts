@@ -9,6 +9,7 @@ import { currentParty, partyDuring } from '@/lib/partyRoster';
 import { emitDesktop, onDesktopEvent } from '@/lib/desktopBridge';
 import { createArcanaTracker } from '@/lib/arcana';
 import { awakeningGiven, castingNow } from '@/lib/castLive';
+import { createCcNotices, noticeRules, NOTICE_SECTIONS } from '@/lib/ccNotices';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
 import { createLightningBalls } from '@/lib/lightningBall';
 import { createRocksSoon, ROCK_BOSS } from '@/lib/rocksSoon';
@@ -27,6 +28,7 @@ import { warcryConditions, withConditions } from '@/lib/warcryLive';
 import { gaugeNow, TUAIRIM_GAIN_CC, type Gauge } from '@/lib/tuairim';
 import { ccName, prettyEntityName, stripRaceSuffix } from '@/lib/util';
 import { actorManager, condNameMap, dcManager, isBossRace, ownerCharacterName, raceNameMap, tuairim } from '@/store';
+import { itemName } from './sectionView';
 import { createSpeechQueue } from './speechQueue';
 
 const TICK_MS = 250;
@@ -130,6 +132,7 @@ export function useOverlayData(): OverlayData {
     const bossPresent = ref(false);
     const alerts = ref<AlertItem[]>([]);
     const tracker = createAlertTracker();
+    const notices = createCcNotices();
     const cooldowns = createCooldownTracker();
     const arcana = createArcanaTracker(ARCANA_BY_SKILL);
     const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now);
@@ -153,7 +156,7 @@ export function useOverlayData(): OverlayData {
         onBattleBoundary: (at, present) => { actorManager.value.evictBefore(at, present); dcManager.value.evictBefore(at); },
         onSourceReset: () => {
             skipAll(); // actor cast lists outlive clear(): the old source's must never be counted
-            tracker.reset(); cooldowns.reset(); arcana.reset(); alerts.value = []; speech.cancel();
+            tracker.reset(); notices.reset(); cooldowns.reset(); arcana.reset(); alerts.value = []; speech.cancel();
             safeRoom.reset(); resetMarks();
         },
     });
@@ -272,7 +275,8 @@ export function useOverlayData(): OverlayData {
         if (bossAlive.value !== alive) bossAlive.value = alive;
         if (bossPresent.value !== !!b) bossPresent.value = !!b;
         const mechanics = computeMechanics(now);
-        const next = buildTiles({ now, actors, ownerId, party, boss: alive ? b : null, mechanics });
+        const holders = holdersOf(ownerId, party, alive ? b : null);
+        const next = buildTiles({ now, actors, ownerId, party, boss: alive ? b : null, mechanics, holders });
         const sig = sigOf(next);
         if (sig !== tileSig) { tileSig = sig; tiles.value = next; }
         if (am.currentOnly) dropRead(real);
@@ -281,7 +285,26 @@ export function useOverlayData(): OverlayData {
         const latest = titleBoss({ selected: null, actors: real, isBoss: isBossRace });
         const bossDead = !!latest && !inFight(latest);
         // Filtered after the tracker has stepped, so nothing held back here is caught up later.
-        announce(dedupeFires(step.fires).filter(f => !hiddenIn(f.actorId, 'all') && inPlay(f, bossDead)), step);
+        const dungeon = session.inDungeon.value;
+        const told = notices.step({
+            now, actors, ownArcana: arcana.of(ownerId), arcanaOf: arcana.of, nameOf: it => itemName('ccSelf', String(it.id), it),
+            sections: NOTICE_SECTIONS.filter(id => id === 'ccBoss' || dungeon).map(id => ({ id, sec: settings.value[id], holders: holders[id] })),
+        });
+        const fires = [...dedupeFires(step.fires).filter(f => inPlay(f, bossDead)), ...(dungeon && bossDead ? [] : told.fires)];
+        announce(fires.filter(f => !hiddenIn(f.actorId, 'all')), { ...step, ccLive: new Set([...step.ccLive, ...told.ccLive]) });
+    }
+
+    /** Whose CCs each section shows. */
+    function holdersOf(ownerId: string, party: string[], boss: EntityActor | null): Record<CcSectionId, Holder[]> {
+        const holder = (id: string): Holder => ({ id, name: nameOf(id), isSelf: id === ownerId });
+        const self = ownerId ? [holder(ownerId)] : [];
+        return {
+            ccBoss: boss ? [holder(boss.id)] : [],
+            ccSelf: self,
+            ccParty: party.filter(id => id !== ownerId && !hiddenIn(id, 'ccParty')).map(holder),
+            burst: self,
+            misc: self,
+        };
     }
 
     function setField(view: FieldView) {
@@ -361,18 +384,12 @@ export function useOverlayData(): OverlayData {
 
     function buildTiles(o: {
         now: number; actors: Record<string, EntityActor>; ownerId: string; party: string[]; boss: EntityActor | null; mechanics: Mechanics;
+        holders: Record<CcSectionId, Holder[]>;
     }): SectionTiles {
         const s = settings.value;
         const own = arcana.of(o.ownerId);
         const holder = (id: string): Holder => ({ id, name: nameOf(id), isSelf: id === o.ownerId });
-        const self = o.ownerId ? [holder(o.ownerId)] : [];
-        const holders: Record<CcSectionId, Holder[]> = {
-            ccBoss: o.boss ? [holder(o.boss.id)] : [],
-            ccSelf: self,
-            ccParty: o.party.filter(id => id !== o.ownerId && !hiddenIn(id, 'ccParty')).map(holder),
-            burst: self,
-            misc: self,
-        };
+        const { holders } = o;
         const owner = o.actors[o.ownerId];
         const reading = tuairim.value;
         const gauge = (id: string): Gauge | null => id === o.ownerId && reading
@@ -385,8 +402,8 @@ export function useOverlayData(): OverlayData {
         const out = emptyTiles();
         for (const id of CC_SECTION_IDS) {
             // 崩壞的波動 sits on the boss, unlike the other burst items.
-            const holdersOf = id === 'burst' ? (item: CcItem) => item.id === 803 ? holders.ccBoss : undefined : undefined;
-            out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf, actors: id === 'burst' ? burstActors : o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
+            const itemHolders = id === 'burst' ? (item: CcItem) => item.id === 803 ? holders.ccBoss : undefined : undefined;
+            out[id] = buildCcTiles(s[id], { holders: holders[id], holdersOf: itemHolders, actors: id === 'burst' ? burstActors : o.actors, now: o.now, ownArcana: own, judgeGone: judge[id], arcanaOf: arcana.of, gauge, tenths: s.general.tenths });
         }
         addMechanicTiles(out.misc, s.misc.items, o.mechanics, nameOf, s.general.tenths);
         const am = actorManager.value;
@@ -395,7 +412,7 @@ export function useOverlayData(): OverlayData {
             casting.songs = casting.songs.filter(x => !hiddenIn(x.id, 'playing'));
             addCastingTiles(out.burst, s.burst.items, casting, holder, o.ownerId);
         }
-        addBurstTones(out.burst, s.burst.items, dungeon && self.length ? self[0] : null);
+        addBurstTones(out.burst, s.burst.items, dungeon ? holders.burst[0] ?? null : null);
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);
         const rows = cooldowns.rows(o.now, skills, o.ownerId).filter(r => !hiddenIn(r.id, 'cooldown'));
@@ -407,7 +424,7 @@ export function useOverlayData(): OverlayData {
         // The frame only rules the text; the voice follows the rule and the mute.
         const next = layoutOf('alerts', state.value?.layout).enabled
             ? applyAlerts({
-                items: alerts.value, fires, rules: settings.value.rules, step, nowMs: Date.now(), nextKey: () => ++alertKey,
+                items: alerts.value, fires, rules: [...settings.value.rules, ...noticeRules(settings.value)], step, nowMs: Date.now(), nextKey: () => ++alertKey,
             })
             : alerts.value.length ? [] : alerts.value;
         if (next !== alerts.value) alerts.value = next;

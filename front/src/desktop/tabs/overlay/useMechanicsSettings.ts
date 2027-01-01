@@ -1,5 +1,6 @@
 // The frame switches, the 機制 box and the sounds that rules and mechanics play.
 import { layoutOf } from '@/lib/overlayComponents';
+import { emptyNotice, type CcSectionId, type NoticeKind } from '@/lib/overlaySections';
 import type { SafeRoomSettings } from '@/lib/overlaySettings';
 import { updateOverlaySettings } from '../../overlay/overlayLink';
 import { useOverlayState } from '../../overlay/useOverlayState';
@@ -9,8 +10,17 @@ export const SAFE_ROOM = 'safeRoom';
 
 export const soundName = (path: string) => path.split(/[\\/]/).pop() ?? '';
 
-/** `path`: of the rule with id `target`, or of 安全屋; '' speaks again. */
+/** The sound target of a CC item's reminder; a rule id never has this form. */
+export const noticeSound = (section: string, id: number, kind: NoticeKind) => `cc/${section}/${id}/${kind}`;
+
+/** `path`: of the rule with id `target`, of 安全屋 or of a CC item's reminder; '' speaks again. */
 export const setSound = (target: string, path: string) => updateOverlaySettings(s => {
+    const [cc, section, id, kind] = target.split('/');
+    if (cc === 'cc' && kind) {
+        const it = s[section as CcSectionId].items.find(x => x.id === Number(id));
+        if (it) it.notices = { ...it.notices, [kind]: { ...emptyNotice(), ...it.notices?.[kind as NoticeKind], sound: path } };
+        return;
+    }
     const owner = target === SAFE_ROOM ? s.mechanics.safeRoom : s.rules.find(r => r.id === target);
     if (owner) owner.sound = path;
 });

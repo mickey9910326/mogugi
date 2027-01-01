@@ -1,5 +1,5 @@
 import { defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
-import { itemsToShare } from './overlaySections';
+import { itemsToShare, withSounds } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
 import { deflateToBase64Url, inflateText } from './deflateText';
@@ -32,8 +32,9 @@ function shared(s: OverlaySettings) {
     return {
         rules: s.rules.map(r => ({ ...r, sound: undefined })),
         mechanics: plain ? {} : { safeRoom: { ...safeRoom, sound: undefined } },
+        ...Object.fromEntries((['ccBoss', 'ccSelf', 'ccParty'] as const).map(k => [k, withSounds(s[k], () => '')])),
         burst: { ...s.burst, items: itemsToShare(s.burst, 'burst') },
-        misc: { ...s.misc, items: itemsToShare(s.misc, 'misc') },
+        misc: { ...s.misc, items: itemsToShare(withSounds(s.misc, () => ''), 'misc') },
     };
 }
 
@@ -86,6 +87,7 @@ async function decodeToken(token: string): Promise<Result> {
     const settings = isPlain(root.settings) ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
     settings.voice.voiceName = '';
     for (const r of settings.rules) r.sound = '';
+    for (const k of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) settings[k] = withSounds(settings[k], () => '');
     settings.mechanics.safeRoom.sound = '';
     return {
         ok: true,

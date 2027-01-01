@@ -3,6 +3,7 @@ import { loadSetting, saveSetting } from './settingsStorage';
 import {
     defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultGeneral, normalizeCcSection,
     normalizeCooldownSection, normalizeDpsLook, normalizeGeneral,
+    DEFAULT_ALERT_COLOR, type SizeChoice,
     type CcSection as CcSectionData, type CcSectionId, type CooldownSection, type DpsLook, type OverlayGeneral,
 } from './overlaySections';
 
@@ -11,7 +12,8 @@ export type SizeStep = 's' | 'm' | 'l';
 /** A tracked cooldown: started by a cast of `skillId`, or (ccId > 0) by the caster applying that CC. */
 export interface CooldownSkill { skillId: number; cooldownSec: number; ccId: number }
 
-export interface AlertsOverlaySettings { opacity: number; bg: string; fontSize: SizeStep }
+/** `fpx`: the size while `fontSize` is 'c'. `keep`: seconds the text of a CC item stays. */
+export interface AlertsOverlaySettings { opacity: number; bg: string; fontSize: SizeChoice; fpx: number; color: string; keep: number }
 
 export type AlertTarget = 'boss' | 'self' | 'party' | 'all';
 
@@ -72,7 +74,8 @@ export interface OverlaySettings {
     members: MemberFilter[];
 }
 
-export const FONT_PX: Record<SizeStep, number> = { s: 12, m: 14, l: 16 };
+export const ALERT_FONT_PX: Record<Exclude<SizeChoice, 'c'>, number> = { s: 12, m: 14, l: 16, xl: 22 };
+export const alertPx = (a: AlertsOverlaySettings): number => (a.fontSize === 'c' ? a.fpx : ALERT_FONT_PX[a.fontSize]);
 export const DEFAULT_BG = '#0e1013';
 
 /** Saved settings from an older version are replaced by the defaults. */
@@ -96,9 +99,8 @@ const music = (id: string, ccId: number, say: string) => rule({
 const bossDebuff = (id: string, ccId: number, say: string) =>
     rule({ id, kind: 'countdown', target: 'boss', ccId, times: [30], voiceMessage: `${say} {秒} 秒` });
 
-/** The rules mogugi starts with; ids are fixed so 恢復預設 can tell which are missing. */
+/** The rules mogugi used to start with, before the CC items could remind by themselves. */
 export function defaultRules(): AlertRule[] {
-    // Shipped off: each player turns on the ones they want.
     return [
         music('d-prelude', PRELUDE, '戰場'),
         music('d-lively', LIVELY, '活潑'),
@@ -121,8 +123,8 @@ export function defaultOverlaySettings(): OverlaySettings {
         misc: defaultCcSection('misc'),
         cooldown: defaultCooldownSection(),
         dpsLook: defaultDpsLook(),
-        alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm' },
-        rules: defaultRules(),
+        alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm', fpx: 14, color: DEFAULT_ALERT_COLOR, keep: 5 },
+        rules: [],
         voice: { voiceName: '', rate: 1.2, volume: 100, muted: false },
         mechanics: { safeRoom: { voice: true, lead: 10, sound: '' } },
         members: [],
@@ -233,11 +235,11 @@ function shortVoice(r: AlertRule): AlertRule {
     return d && r.voiceMessage === old && (old || !r.textMessage) ? { ...r, voiceMessage: d.voiceMessage } : r;
 }
 
-/** Saved rules; a first run, or an empty list saved before sections existed, gets the default rules. */
-function normalizeRules(root: Record<string, unknown>): AlertRule[] {
-    const v = root.rules;
-    if (!Array.isArray(v) || (v.length === 0 && !('general' in root) && !Array.isArray(root.widgets))) return defaultRules();
-    return v.map(normalizeRule).filter((r): r is AlertRule => r !== null);
+/** Saved rules, without the old built-in ones that were never turned on or edited. */
+function normalizeRules(v: unknown): AlertRule[] {
+    if (!Array.isArray(v)) return [];
+    const unused = new Set(defaultRules().map(r => JSON.stringify(normalizeRule(r))));
+    return v.map(normalizeRule).filter((r): r is AlertRule => r !== null && !unused.has(JSON.stringify(r)));
 }
 
 /** A saved CC section; v1 settings carry only `cc.iconSize`, which sets the three CC sections' size. */
@@ -279,9 +281,12 @@ export function normalizeOverlaySettings(v: unknown): OverlaySettings {
         alerts: {
             opacity: opacity(al.opacity, d.alerts.opacity),
             bg: color(al.bg, d.alerts.bg),
-            fontSize: step(al.fontSize, d.alerts.fontSize),
+            fontSize: al.fontSize === 'xl' || al.fontSize === 'c' ? al.fontSize : step(al.fontSize, 'm'),
+            fpx: intIn(al.fpx, d.alerts.fpx, 10, 60),
+            color: color(al.color, d.alerts.color),
+            keep: intIn(al.keep, d.alerts.keep, 1, 60),
         },
-        rules: normalizeRules(rec(v)),
+        rules: normalizeRules(rec(v).rules),
         voice: {
             voiceName: typeof vo.voiceName === 'string' ? vo.voiceName : d.voice.voiceName,
             rate: num(vo.rate, d.voice.rate, 0.6, 1.8),

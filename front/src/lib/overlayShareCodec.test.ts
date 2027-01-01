@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultOverlaySettings, SETTINGS_VERSION } from './overlaySettings';
+import { emptyNotice } from './overlaySections';
+import { defaultOverlaySettings, defaultRules, SETTINGS_VERSION } from './overlaySettings';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
 import { decodeShare, encodeShare, SHARE_ERROR_TEXT, shareFileName, SHARE_PREFIX } from './overlayShareCodec';
@@ -128,7 +129,7 @@ describe('overlayShareCodec', () => {
     });
 
     it('keeps rules from an older settingsV', async () => {
-        const rules = defaultOverlaySettings().rules.slice(0, 1);
+        const rules = defaultRules().slice(0, 1).map(r => ({ ...r, enabled: true }));
         const t = await rawEncode({ settingsV: 1, settings: { rules }, layouts: {} });
         const r = await decodeShare(t);
         expect(r.ok).toBe(true);
@@ -171,15 +172,17 @@ describe('overlayShareCodec', () => {
 describe('overlayShareCodec local sounds', () => {
     it('never exports sound paths, and drops them from a foreign string', async () => {
         const s = sample();
-        s.rules[0].sound = 'C:/a.wav';
+        s.rules = [{ ...defaultRules()[0], enabled: true, sound: 'C:/a.wav' }];
+        s.ccBoss.items[0].notices = { warn: { ...emptyNotice(), voice: true, sound: 'C:/c.wav' } };
         s.mechanics.safeRoom.sound = 'C:/b.wav';
         const sounds = async (code: string) => {
             const r = await decodeShare(code);
-            return r.ok ? [r.payload.settings.rules[0].sound, r.payload.settings.mechanics.safeRoom.sound] : null;
+            return r.ok ? [r.payload.settings.rules[0].sound, r.payload.settings.mechanics.safeRoom.sound,
+                r.payload.settings.ccBoss.items[0].notices!.warn!.sound] : null;
         };
         const code = await encodeShare(s, {});
-        expect(await sounds(code)).toEqual(['', '']);
-        expect(await sounds(await rawEncode({ settingsV: SETTINGS_VERSION, settings: s }))).toEqual(['', '']);
+        expect(await sounds(code)).toEqual(['', '', '']);
+        expect(await sounds(await rawEncode({ settingsV: SETTINGS_VERSION, settings: s }))).toEqual(['', '', '']);
         expect(s.rules[0].sound).toBe('C:/a.wav');
     });
 });

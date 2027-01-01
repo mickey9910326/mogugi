@@ -12,13 +12,13 @@ import {
 import { DEFAULT_CC_ID, parseTimes, ruleSummary } from '@/desktop/tabs/overlay/ruleSummary';
 import type { FrameBlockView, MoveTo } from '@/desktop/tabs/overlay/sectionLayout';
 import { pickSize, sizeOptions, sizePx, typedSize, type SizeValue } from '@/desktop/tabs/overlay/sizeChoices';
-import { ALERT_SIZES, setAlerts, setVoice, useAlertsSettings } from '@/desktop/tabs/overlay/useAlertsSettings';
+import { setAlerts, setVoice, useAlertsSettings } from '@/desktop/tabs/overlay/useAlertsSettings';
 import { useCcSettings } from '@/desktop/tabs/overlay/useCcSettings';
 import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCooldownSettings';
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
 import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
 import {
-    SAFE_ROOM, setSafeRoom, setSafeRoomLead, setSound, soundName, useFrameSwitch,
+    noticeSound, SAFE_ROOM, setSafeRoom, setSafeRoomLead, setSound, soundName, useFrameSwitch,
 } from '@/desktop/tabs/overlay/useMechanicsSettings';
 import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
 import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
@@ -26,16 +26,18 @@ import { useShareImport } from '@/desktop/tabs/overlay/useShareImport';
 import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import type { MemberKey } from '@/lib/memberFilter';
 import { ownerCharacterName, condNameMap } from '@/store';
+import { hasNotice, NOTICE_SECTIONS, noticeTemplate, noticeWords } from '@/lib/ccNotices';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
-    BALL_ITEM, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, toneKeysOf, toneOf, TONES,
-    type CcItem, type CcLook, type CcSectionId, type CooldownLook, type PanelBg, type SectionId, type SizePresets, type ToneKey,
+    BALL_ITEM, emptyNotice, NOTICE_KINDS, warnPoints, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, toneKeysOf, toneOf, TONES,
+    type CcItem, type CcLook, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type SizePresets, type ToneKey,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
 import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
-import { DEFAULT_BG, type AlertRule } from '@/lib/overlaySettings';
+import { ALERT_FONT_PX, DEFAULT_BG, type AlertRule } from '@/lib/overlaySettings';
 import { ccName } from '@/lib/util';
+import { itemName } from '@/overlay/sectionView';
 import { at } from '../menus';
 import { onActions, publish } from '../view';
 import { mount } from '../vue';
@@ -52,6 +54,7 @@ const PICKER_VIEWS = ['圖示', '清單'];
 const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : 0);
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
+const NOTICE_NAMES: Record<NoticeKind, string> = { appear: '出現', warn: '到期', gone: '失效' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
 const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
@@ -73,8 +76,8 @@ export const overlay: TabSetup = active => {
             ? useCcSettings(() => id as CcSectionId) : null,
         cd: id === 'cooldown' ? useCooldownSettings() : null,
         alerts: id === 'alerts' ? useAlertsSettings() : null,
-        // Only to try the voice of 安全屋.
-        room: id === 'misc' ? useAlertsSettings() : null,
+        // Only to try the voices of a CC page.
+        voice: NOTICE_SECTIONS.some(x => x === id) ? useAlertsSettings() : null,
     }));
     let mounted = makePage('general');
     const ctx = shallowRef(mounted.value);
@@ -180,6 +183,17 @@ export const overlay: TabSetup = active => {
     };
     const chips = (chosen: number[]) => [{ id: 0, label: '不限', on: chosen.length === 0 },
         ...ARCANA.map(a => ({ id: a.id, label: a.name, on: chosen.includes(a.id) }))];
+    /** 文字＋語音 of one reminder; '' when it does neither. */
+    const waysOf = (n?: { text: boolean; voice: boolean }) => [n?.text && '文字', n?.voice && '語音'].filter(Boolean).join('＋');
+    const noticeViews = (it: CcItem, section: CcSectionId) => NOTICE_KINDS.map(k => {
+        const n = it.notices?.[k] ?? emptyNotice();
+        const party = section === 'ccParty';
+        return {
+            key: k, text: n.text, voice: n.voice, textMessage: n.textMessage, voiceMessage: n.voiceMessage,
+            textHint: noticeTemplate('text', k, party), voiceHint: noticeTemplate('voice', k, party),
+            target: noticeSound(section, it.id, k), ...soundView(noticeSound(section, it.id, k), n.sound),
+        };
+    });
     const ccView = (it: CcItem) => ({ key: itemKey(it), iconKind: it.icon.kind, icon: it.icon.id });
 
     publish('overlay.section', () => {
@@ -195,12 +209,14 @@ export const overlay: TabSetup = active => {
             if (cc) {
                 return section === 'burst' ? [] : cc.itemsOf(f.keys).map(it => {
                     const open = cc.openId.value === it.id;
-                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open, mechanic: mechanicOf(it.id) };
+                    const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open, mechanic: mechanicOf(it.id), ways: [...new Set(NOTICE_KINDS.flatMap(k => waysOf(it.notices?.[k]).split('＋')))].filter(Boolean).sort().join('、') };
                     if (!open) return view;
                     return {
                         ...view, label: it.label,
                         watch: it.ids.map(w => ({ id: w, label: cc.cc(w), on: it.ids.length > 1 && w !== it.id })),
                         music: cc.isMusic(it), renew: it.renew, renewText: it.renew ? `身上有${cc.cc(it.renew)}` : '',
+                        notices: mechanicOf(it.id) ? [] : noticeViews(it, section as CcSectionId),
+                        warnAt: it.warnAt?.join(', ') ?? '', warnAtHint: `${it.warnSec}`,
                         warnSec: `${it.warnSec}`, warnHl: it.warnHl, goneHl: it.goneHl,
                         arcana: chips(it.arcana), mate: section === 'ccParty' ? chips(it.mateArcana) : [],
                     };
@@ -272,6 +288,22 @@ export const overlay: TabSetup = active => {
         }
     }
 
+    /** One control of a CC item's reminder; `try` plays it as it would be heard. */
+    function noticePatch(it: CcItem, kind: NoticeKind, field: string, value: string) {
+        const { cc, voice, id } = ctx.value;
+        if (!cc) return;
+        const n = { ...emptyNotice(), ...it.notices?.[kind] };
+        if (field === 'try') {
+            const words = noticeWords(n, kind, id === 'ccParty', { name: '測試', cc: cc.nameOf(it), label: it.label, sec: warnPoints(it)[0] });
+            voice?.speak(words.voiceText, n.sound);
+            return;
+        }
+        const next = field === 'text' || field === 'voice' ? { ...n, [field]: value === '1' } : { ...n, [field]: value };
+        cc.setItem(it.id, x => { x.notices = { ...x.notices, [kind]: next }; });
+        // The text has nowhere to go while the frame of 提醒 is off.
+        if (field === 'text' && next.text && !frameOn('alerts')) setFrame('alerts', true);
+    }
+
     function itemPatch(key: string, field: string, value: string) {
         const { cc, cd } = ctx.value;
         const n = Number(key);
@@ -290,6 +322,7 @@ export const overlay: TabSetup = active => {
         }
         const it = cc?.sec.value.items.find(i => i.id === n);
         if (!cc || !it) return;
+        if (field.startsWith('notice.')) { noticePatch(it, field.split('.')[1] as NoticeKind, field.split('.')[2], value); return; }
         switch (field) {
             case 'open': cc.openId.value = cc.openId.value === n ? null : n; break;
             case 'reset': cc.reset(n); break;
@@ -301,6 +334,7 @@ export const overlay: TabSetup = active => {
                 // The frame holds just this item, so one switch shows it.
                 if (on && ctx.value.id === 'misc' && !frameOn(`misc-${key}`)) setFrame(`misc-${key}`, true);
                 break;
+            case 'warnAt': cc.setItem(n, x => { const t = parseTimes(value); if (t.length) x.warnAt = t; else delete x.warnAt; }); break;
             case 'warnHl': cc.setItem(n, x => { x.warnHl = on; }); break;
             case 'noneShown': cc.setItem(n, x => { if (on) delete x.noneOff; else x.noneOff = true; }); break;
             case 'tone.cast': case 'tone.none': case 'tone.on': cc.setItem(n, x => {
@@ -381,6 +415,23 @@ export const overlay: TabSetup = active => {
     }) : null));
     const soundAsk = ref({ n: 0, target: '' });
     publish('overlay.soundAsk', () => soundAsk.value, o);
+    /** Every CC item that reminds, for the list that leads to it. */
+    const general = (nameOf: (id: number) => string) => {
+        const s = overlaySettings.value;
+        const rows = NOTICE_SECTIONS.flatMap(sec => s[sec].items.filter(hasNotice).map(it => ({
+            page: sec as string, tag: COMPONENT_NAMES[sec], ...ccView(it), name: itemName(sec, itemKey(it), it) || nameOf(it.id), on: it.enabled,
+            summary: NOTICE_KINDS.filter(k => waysOf(it.notices?.[k]))
+                .map(k => `${k === 'warn' ? `剩 ${warnPoints(it).join('／')} 秒` : NOTICE_NAMES[k]}：${waysOf(it.notices?.[k])}`).join('；'),
+        })));
+        const room = s.misc.items.find(i => i.id === SAFE_ROOM_ITEM);
+        if (room && s.mechanics.safeRoom.voice) {
+            rows.push({
+                page: 'misc', tag: COMPONENT_NAMES.misc, ...ccView(room), name: itemName('misc', itemKey(room), room), on: true,
+                summary: `剩 ${s.mechanics.safeRoom.lead} 秒：語音`,
+            });
+        }
+        return rows;
+    };
     publish('overlay.alerts', () => {
         const c = ctx.value.alerts;
         if (!c) return null;
@@ -404,12 +455,12 @@ export const overlay: TabSetup = active => {
         return {
             frameOn: frameOn('alerts'),
             opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
-            sizes: labels(ALERT_SIZES), size: indexOf(ALERT_SIZES, s.alerts.fontSize),
+            size: sizeView({ size: s.alerts.fontSize, px: s.alerts.fpx }, ALERT_FONT_PX), ink: rgb(s.alerts.color), inkHex: s.alerts.color,
+            keep: `${s.alerts.keep}`, general: general(c.nameOf),
             // The first entry is the default voice: the list shows it as the empty choice.
             voices: c.voiceItems.value.slice(1).map(v => v.title),
             voice: c.voiceItems.value.findIndex(v => v.value === s.voice.voiceName) - 1,
             rate: Math.round(s.voice.rate * 10), rateText: `${s.voice.rate.toFixed(1)}x`, volume: s.voice.volume, muted: s.voice.muted,
-            restorable: c.missingDefaults.value.length > 0,
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({
                 id: r.id, enabled: r.enabled, summary: ruleSummary(r, c.nameOf), open: c.editing.value === r.id,
@@ -550,6 +601,7 @@ export const overlay: TabSetup = active => {
             if (name === 'general') setGeneral(g => { g.bg.color = c; });
             else if (name === 'tone') setGeneral(g => { g[key as 'warn' | 'gone' | 'ok'] = c; });
             else if (name === 'alerts') setAlerts(a => { a.bg = c; });
+            else if (name === 'alertText') setAlerts(a => { a.color = c; });
             else if (name === 'panel') lookPatch(key, 'bgColor', c);
         },
         resetBg, resetColors,
@@ -592,7 +644,20 @@ export const overlay: TabSetup = active => {
         },
         pickClose: closePicker,
 
-        alertSize: (i: number) => setAlerts(a => { a.fontSize = ALERT_SIZES[i].value; }),
+        alertSet: ([field, value]: [string, string]) => setAlerts(a => {
+            if (field === 'keep') { const n = Math.round(Number(value)); if (n >= 1) a.keep = Math.min(60, n); return; }
+            const v = { size: a.fontSize, px: a.fpx };
+            const next = field === 'size' ? pickSize(v, sizeOptions(ALERT_FONT_PX)[Number(value)].value, ALERT_FONT_PX) : typedSize(value, 10, 60);
+            if (next) { a.fontSize = next.size; a.fpx = next.px; }
+        }),
+        /** From the list of 一般提醒 to the item itself, opened. */
+        goto: ([to, key]: [string, string]) => {
+            const p = PAGES.find(x => x.id === to);
+            if (!p) return;
+            openPage(p.id);
+            detail.value = true;
+            if (ctx.value.cc) ctx.value.cc.openId.value = Number(key);
+        },
         voiceName: (i: number) => {
             const v = ctx.value.alerts?.voiceItems.value[i];
             if (v) setVoice(x => { x.voiceName = v.value; });
@@ -601,7 +666,7 @@ export const overlay: TabSetup = active => {
         safeRoomLead: (v: string) => setSafeRoomLead(v),
         trySafeRoom: () => {
             const { lead, sound } = overlaySettings.value.mechanics.safeRoom;
-            ctx.value.room?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
+            ctx.value.voice?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
         },
         // The window shows the dialog and answers with soundPicked or soundBig.
         soundPick: (target: string) => {
@@ -615,7 +680,6 @@ export const overlay: TabSetup = active => {
         },
         soundBig: (target: string) => { soundError.value = { target, text: '檔案超過 10 MB，請選小一點的音檔' }; },
         addRule: () => ctx.value.alerts?.addRule(),
-        restoreRules: () => ctx.value.alerts?.restoreDefaults(),
         rule: ([id, change]: [string, string]) => rulePatch(id, ...split(change)),
         ccQuery: (s: string) => { ccQuery.value = s; },
         ccPick: ccChosen,

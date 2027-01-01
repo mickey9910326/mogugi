@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultLayoutOf, layoutOf } from './overlayComponents';
 import type { OverlayLayout } from './overlayProtocol';
-import { defaultOverlaySettings, type OverlaySettings } from './overlaySettings';
+import { emptyNotice } from './overlaySections';
+import { defaultOverlaySettings, defaultRules, type OverlaySettings } from './overlaySettings';
 import type { SharePayload } from './overlayShareCodec';
 import {
     applyOps, mergeImport, REGIONS, regionOfLayoutId, regionSummary, sanitizeLayouts, undoOps,
@@ -17,7 +18,7 @@ function sentSettings(): OverlaySettings {
     s.general = { ...s.general, bg: { color: '#123456', alpha: 50 } };
     s.ccBoss.items = s.ccBoss.items.slice(0, 1);
     s.ccSelf.items = s.ccSelf.items.slice(0, 1);
-    s.rules = s.rules.slice(0, 2);
+    s.rules = defaultRules().slice(0, 2);
     s.voice = { ...s.voice, rate: 2, voiceName: '' };
     return s;
 }
@@ -263,7 +264,7 @@ describe('regionSummary', () => {
         expect(regionSummary(p, 'general')).toBe('背景、狀態顏色、整體縮放');
         expect(regionSummary(p, 'ccBoss')).toBe('1 個圖示');
         expect(regionSummary(p, 'cooldown')).toBe(`${p.settings.cooldown.items.length} 個技能`);
-        expect(regionSummary(p, 'alerts')).toBe('2 條規則、提醒框外觀、語音');
+        expect(regionSummary(p, 'alerts')).toBe('2 條進階提醒、提醒框外觀、語音');
         expect(regionSummary(p, 'dps')).toBe('');
     });
 });
@@ -271,6 +272,7 @@ describe('regionSummary', () => {
 describe('local sounds', () => {
     it('an import takes the rules and mechanics but keeps the own sound files', () => {
         const own = defaultOverlaySettings();
+        own.rules = defaultRules();
         own.rules[0].sound = 'C:/mine.wav';
         own.mechanics.safeRoom.sound = 'C:/room.wav';
         const sent = sentSettings();
@@ -280,6 +282,13 @@ describe('local sounds', () => {
         const r = mergeImport(own, {}, payload({}, sent), { alerts: { import: true, position: true }, misc: { import: true, position: true } }).settings;
         expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
         expect(r.mechanics.safeRoom).toMatchObject({ lead: 30, sound: 'C:/room.wav' });
+    });
+    it('a CC item brings its reminders and keeps the own sound file', () => {
+        const own = defaultOverlaySettings(), sent = defaultOverlaySettings();
+        own.ccSelf.items[0].notices = { gone: { ...emptyNotice(), voice: true, sound: 'C:/gone.wav' } };
+        sent.ccSelf.items[0].notices = { gone: { ...emptyNotice(), text: true, sound: 'D:/x.wav' }, warn: { ...emptyNotice(), voice: true, sound: 'D:/y.wav' } };
+        const r = mergeImport(own, {}, payload({}, sent), only('ccSelf')).settings.ccSelf.items[0].notices!;
+        expect([r.gone, r.warn!.sound]).toEqual([{ ...emptyNotice(), text: true, sound: 'C:/gone.wav' }, '']);
     });
     it.each([true, false])('a string from before the mechanics leaves them alone (position: %s)', position => {
         const own = defaultOverlaySettings();

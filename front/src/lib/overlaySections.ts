@@ -29,6 +29,12 @@ export interface CcLook {
     size: SizeChoice; px: number; text: SizeChoice; tpx: number; names: CcNames; dim: number; bg: PanelBg | null; title: boolean;
     titleText: string; arrange: Arrange; gap: GapMode;
 }
+/** When a CC item can remind: it starts, it is about to end, it is gone. */
+export type NoticeKind = 'appear' | 'warn' | 'gone';
+export const NOTICE_KINDS: readonly NoticeKind[] = ['appear', 'warn', 'gone'];
+/** Empty messages use the built-in sentence. `sound`: a .wav on this machine played instead of the voice. */
+export interface CcNotice { text: boolean; voice: boolean; textMessage: string; voiceMessage: string; sound: string }
+export const emptyNotice = (): CcNotice => ({ text: false, voice: false, textMessage: '', voiceMessage: '', sound: '' });
 export interface CcItem {
     id: number; ids: number[]; enabled: boolean; label: string; icon: IconRef;
     warnSec: number; warnHl: boolean; goneHl: boolean; renew: number;
@@ -38,9 +44,14 @@ export interface CcItem {
     mateArcana: number[];
     /** 爆發提示 only: colours that differ from TONES. */
     tones?: Partial<Record<ToneKey, string>>;
+    /** Text and voice reminders; a kind is absent while nothing of it is set. */
+    notices?: Partial<Record<NoticeKind, CcNotice>>;
+    /** Seconds left at which `warn` reminds, largest first; absent = warnSec. */
+    warnAt?: number[];
     /** 爆發提示 only: nothing is shown while there is no effect. */
     noneOff?: true;
 }
+export const warnPoints = (it: CcItem): number[] => it.warnAt ?? [it.warnSec];
 export interface CcSection { look: CcLook; items: CcItem[] }
 
 export type CooldownWho = 'self' | 'party' | 'all';
@@ -73,6 +84,7 @@ export const BALL_ITEM = 952407;
 export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋（安樂的碎片）', [BALL_ITEM]: '三四王紅球（籠罩之神的奇蹟）' };
 
 const DEFAULT_PANEL = '#0e1013';
+export const DEFAULT_ALERT_COLOR = '#ffffff';
 const LABEL_MAX = 6;
 const ARCANA_MAX = 10;
 
@@ -224,6 +236,33 @@ function burstFields(r: Record<string, unknown>, id: number): Pick<CcItem, 'tone
     return { ...(own.length ? { tones: Object.fromEntries(own) } : {}), ...(r.noneOff === true ? { noneOff: true as const } : {}) };
 }
 
+const message = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** Keeps only what is set, so an item without reminders stays as it was before they existed. */
+export function cleanNotices(v: unknown): Pick<CcItem, 'notices'> {
+    const out: Partial<Record<NoticeKind, CcNotice>> = {};
+    for (const k of NOTICE_KINDS) {
+        const r = rec(rec(v)[k]);
+        const n: CcNotice = {
+            text: bool(r.text, false), voice: bool(r.voice, false),
+            textMessage: message(r.textMessage), voiceMessage: message(r.voiceMessage), sound: message(r.sound),
+        };
+        if (n.text || n.voice || n.textMessage || n.voiceMessage || n.sound) out[k] = n;
+    }
+    return Object.keys(out).length ? { notices: out } : {};
+}
+export function cleanWarnAt(v: unknown): Pick<CcItem, 'warnAt'> {
+    const list = idArray(v, 600).sort((a, b) => b - a).slice(0, 10);
+    return list.length ? { warnAt: list } : {};
+}
+
+/** The section with each reminder's .wav replaced by what `soundOf` gives. */
+export const withSounds = (sec: CcSection, soundOf: (item: CcItem, kind: NoticeKind) => string): CcSection => ({
+    ...sec,
+    items: sec.items.map(it => (it.notices ? {
+        ...it, notices: Object.fromEntries(Object.entries(it.notices).map(([k, n]) => [k, { ...n, sound: soundOf(it, k as NoticeKind) }])),
+    } : it)),
+});
+
 function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
     const r = rec(v);
     const id = posInt(r.id);
@@ -244,7 +283,7 @@ function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
         renew: posInt(r.renew) ?? 0,
         arcana: idArray(r.arcana, ARCANA_MAX),
         mateArcana: idArray(r.mateArcana, ARCANA_MAX),
-        ...(section === 'burst' ? burstFields(r, id) : {}),
+        ...(section === 'burst' ? burstFields(r, id) : id in MECHANIC_NAMES ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
     };
 }
 

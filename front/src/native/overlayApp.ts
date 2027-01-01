@@ -73,7 +73,7 @@ export function start(): void {
             const bg = bgOf(s, c, layouts.value);
             if (c.kind === 'dps') return dpsBox(f.dpsVm(c), s.dpsLook, lay.maxRows, fontPxOf(s, c), width, bg);
             if (c.kind === 'alerts') {
-                return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg);
+                return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg, s.alerts.color);
             }
             if (c.kind === 'rocks' || c.kind === 'orbs') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
             const style = styleOf(c);

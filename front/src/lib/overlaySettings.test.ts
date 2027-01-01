@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
     defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlaySettings,
-    FONT_PX,
+    ALERT_FONT_PX, alertPx, defaultRules,
 } from './overlaySettings';
 import { resetSettingsForTest, saveSetting } from './settingsStorage';
 
@@ -18,7 +18,7 @@ describe('defaults', () => {
         expect(d.ccBoss.items.map(i => i.id)).not.toContain(516);
         expect(d.burst.items.map(i => i.id)).toEqual([516, 900206, 803, 900207]);
         expect(d.cooldown.items.map(i => i.skillId)).toEqual([59005, 59143, 59123, 59163]);
-        expect(FONT_PX).toEqual({ s: 12, m: 14, l: 16 });
+        expect(ALERT_FONT_PX).toEqual({ s: 12, m: 14, l: 16, xl: 22 });
     });
     it('has no widgets or old dps look', () => {
         const d = defaultOverlaySettings() as unknown as Record<string, unknown>;
@@ -40,7 +40,7 @@ describe('normalizeOverlaySettings', () => {
         expect(normalizeOverlaySettings(null)).toEqual(defaultOverlaySettings());
     });
     it('clamps opacity and fixes invalid fields', () => {
-        const n = normalizeOverlaySettings({ alerts: { opacity: 250, fontSize: 'xl' } });
+        const n = normalizeOverlaySettings({ alerts: { opacity: 250, fontSize: 'huge' } });
         expect(n.alerts).toMatchObject({ opacity: 100, fontSize: 'm' });
     });
     it('ignores saved widgets', () => {
@@ -76,8 +76,8 @@ describe('new settings', () => {
     it('defaults', () => {
         const d = defaultOverlaySettings();
         expect(d.scale).toBe(100);
-        expect(d.alerts).toEqual({ opacity: 60, bg: '#0e1013', fontSize: 'm' });
-        expect(d.rules.map(x => x.id)).toEqual(['d-prelude', 'd-lively', 'd-march', 'd-def', 'd-mdef', 'd-dmg']);
+        expect(d.alerts).toEqual({ opacity: 60, bg: '#0e1013', fontSize: 'm', fpx: 14, color: '#ffffff', keep: 5 });
+        expect(d.rules).toEqual([]);
         expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: false });
     });
     it('ignores a legacy cc.cooldown', () => {
@@ -93,8 +93,9 @@ describe('new settings', () => {
         expect(normalizeOverlaySettings({ voice: { rate: 0.1, volume: 500 } }).voice).toMatchObject({ rate: 0.6, volume: 100 });
     });
     it('normalises alerts appearance and background colour', () => {
-        const n = normalizeOverlaySettings({ alerts: { opacity: 20, fontSize: 'z', bg: '#ABCDEF' } });
-        expect(n.alerts).toEqual({ opacity: 20, bg: '#abcdef', fontSize: 'm' });
+        const n = normalizeOverlaySettings({ alerts: { opacity: 20, fontSize: 'z', bg: '#ABCDEF', color: '#FF0000', keep: 0 } });
+        expect(n.alerts).toEqual({ opacity: 20, bg: '#abcdef', fontSize: 'm', fpx: 14, color: '#ff0000', keep: 1 });
+        expect(alertPx(normalizeOverlaySettings({ alerts: { fontSize: 'c', fpx: 33 } }).alerts)).toBe(33);
         expect(normalizeOverlaySettings({ alerts: { bg: 'red' } }).alerts.bg).toBe('#0e1013');
     });
     const countdown = {
@@ -133,8 +134,8 @@ describe('new settings', () => {
         expect(r).toMatchObject({ kind: 'appear', ccId: 516, times: [], loud: true });
         expect(rulesOf({ id: 'p', kind: 'appear', target: 'self' })).toEqual([]);
     });
-    it('default rules: music buffs at 30 s without 圖安之魂, boss debuffs', () => {
-        const d = defaultOverlaySettings().rules;
+    it('old built-in rules: music buffs at 30 s without 圖安之魂, boss debuffs', () => {
+        const d = defaultRules();
         const by = (id: string) => d.find(x => x.id === id)!;
         for (const id of ['d-prelude', 'd-lively', 'd-march']) {
             expect(by(id)).toMatchObject({ kind: 'countdown', target: 'self', times: [30], conds: [{ mode: 'absent', ccId: 1124 }] });
@@ -142,12 +143,10 @@ describe('new settings', () => {
         expect(d.map(x => x.ccId)).toEqual([680, 192, 193, 1164, 1165, 1166]);
         expect(['d-def', 'd-mdef', 'd-dmg'].map(id => [by(id).target, by(id).times])).toEqual(Array(3).fill(['boss', [30]]));
     });
-    it('a first run and an empty list saved before sections get the default rules; a later empty list stays empty', () => {
-        const ids = (v: unknown) => normalizeOverlaySettings(v).rules.length;
-        expect(ids({})).toBe(6);
-        expect(ids({ rules: [] })).toBe(6);
-        expect(ids({ rules: [], widgets: [] })).toBe(0);
-        expect(ids({ rules: [], general: {} })).toBe(0);
+    it('drops the old built-in rules that were never used, keeps those turned on or edited', () => {
+        const [a, c, d] = defaultRules();
+        expect(rulesOf(a, { ...c, enabled: true }, { ...d, times: [20] }).map(r => r.id)).toEqual(['d-lively', 'd-march']);
+        expect(normalizeOverlaySettings({}).rules).toEqual([]);
     });
     it('keeps the whole-party target', () => {
         expect(rulesOf({ id: 'a', kind: 'countdown', target: 'all', ccId: 1, times: [3] })[0].target).toBe('all');
@@ -234,7 +233,7 @@ describe('v1 migration to sections', () => {
 
 describe('alert rule extras', () => {
     it('short built-in voices replace the old built-in ones only', () => {
-        const d = defaultOverlaySettings().rules;
+        const d = defaultRules().map(r => ({ ...r, enabled: true }));
         expect(d.map(r => r.voiceMessage)).toEqual(['戰場 {秒} 秒', '活潑 {秒} 秒', '進行 {秒} 秒', '減物保 {秒} 秒', '減魔保 {秒} 秒', '增傷 {秒} 秒']);
         // As saved by the version before: no `dungeonOnly`.
         const before = (r: object) => JSON.parse(JSON.stringify({ ...r, dungeonOnly: undefined }));

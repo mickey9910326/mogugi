@@ -421,6 +421,18 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             expect(data.alerts.value).toEqual([]);
         });
 
+        it.each([true, false])('a CC item shows and speaks its own reminder (in a dungeon: %s)', async inDungeon => {
+            await prelude();
+            sessionMock.inDungeon.value = inDungeon;
+            const way = { text: true, voice: true, textMessage: '', voiceMessage: '', sound: '' };
+            fire('overlay:settings', { rules: [], alerts: { keep: 3 }, ccSelf: { items: [{ id: 680, label: '戰場', warnSec: 25, notices: { warn: way } }] } });
+            await tick(1000);
+            expect(data.alerts.value.map(a => a.text)).toEqual(inDungeon ? [expect.stringContaining('剩 25 秒')] : []);
+            expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(inDungeon ? ['戰場 25 秒'] : []);
+            await tick(3000);
+            expect(data.alerts.value).toEqual([]);
+        });
+
         it('speaks the voice message while showing the text message', async () => {
             await prelude();
             fire('overlay:settings', { rules: [{ ...settingsWith().rules[0], textMessage: 'T', voiceMessage: 'V{秒}' }] });

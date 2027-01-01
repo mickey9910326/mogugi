@@ -1,7 +1,7 @@
 // What the overlay draws for a section or unit frame.
 import type { ComponentDef, ItemNamer } from '@/lib/overlayComponents';
 import { sectionItems } from '@/lib/overlayComponents';
-import { FONT_PX, type OverlaySettings } from '@/lib/overlaySettings';
+import { alertPx, type OverlaySettings } from '@/lib/overlaySettings';
 import {
     DEFAULT_PAD, dpsFontPx, iconPx, itemKey, MECHANIC_NAMES, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
@@ -68,7 +68,7 @@ export function labelOf(t: TileVM, look: SectionLook, byMember: boolean): string
 
 export function fontPxOf(s: OverlaySettings, c: ComponentDef): number {
     if (c.kind === 'dps') return dpsFontPx(s.dpsLook);
-    if (c.kind === 'alerts') return FONT_PX[s.alerts.fontSize];
+    if (c.kind === 'alerts') return alertPx(s.alerts);
     if (c.kind === 'rocks' || c.kind === 'orbs') return 13;
     return 14;
 }

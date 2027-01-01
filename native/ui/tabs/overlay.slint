@@ -34,10 +34,15 @@ export struct OsLook {
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsChip { id: int, label: string, on: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsNotice {
+    key: string, text: bool, voice: bool, text-message: string, voice-message: string, text-hint: string, voice-hint: string, target: string,
+    sound-name: string, sound-error: string,
+}
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsItem {
     key: string, block: string, icon-kind: string, icon: int, name: string, enabled: bool, open: bool, label: string, watch: [OsChip],
     music: bool, renew: int, renew-text: string, warn-sec: string, warn-hl: bool, gone-hl: bool, arcana: [OsChip], mate: [OsChip],
-    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool,
+    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool, ways: string, notices: [OsNotice], warn-at: string, warn-at-hint: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
@@ -68,10 +73,12 @@ export struct OsRule { id: string, enabled: bool, summary: string, open: bool, e
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsFound { id: int, label: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsGeneralAlert { page: string, key: string, tag: string, icon-kind: string, icon: int, name: string, summary: string, on: bool }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
-    frame-on: bool,
-    opacity: int, bg: int, hex: string, swatches: [OsColor], sizes: [string], size: int, voices: [string], voice: int, rate: int,
-    rate-text: string, volume: int, muted: bool, restorable: bool, kinds: [string], targets: [string], modes: [string], joins: [string],
+    frame-on: bool, ink: int, ink-hex: string, keep: string, general: [OsGeneralAlert],
+    opacity: int, bg: int, hex: string, swatches: [OsColor], size: OsSize, voices: [string], voice: int, rate: int,
+    rate-text: string, volume: int, muted: bool, kinds: [string], targets: [string], modes: [string], joins: [string],
     rules: [OsRule], found: [OsFound], found-note: string,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -436,7 +443,39 @@ component SoundPick inherits VerticalLayout {
     if root.error != "": Dim { text: root.error; color: Theme.err; }
 }
 
-/// Text and voice reminders are not out yet: shown, never stored.
+/// The ways a CC item reminds; the sentences are edited in NoticeEdit below it.
+component NoticeWays inherits HorizontalLayout {
+    in property <OsNotice> n;
+    in property <string> item;
+    spacing: 16px;
+    Check { text: "文字"; checked: root.n.text; toggled(v) => { Act.pair("ovset.item", root.item, "notice." + root.n.key + ".text=" + (v ? "1" : "0")); } }
+    Check { text: "語音"; checked: root.n.voice; toggled(v) => { Act.pair("ovset.item", root.item, "notice." + root.n.key + ".voice=" + (v ? "1" : "0")); } }
+}
+
+component NoticeEdit inherits VerticalLayout {
+    in property <OsNotice> n;
+    in property <string> item;
+    function set(field: string, v: string) { Act.pair("ovset.item", root.item, "notice." + root.n.key + "." + field + "=" + v); }
+    padding-left: 105px;
+    spacing: 6px;
+    if root.n.text: HorizontalLayout {
+        spacing: 8px;
+        Dim { width: 34px; text: "文字"; }
+        Field { horizontal-stretch: 1; value: root.n.text-message; placeholder: root.n.text-hint; edited(t) => { root.set("textMessage", t); } }
+    }
+    if root.n.voice: HorizontalLayout {
+        spacing: 8px;
+        Dim { width: 34px; text: "念"; }
+        Field { horizontal-stretch: 1; value: root.n.voice-message; placeholder: root.n.voice-hint; edited(t) => { root.set("voiceMessage", t); } }
+        Btn { small: true; text: "試聽"; clicked => { root.set("try", ""); } }
+    }
+    if root.n.voice: HorizontalLayout {
+        padding-left: 42px;
+        SoundPick { target: root.n.target; file: root.n.sound-name; error: root.n.sound-error; }
+    }
+}
+
+/// Reminders of a cooldown are not out yet: shown, never stored.
 component Soon inherits HorizontalLayout {
     spacing: 16px;
     for l in ["文字", "語音"]: Check { text: l; enabled: false; tip: "尚未開放"; }
@@ -467,6 +506,7 @@ component Item inherits Rectangle {
                 Icon { width: 16px; glyph: root.it.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
                 VerticalLayout { alignment: center; GameIcon { kind: root.it.icon-kind; id: root.it.icon; width: 28px; opacity: root.it.enabled ? 1 : 0.45; } }
                 Label { text: root.it.name; horizontal-stretch: 1; color: root.it.enabled ? Theme.text : Theme.dim; }
+                if root.it.ways != "": Dim { text: root.it.ways; }
                 if !root.solo: VerticalLayout {
                     alignment: center;
                     move := IconBtn {
@@ -523,8 +563,18 @@ component Item inherits Rectangle {
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
             }
-            if !root.cooldown && root.it.mechanic != 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.mechanic == 0: Soon {} }
-            if !root.cooldown && root.it.mechanic == 0: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } Soon {} }
+            if !root.cooldown && root.it.mechanic != 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.notices.length == 3: NoticeWays { n: root.it.notices[1]; item: root.it.key; } }
+            if root.it.notices.length == 3 && (root.it.notices[1].text || root.it.notices[1].voice): Row {
+                Value { text: "在剩"; }
+                Field { width: 115px; value: root.it.warn-at; placeholder: root.it.warn-at-hint; edited(t) => { root.set("warnAt=" + t); } }
+                Value { text: "秒時提醒，可填多個，例如 30, 10"; }
+            }
+            if root.it.notices.length == 3: NoticeEdit { n: root.it.notices[1]; item: root.it.key; }
+            if !root.cooldown && root.it.mechanic == 0: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } if root.it.notices.length == 3: NoticeWays { n: root.it.notices[2]; item: root.it.key; } }
+            if root.it.notices.length == 3: NoticeEdit { n: root.it.notices[2]; item: root.it.key; }
+            if root.it.notices.length == 3: Row { name: "出現提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
+            if root.it.notices.length == 3: NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
+            if root.it.notices.length == 3: Dim { text: "內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。只在副本內提醒，文字外觀在「提醒」頁設定。"; wrap: word-wrap; }
             if root.it.mechanic == 1: Row {
                 name: "語音提醒";
                 Check { text: "開啟"; checked: root.room.voice; toggled(v) => { Act.pair("ovset.check", "safeRoom=voice", v ? "1" : "0"); } }
@@ -927,7 +977,18 @@ component Alerts inherits VerticalLayout {
                 }
             }
         }
-        Row { name: "字級"; Choice { options: root.a.sizes; index: root.a.size; picked(i) => { Act.int("ovset.alertSize", i); } } }
+        SizeRow {
+            name: "文字大小";
+            size: root.a.size;
+            option(i) => { Act.pair("ovset.alertSet", "size", i); }
+            typed(t) => { Act.pair("ovset.alertSet", "px", t); }
+        }
+        Row { name: "文字顏色"; Swatch { value: Theme.rgb(root.a.ink); hex: root.a.ink-hex; picked(c) => { Act.pair("ovset.color", "alertText", c); } } }
+        Row {
+            name: "停留";
+            Field { width: 65px; number: true; value: root.a.keep; edited(t) => { Act.pair("ovset.alertSet", "keep", t); } }
+            Value { text: "秒（一般提醒）"; }
+        }
     }
     Box {
         title: "語音";
@@ -946,13 +1007,34 @@ component Alerts inherits VerticalLayout {
         Row { name: "靜音"; Switch { checked: root.a.muted; toggled(v) => { Act.pair("ovset.check", "muted", v ? "1" : "0"); } } }
         Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
     }
+    Box {
+        title: "一般提醒";
+        Dim { text: "在 CC 項目裡勾選「文字」或「語音」就會列在這裡。"; wrap: word-wrap; }
+        for g in root.a.general: Rectangle {
+            height: 37px;
+            border-radius: Theme.radius;
+            background: go.has-hover ? Theme.surface-2 : transparent;
+            go := TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.goto", g.page, g.key); } }
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                spacing: 8px;
+                Dim { width: 65px; text: g.tag; }
+                VerticalLayout { alignment: center; GameIcon { kind: g.icon-kind; id: g.icon; width: 26px; opacity: g.on ? 1 : 0.45; } }
+                Label { text: g.name; color: g.on ? Theme.text : Theme.dim; horizontal-stretch: 1; }
+                Dim { text: g.on ? g.summary : g.summary + "（項目已關閉）"; }
+                Icon { width: 16px; glyph: Mdi.chevron-right; color: Theme.dim; }
+            }
+        }
+        if root.a.general.length == 0: Dim { text: "還沒有一般提醒"; }
+    }
     HorizontalLayout {
         spacing: 8px;
-        Label { text: "提醒規則"; font-weight: 600; horizontal-stretch: 1; }
-        if root.a.restorable: Btn { small: true; text: "恢復預設規則"; clicked => { Act.run("ovset.restoreRules"); } }
-        Btn { small: true; text: "新增規則"; clicked => { Act.run("ovset.addRule"); } }
+        Label { text: "進階提醒"; font-weight: 600; horizontal-stretch: 1; }
+        Btn { small: true; text: "新增進階提醒"; clicked => { Act.run("ovset.addRule"); } }
     }
-    if root.a.rules.length == 0: Dim { text: "尚未設定任何規則"; }
+    Dim { text: "要同時看多個 CC，或每隔一段時間檢查時使用。"; wrap: word-wrap; }
+    if root.a.rules.length == 0: Dim { text: "還沒有進階提醒"; }
     for r in root.a.rules: Rectangle {
         border-width: 1px;
         border-color: Theme.line;

@@ -137,7 +137,7 @@ export function wrap(s: string, max: number, widthOf: (s: string) => number): st
     return out;
 }
 
-export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, size: number, width: number, bg: string): Box {
+export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, size: number, width: number, bg: string, ink = '#ffffff'): Box {
     const layer = emptyLayer();
     const latest = items.slice(-maxRows);
     if (!bottom) latest.reverse();
@@ -148,7 +148,7 @@ export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, 
         if (y) y += 4;
         y += 2;
         for (const s of wrap(a.text, width - 16, t => textWidth(t, px, !!a.loud))) {
-            text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.loud ? C.loud : C.white, pulse: a.loud ? a.key : 0 });
+            text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.loud ? C.loud : rgb(ink), pulse: a.loud ? a.key : 0 });
             y += h;
         }
         y += 2;
