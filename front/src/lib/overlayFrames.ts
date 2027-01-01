@@ -1,6 +1,6 @@
 // Per-frame record (name, title switch, optional own look) stored as JSON in OverlayLayout.frame.
-import { COMPONENT_NAMES, sectionItems } from './overlayComponents';
-import { groupIdsOf, isGroupOf, type Layouts } from './overlayGroups';
+import { COMPONENT_NAMES, defaultLayoutOf, sectionItems } from './overlayComponents';
+import { frameOfKey, groupIdsOf, isGroupOf, type Layouts } from './overlayGroups';
 import type { ComponentId, OverlayLayout } from './overlayProtocol';
 import type { OverlaySettings } from './overlaySettings';
 import {
@@ -14,7 +14,8 @@ export interface FrameRec { n: number; name: string; titleOn: boolean | null; lo
 
 export const frameField = (r: FrameRec): string => JSON.stringify(r);
 
-const defaultName = (sec: SectionId, n: number): string => `${COMPONENT_NAMES[sec]} ${n}`;
+/** '' in 雜項, where a frame goes by the name of its item. */
+const defaultName = (sec: SectionId, n: number): string => (sec === 'misc' ? '' : `${COMPONENT_NAMES[sec]} ${n}`);
 
 export function defaultFrameRec(sec: SectionId, kind: 'unit' | 'group', n: number): FrameRec {
     return { n, name: defaultName(sec, n), titleOn: kind === 'unit' ? false : null, look: null };
@@ -38,7 +39,7 @@ export function parseFrame(sec: SectionId, raw: string | undefined): FrameRec | 
     }
     return {
         n: r.n,
-        name: cleanTitleText(r.name) || defaultName(sec, r.n),
+        name: (sec === 'misc' && r.name === `${COMPONENT_NAMES.misc} ${r.n}` ? '' : cleanTitleText(r.name)) || defaultName(sec, r.n),
         titleOn: typeof r.titleOn === 'boolean' ? r.titleOn : null,
         look,
     };
@@ -46,11 +47,40 @@ export function parseFrame(sec: SectionId, raw: string | undefined): FrameRec | 
 
 const SECTIONS: readonly SectionId[] = ['ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc'];
 
-/** Fresh records for every unit/group layout that has none; numbers are handed out per section. */
-export function missingFrameRecords(s: OverlaySettings, layouts: Layouts): Record<ComponentId, OverlayLayout> {
+/** Side by side distance of new 雜項 frames, and the height one may take. */
+const MISC_STEP = 128;
+const MISC_ROW = 60;
+
+/** A frame for every 雜項 item that has none, in a row from where the shared 雜項 frame was. */
+export function miscLayouts(s: OverlaySettings, layouts: Layouts): Record<ComponentId, OverlayLayout> {
     const out: Record<ComponentId, OverlayLayout> = {};
+    if (!layouts) return out;
+    const ids = s.misc.items.map(it => unitId('misc', itemKey(it)));
+    const taken = ids.flatMap(id => layouts[id] ?? []);
+    const first = taken.length === 0;
+    for (const it of s.misc.items) {
+        const id = unitId('misc', itemKey(it));
+        if (layouts[id]) continue;
+        const home = layouts[frameOfKey('misc', itemKey(it), layouts)];
+        const { anchor, x: left, y } = home && !home.dock ? home : defaultLayoutOf('misc');
+        const step = anchor === 'tr' || anchor === 'br' ? -MISC_STEP : MISC_STEP;
+        let x = left;
+        while (taken.some(t => t.anchor === anchor && Math.abs(t.x - x) < MISC_STEP && Math.abs(t.y - y) < MISC_ROW)) x += step;
+        out[id] = { enabled: !first || (home?.enabled ?? true), anchor, x, y, width: 120, maxRows: 1 };
+        taken.push(out[id]);
+    }
+    for (const [id, lay] of Object.entries(layouts)) {
+        if (lay && (lay.dock === 'misc' || isGroupOf('misc', lay.dock ?? ''))) out[id] = { ...lay, dock: ids[0] ?? '' };
+    }
+    return out;
+}
+
+/** Fresh records for every unit/group layout that has none; numbers are handed out per section. */
+export function missingFrameRecords(s: OverlaySettings, stored: Layouts): Record<ComponentId, OverlayLayout> {
+    const out = miscLayouts(s, stored);
+    const layouts = { ...stored, ...out };
     for (const sec of SECTIONS) {
-        const groups = groupIdsOf(sec, layouts).map(id => ({ id, kind: 'group' as const }));
+        const groups = (sec === 'misc' ? [] : groupIdsOf(sec, layouts)).map(id => ({ id, kind: 'group' as const }));
         const units = sectionItems(s, sec).map(it => unitId(sec, itemKey(it)))
             .filter(id => layouts?.[id] && !isGroupOf(sec, id)).map(id => ({ id, kind: 'unit' as const }));
         const used = new Set<number>();

@@ -24,12 +24,11 @@ export interface RegionPick { import: boolean; position: boolean }
 export interface LayoutOps { saves: Record<string, OverlayLayout>; removes: string[] }
 export interface MergeResult extends LayoutOps { settings: OverlaySettings }
 
-/** Frames the 提醒 region carries. */
-const MECHANIC_IDS: readonly string[] = ['field'];
-const ALERT_IDS: readonly string[] = ['alerts', ...MECHANIC_IDS];
+/** Frames the 雜項 region carries beside those of its items; 'field' is the older frame of both. */
+const MECHANIC_IDS: readonly string[] = ['rocks', 'orbs', 'field'];
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 const ANCHORS: readonly string[] = ['tl', 'tr', 'bl', 'br', 'center'];
-const FIXED_IDS = ['dps', ...ALERT_IDS, ...SECTION_ORDER];
+const FIXED_IDS = ['dps', 'alerts', ...MECHANIC_IDS, ...SECTION_ORDER];
 const MAX_ORDER = 64;
 /** Go's maxOverlayFrame; the limit is in UTF-8 bytes. */
 export const MAX_FRAME_LEN = 2048;
@@ -42,8 +41,8 @@ const inRange = (v: unknown, lo: number, hi: number): v is number =>
     typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
 export function regionOfLayoutId(id: string): RegionId | null {
-    if (id === 'dps') return id;
-    if (ALERT_IDS.includes(id)) return 'alerts';
+    if (id === 'dps' || id === 'alerts') return id;
+    if (MECHANIC_IDS.includes(id)) return 'misc';
     for (const sec of SECTION_ORDER) {
         if (id === sec) return sec;
         if (id.startsWith(sec + '-') && ID_RE.test(id.slice(sec.length + 1))) return sec;
@@ -75,6 +74,7 @@ export function regionSummary(p: SharePayload, r: RegionId): string {
         case 'dps': return '';
         case 'cooldown': return `${s.cooldown.items.length} 個技能`;
         case 'alerts': return `${s.rules.length} 條規則、提醒框外觀、語音`;
+        case 'misc': return `${s.misc.items.length} 個圖示、機制方位、安全屋語音`;
         default: return `${s[r].items.length} 個圖示`;
     }
 }
@@ -99,10 +99,13 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
             next.alerts = c(from.alerts);
             // Sound files stay each player's own.
             next.rules = from.rules.map(x => ({ ...c(x), sound: own.rules.find(o => o.id === x.id)?.sound ?? '' }));
-            if (hasMechanics) next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
             next.voice = { ...c(from.voice), voiceName: own.voice.voiceName };
             break;
         case 'cooldown': next.cooldown = c(from.cooldown); break;
+        case 'misc':
+            next.misc = c(from.misc);
+            if (hasMechanics) next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
+            break;
         default: next[r] = c(from[r]);
     }
 }
@@ -164,7 +167,7 @@ export function mergeImport(
             delete main.order;
             if (theirs.order) main.order = theirs.order;
             target[r.id] = main;
-            for (const id of r.id === 'alerts' && p.mechanics !== false ? MECHANIC_IDS : []) {
+            for (const id of r.id === 'misc' && p.mechanics !== false ? ['rocks', 'orbs'] : []) {
                 const mine = layoutOf(id, ownLayouts);
                 const { enabled } = layoutOf(id, sent);
                 if (enabled !== mine.enabled) target[id] = { ...mine, enabled };

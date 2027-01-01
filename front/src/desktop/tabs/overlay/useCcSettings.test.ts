@@ -21,7 +21,18 @@ beforeEach(() => {
 describe('the items of a CC page', () => {
     it('雜項 starts with the 信念 item and the mechanics', () => {
         expect(ids('misc')).toEqual([428, 907622, 952407]);
-        expect(page('misc').nameOf(item('misc', 907622))).toBe('四王安全屋');
+        expect(page('misc').nameOf(item('misc', 907622))).toBe('四王安全屋（安樂的碎片）');
+    });
+
+    it('every 雜項 item is a block with a look of its own', () => {
+        const p = page('misc');
+        expect(p.blocks.value.map(b => [b.id, b.kind, b.follow])).toEqual([
+            ['misc-428', 'unit', null], ['misc-907622', 'unit', null], ['misc-952407', 'unit', null],
+        ]);
+        p.onLook('misc-907622', { ...p.blocks.value[1].look, size: 's' });
+        const [id, lay] = desktop.setLayout.mock.calls[0];
+        expect([id, JSON.parse(lay.frame).look.size]).toEqual(['misc-907622', 's']);
+        expect(settings.value.misc.look.size).not.toBe('s');
     });
 
     it('自動延續 is only for music CCs', () => {

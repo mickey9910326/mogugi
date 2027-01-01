@@ -16,7 +16,8 @@ adopt! {
     OsChip {};
     OsItem { watch, arcana, mate, tones };
     OsBlock { look, items };
-    OsSection { who, blocks, burst };
+    OsSafeRoom {};
+    OsSection { who, blocks, burst, fields };
     OsPick {};
     OsPicker { views, sources, items };
     OsCc {};

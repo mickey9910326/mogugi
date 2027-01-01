@@ -75,7 +75,7 @@ export function start(): void {
             if (c.kind === 'alerts') {
                 return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg);
             }
-            if (c.kind === 'field') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
+            if (c.kind === 'rocks' || c.kind === 'orbs') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
             const style = styleOf(c);
             const o = { title: f.titleOf(c), textPx: style.textPx, bg, pad: padOf(s, c, layouts.value), editing: editing.value };
             const rows = f.grids.value[c.id];
@@ -158,7 +158,7 @@ export function start(): void {
             // The name tag with its buttons: over the frame, or inside it when another frame is above.
             const name = frameName(settings.value, c, layouts.value);
             const note = `${docked ? '黏合' : NAME[lay.anchor]}${on ? '' : '・已關閉'}`;
-            const back = f.isPulled(c) ? '↩ 收回' : '';
+            const back = f.isPulled(c) && c.section !== 'misc' ? '↩ 收回' : '';
             const wn = Math.ceil(textWidth(name, 12, true)) + 1, wt = Math.ceil(textWidth(note, 12)) + 1, wb = back ? Math.ceil(textWidth(back, 11)) + 9 : 0;
             const w = 6 + wn + 6 + wt + (back ? 6 + wb : 0) + 6 + 24 + 6;
             const tag: Rect = { l: docked ? r.l + r.w - w : r.l, t: docked ? r.t : r.t - TAG, w, h: TAG };

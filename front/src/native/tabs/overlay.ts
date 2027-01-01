@@ -48,7 +48,7 @@ const PAGES: { id: Page; label: string }[] = [
     { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
-/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 籠罩之神的奇蹟 (icon and arcana only). */
+/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 三四王紅球 (icon and arcana only). */
 const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : 0);
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
@@ -73,6 +73,8 @@ export const overlay: TabSetup = active => {
             ? useCcSettings(() => id as CcSectionId) : null,
         cd: id === 'cooldown' ? useCooldownSettings() : null,
         alerts: id === 'alerts' ? useAlertsSettings() : null,
+        // Only to try the voice of 安全屋.
+        room: id === 'misc' ? useAlertsSettings() : null,
     }));
     let mounted = makePage('general');
     const ctx = shallowRef(mounted.value);
@@ -156,14 +158,19 @@ export const overlay: TabSetup = active => {
         };
     }, o);
 
+    // A file that was refused, shown under the sound row that asked for it.
+    const soundError = ref({ target: '', text: '' });
+    const soundView = (target: string, path: string) =>
+        ({ soundName: soundName(path), soundError: soundError.value.target === target ? soundError.value.text : '' });
+
     // --- CC and cooldown pages ---
-    const lookView = (f: FrameBlockView, section: SectionId, mainTitle: string) => {
+    const lookView = (f: FrameBlockView, section: SectionId, mainTitle: string, placeholder = COMPONENT_NAMES[section]) => {
         const l = f.look;
         const cooldown = section === 'cooldown';
         const names = cooldown ? CD_NAMES : namesOptions(section as CcSectionId);
         return {
             follow: f.follow === null ? -1 : f.follow ? 0 : 1, followOptions: labels(followOptions(section, mainTitle)),
-            titleOn: l.title, titleText: l.titleText, placeholder: COMPONENT_NAMES[section],
+            titleOn: l.title, titleText: l.titleText, placeholder,
             size: sizeView({ size: l.size, px: l.px }, ICON_SIZE_PX), text: sizeView({ size: l.text, px: l.tpx }, TEXT_PX),
             namesLabel: cooldown ? '顯示名字' : section === 'burst' ? '' : '圖示下方', names: labels(names),
             namesIndex: indexOf(names, cooldown ? ((l as CooldownLook).names ? 'on' : 'off') : (l as CcLook).names),
@@ -181,8 +188,11 @@ export const overlay: TabSetup = active => {
         if (!c) return null;
         const section = id as SectionId;
         const blocks = c.blocks.value;
+        const solo = section === 'misc';
+        const nameOf = (f: FrameBlockView) => (solo ? cc!.itemsOf(f.keys).map(cc!.nameOf)[0] : undefined);
+        const room = overlaySettings.value.mechanics.safeRoom;
         const items = (f: FrameBlockView) => {
-                        if (cc) {
+            if (cc) {
                 return section === 'burst' ? [] : cc.itemsOf(f.keys).map(it => {
                     const open = cc.openId.value === it.id;
                     const view = { ...ccView(it), block: f.id, name: cc.nameOf(it), enabled: it.enabled, open, mechanic: mechanicOf(it.id) };
@@ -207,14 +217,16 @@ export const overlay: TabSetup = active => {
         };
         return {
             title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
-            frameOn: section === 'burst' && frameOn('burst'),
+            frameOn: section === 'burst' && frameOn('burst'), solo,
+            fields: solo ? (['rocks', 'orbs'] as const).map(k => ({ key: k, label: COMPONENT_NAMES[k], on: frameOn(k) })) : [],
+            safeRoom: solo ? { voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) } : undefined,
             burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({
                 ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled, open: cc!.openId.value === it.id, noneShown: !it.noneOff,
                 tones: toneKeysOf(it.id).map(k => ({ key: k, label: TONE_NAMES[k], color: rgb(toneOf(it, k)), hex: toneOf(it, k) })),
             })),
             blocks: blocks.map(f => ({
                 id: f.id, title: f.title, summary: f.summary, open: f.open, main: f.kind === 'section',
-                look: f.open ? lookView(f, section, blocks[0].title) : undefined, items: items(f),
+                look: f.open ? lookView(f, section, blocks[0].title, nameOf(f)) : undefined, items: items(f),
             })),
         };
     }, o);
@@ -284,7 +296,11 @@ export const overlay: TabSetup = active => {
             case 'remove': cc.remove(it); break;
             case 'label': cc.setLabel(n, value); break;
             case 'warnSec': cc.setWarnSec(n, value); break;
-            case 'enabled': cc.setItem(n, x => { x.enabled = on; }); break;
+            case 'enabled':
+                cc.setItem(n, x => { x.enabled = on; });
+                // The frame holds just this item, so one switch shows it.
+                if (on && ctx.value.id === 'misc' && !frameOn(`misc-${key}`)) setFrame(`misc-${key}`, true);
+                break;
             case 'warnHl': cc.setItem(n, x => { x.warnHl = on; }); break;
             case 'noneShown': cc.setItem(n, x => { if (on) delete x.noneOff; else x.noneOff = true; }); break;
             case 'tone.cast': case 'tone.none': case 'tone.on': cc.setItem(n, x => {
@@ -363,10 +379,6 @@ export const overlay: TabSetup = active => {
         tracked: [], targetCCIds: [], defaults: [], catalogue: Object.keys(condNameMap.value).map(Number),
         search: ccQuery.value, nameOf: id => ccName(condNameMap.value, id),
     }) : null));
-    // A file that was refused, shown under the sound row that asked for it.
-    const soundError = ref({ target: '', text: '' });
-    const soundView = (target: string, path: string) =>
-        ({ soundName: soundName(path), soundError: soundError.value.target === target ? soundError.value.text : '' });
     const soundAsk = ref({ n: 0, target: '' });
     publish('overlay.soundAsk', () => soundAsk.value, o);
     publish('overlay.alerts', () => {
@@ -389,10 +401,8 @@ export const overlay: TabSetup = active => {
             };
         };
         const f = found.value;
-        const room = s.mechanics.safeRoom;
         return {
-            frameOn: frameOn('alerts'), fieldOn: frameOn('field'),
-            safeRoom: { voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) },
+            frameOn: frameOn('alerts'),
             opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
             sizes: labels(ALERT_SIZES), size: indexOf(ALERT_SIZES, s.alerts.fontSize),
             // The first entry is the default voice: the list shows it as the empty choice.
@@ -591,7 +601,7 @@ export const overlay: TabSetup = active => {
         safeRoomLead: (v: string) => setSafeRoomLead(v),
         trySafeRoom: () => {
             const { lead, sound } = overlaySettings.value.mechanics.safeRoom;
-            ctx.value.alerts?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
+            ctx.value.room?.preview(`安全屋 ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
         },
         // The window shows the dialog and answers with soundPicked or soundBig.
         soundPick: (target: string) => {

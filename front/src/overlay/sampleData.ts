@@ -57,7 +57,10 @@ export function sampleDps(): DpsOverlayVM {
 }
 
 export function sampleField(): FieldView {
-    return { rocks: [{ clock: 3, state: 'lit' }, { clock: 6, state: 'on' }, { clock: 9, state: 'lit' }, { clock: 12, state: 'on' }], orbs: [] };
+    return {
+        rocks: [{ clock: 3, state: 'lit' }, { clock: 6, state: 'on' }, { clock: 9, state: 'lit' }, { clock: 12, state: 'on' }],
+        orbs: [{ clock: 3, life: 62e6, max: 100e6 }, { clock: 7, life: 1e8, max: 1e8 }, { clock: 11, life: 1e8, max: 1e8 }],
+    };
 }
 
 export function sampleAlerts(): AlertItem[] {

@@ -33,7 +33,7 @@ export function frameTitle(s: OverlaySettings, c: ComponentDef, layouts: Layouts
     if (c.kind === 'section') return on ? sectionTitle(s, c.section!) : '';
     const rec = parseFrame(c.section!, layouts?.[c.id]?.frame);
     if (!rec) return c.kind === 'group' && on ? sectionTitle(s, c.section!) : '';
-    return (rec.titleOn ?? on) ? rec.name : '';
+    return (rec.titleOn ?? on) ? rec.name || c.name : '';
 }
 
 /** The editor name of a frame: a pulled frame's record name (or the one it is about to get), else its fixed name. */
@@ -41,14 +41,14 @@ export function frameName(s: OverlaySettings, c: ComponentDef, layouts: Layouts)
     if (c.kind !== 'unit' && c.kind !== 'group') return c.name;
     const rec = parseFrame(c.section!, layouts?.[c.id]?.frame)
         ?? parseFrame(c.section!, missingFrameRecords(s, layouts ?? {})[c.id]?.frame);
-    return rec?.name ?? c.name;
+    return rec?.name || c.name;
 }
 
 /** Frame background: the frame's own look, else the general panel colour. */
 export function bgOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): string {
     if (c.kind === 'alerts') return rgba(s.alerts.bg, s.alerts.opacity);
     if (c.kind === 'dps') return panel(s.dpsLook.bg ?? s.general.bg);
-    if (c.kind === 'field') return panel(s.general.bg);
+    if (c.kind === 'rocks' || c.kind === 'orbs') return panel(s.general.bg);
     return panel(frameLook(s, c, layouts).bg ?? s.general.bg);
 }
 
@@ -69,7 +69,7 @@ export function labelOf(t: TileVM, look: SectionLook, byMember: boolean): string
 export function fontPxOf(s: OverlaySettings, c: ComponentDef): number {
     if (c.kind === 'dps') return dpsFontPx(s.dpsLook);
     if (c.kind === 'alerts') return FONT_PX[s.alerts.fontSize];
-    if (c.kind === 'field') return 13;
+    if (c.kind === 'rocks' || c.kind === 'orbs') return 13;
     return 14;
 }
 

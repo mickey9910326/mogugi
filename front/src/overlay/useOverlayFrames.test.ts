@@ -103,6 +103,38 @@ describe('useOverlayFrames', () => {
         expect(comp('ccBoss').exists()).toBe(false);
     });
 
+    it('the rocks show from their first sign, apart from the orbs', async () => {
+        await mountStage();
+        fire('overlay:state', state(true));
+        session.inDungeon.value = true;
+        const ev = (e: object) => actorManager.value.onEvent(e as unknown as eventBase);
+        appear('b', 7602, 2000);
+        ev({ EventId: 20, At: 2000, Id: 'b', MaxLife: 1000 });
+        ev({ EventId: 26, At: 2000, Id: 'b', Life: 520 });
+        await tick();
+        expect([comp('rocks').exists(), comp('orbs').exists()]).toEqual([true, false]);
+        ev({ EventId: 26, At: 2000, Id: 'b', Life: 900 });
+        appear('o', 7616, 2000);
+        ev({ EventId: 48, At: 2000, Id: 'o', Kind: 'orb', Clock: 7, State: 'on' });
+        await tick();
+        expect(comp('orbs').exists()).toBe(true);
+    });
+
+    it('雜項 items stand apart: one dropped on another only moves', async () => {
+        await mountStage();
+        fire('overlay:state', state(false));
+        await nextTick();
+        expect(comp('misc').exists()).toBe(false);
+        const [l, t] = pos('misc-428'), [l2, t2] = pos('misc-907622');
+        expect([l2 - l, t2]).toEqual([128, t]);
+        await comp('misc-428').find('[data-tile-key]').trigger('pointerdown', ptr(l + 5, t + 5));
+        const stage = w!.find('.stage');
+        await stage.trigger('pointermove', ptr(l2 + 5, t2 + 5));
+        await stage.trigger('pointerup', ptr(l2 + 5, t2 + 5));
+        expect(sets().map(x => x.id)).toEqual(['misc-428']);
+        expect(removes()).toEqual([]);
+    });
+
     it('the 隊友 button exists only unlocked; locking closes the panel', async () => {
         await mountStage();
         fire('overlay:state', state(true));
@@ -741,7 +773,7 @@ describe('useOverlayFrames', () => {
         expect(bridge.emit).toHaveBeenCalledWith('overlay:set-locked', { locked: true });
         await w!.find('[data-reset]').trigger('click');
         const s = sets();
-        expect(s.map(x => x.id)).toEqual(['dps', 'ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc', 'alerts', 'field']);
+        expect(s.map(x => x.id)).toEqual(['dps', 'ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'alerts', 'rocks', 'orbs', 'misc-428', 'misc-907622', 'misc-952407']);
         expect(removes()).toEqual(['cooldown-59005']);
         expect(s[1].layout).toEqual({ enabled: false, anchor: 'tl', x: 249, y: 107, width: 300, maxRows: 1 });
         expect(s[2].layout.dock ?? '').toBe('');

@@ -36,8 +36,8 @@ describe('componentsOf', () => {
         expect(COMPONENTS.map(c => [c.id, c.name, c.kind])).toEqual([
             ['dps', '簡易戰鬥資訊', 'dps'], ['ccBoss', 'BOSS CC', 'section'], ['ccSelf', '自身 CC', 'section'],
             ['ccParty', '隊伍 CC', 'section'], ['cooldown', '技能冷卻', 'section'], ['burst', '爆發提示', 'section'],
-            ['misc', '雜項', 'section'], ['alerts', '提醒', 'alerts'],
-            ['field', '機制方位', 'field'],
+            ['alerts', '提醒', 'alerts'],
+            ['rocks', '二王 50% 隕石', 'rocks'], ['orbs', '三王 65% 三球', 'orbs'],
         ]);
         expect(COMPONENTS[1]).toMatchObject({ section: 'ccBoss' });
         expect(COMPONENTS[0].defaultLayout).toEqual({ enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 });
@@ -45,7 +45,7 @@ describe('componentsOf', () => {
         expect(COMPONENTS[2].defaultLayout.dock).toBeUndefined();
         expect(COMPONENTS[4].defaultLayout).toMatchObject({ anchor: 'bl', x: 26, y: -38, width: 149 });
         expect(COMPONENTS[5].defaultLayout).toMatchObject({ enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1 });
-        expect(COMPONENTS[6].defaultLayout).toEqual({ enabled: true, anchor: 'center', x: 0, y: -309, width: 150, maxRows: 1 });
+        expect(defaultLayoutOf('misc')).toEqual({ enabled: true, anchor: 'center', x: -128, y: -309, width: 120, maxRows: 1 });
     });
 
     it('adds a unit per item with a stored unit layout; orphans are skipped', () => {
@@ -59,6 +59,18 @@ describe('componentsOf', () => {
         expect(l.slice(0, 9).map(c => c.id)).toEqual(COMPONENTS.map(c => c.id));
     });
 
+    it('the two mechanics take over the frame they shared, one below the other', () => {
+        const field: OverlayLayout = { enabled: false, anchor: 'tl', x: 5, y: 6, width: 204, maxRows: 1 };
+        expect(layoutOf('rocks', { field })).toEqual(field);
+        expect(layoutOf('orbs', { field })).toEqual({ ...field, y: 156 });
+        expect(layoutOf('orbs', { field, orbs: UNIT })).toEqual(UNIT);
+    });
+
+    it('a 雜項 item is a frame of its own, never part of a group', () => {
+        const l = componentsOf(S, { 'misc-428': UNIT, 'misc-g1': { ...UNIT, order: ['907622', '952407'] } }, (_s, key) => `n${key}`);
+        expect(l.filter(c => c.section === 'misc').map(c => [c.id, c.name, c.kind])).toEqual([['misc-428', 'n428', 'unit']]);
+    });
+
     it('a unit title takes the item name from the namer', () => {
         const l = componentsOf(S, { 'ccBoss-1164': UNIT }, (_s, key) => `n${key}`);
         expect(l.at(-1)!.name).toBe('BOSS CC・n1164');
@@ -66,7 +78,7 @@ describe('componentsOf', () => {
 
     // One-row panels are about 50px tall, an alert row 30px, the rest 200px.
     it('enabled default layouts do not overlap in 1280x720', () => {
-        const H: Record<string, number> = { ccBoss: 50, ccSelf: 50, ccParty: 50, burst: 50, cooldown: 50, misc: 50, alerts: 30, field: 140 };
+        const H: Record<string, number> = { ccBoss: 50, ccSelf: 50, ccParty: 50, burst: 50, cooldown: 50, alerts: 30, rocks: 140, orbs: 140 };
         const h = (id: string) => H[id] ?? 200;
         const vp = { w: 1280, h: 720 };
         const byId: Record<string, Rect> = {};

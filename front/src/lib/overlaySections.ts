@@ -70,7 +70,7 @@ export const toneKeysOf = (id: number): ToneKey[] => id === WARCRY_PLAY_ITEM || 
 /** 雜項 items that follow a boss mechanic instead of a CC; the ids are made up. */
 export const SAFE_ROOM_ITEM = 907622;
 export const BALL_ITEM = 952407;
-export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋', [BALL_ITEM]: '籠罩之神的奇蹟' };
+export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋（安樂的碎片）', [BALL_ITEM]: '三四王紅球（籠罩之神的奇蹟）' };
 
 const DEFAULT_PANEL = '#0e1013';
 const LABEL_MAX = 6;

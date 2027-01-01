@@ -35,7 +35,7 @@ describe('regionOfLayoutId', () => {
         expect(regionOfLayoutId('cooldown-59005')).toBe('cooldown');
         expect(regionOfLayoutId('dps')).toBe('dps');
         expect(regionOfLayoutId('alerts')).toBe('alerts');
-        expect(regionOfLayoutId('misc')).toBe('misc');
+        for (const id of ['misc', 'misc-428', 'rocks', 'orbs', 'field']) expect(regionOfLayoutId(id)).toBe('misc');
         expect(regionOfLayoutId('cc')).toBeNull();
         expect(regionOfLayoutId('ccSelfx')).toBeNull();
         expect(regionOfLayoutId('ccSelf-')).toBeNull();
@@ -277,16 +277,16 @@ describe('local sounds', () => {
         sent.rules[0].sound = 'D:/theirs.wav';
         sent.rules[1].sound = 'D:/theirs.wav';
         sent.mechanics.safeRoom = { ...sent.mechanics.safeRoom, lead: 30, sound: 'D:/theirs.wav' };
-        const r = mergeImport(own, {}, payload({}, sent), only('alerts')).settings;
+        const r = mergeImport(own, {}, payload({}, sent), { alerts: { import: true, position: true }, misc: { import: true, position: true } }).settings;
         expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
         expect(r.mechanics.safeRoom).toMatchObject({ lead: 30, sound: 'C:/room.wav' });
     });
     it.each([true, false])('a string from before the mechanics leaves them alone (position: %s)', position => {
         const own = defaultOverlaySettings();
         own.mechanics.safeRoom.voice = false;
-        const field = { ...layoutOf('field', {}), enabled: false };
-        const r = mergeImport(own, { field }, { ...payload({}, sentSettings()), mechanics: false }, { alerts: { import: true, position } });
+        const rocks = { ...layoutOf('rocks', {}), enabled: false };
+        const r = mergeImport(own, { rocks, misc: layoutOf('misc', {}) }, { ...payload({}, sentSettings()), mechanics: false }, { misc: { import: true, position } });
         expect(r.settings.mechanics.safeRoom.voice).toBe(false);
-        expect([r.saves.field, r.removes]).toEqual([undefined, []]);
+        expect([r.saves.rocks, r.removes.includes('rocks')]).toEqual([undefined, false]);
     });
 });

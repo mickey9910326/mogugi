@@ -10,7 +10,8 @@ import { frameField, defaultFrameRec } from '@/lib/overlayFrames';
 import { startFrameRecords } from './frameRecords';
 
 const L = (o: Partial<OverlayLayout> = {}): OverlayLayout => ({ enabled: true, anchor: 'tl', x: 1, y: 2, width: 120, maxRows: 1, ...o });
-const emit = (layout: Record<string, OverlayLayout>) => { state.value = { layout } as unknown as OverlayState; };
+const misc = Object.fromEntries([428, 907622, 952407].map((id, i) => [`misc-${id}`, L({ frame: frameField(defaultFrameRec('misc', 'unit', i + 1)) })]));
+const emit = (layout: Record<string, OverlayLayout>) => { state.value = { layout: { ...misc, ...layout } } as unknown as OverlayState; };
 
 describe('startFrameRecords', () => {
     let stop: () => void;

@@ -42,7 +42,12 @@ export struct OsItem {
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsSection { title: string, cooldown: bool, look-only: bool, frame-on: bool, who: [string], blocks: [OsBlock], burst: [OsItem] }
+export struct OsSafeRoom { voice: bool, lead: string, sound-name: string, sound-error: string }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsSection {
+    title: string, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
+    fields: [OsNamed], safe-room: OsSafeRoom,
+}
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsPick { id: int, name: string, sub: string, tag: string, added: bool, cur: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -63,10 +68,8 @@ export struct OsRule { id: string, enabled: bool, summary: string, open: bool, e
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsFound { id: int, label: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsSafeRoom { voice: bool, lead: string, sound-name: string, sound-error: string }
-@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
-    frame-on: bool, field-on: bool, safe-room: OsSafeRoom,
+    frame-on: bool,
     opacity: int, bg: int, hex: string, swatches: [OsColor], sizes: [string], size: int, voices: [string], voice: int, rate: int,
     rate-text: string, volume: int, muted: bool, restorable: bool, kinds: [string], targets: [string], modes: [string], joins: [string],
     rules: [OsRule], found: [OsFound], found-note: string,
@@ -416,6 +419,23 @@ component CcChip inherits Rectangle {
     }
 }
 
+component Line inherits HorizontalLayout { alignment: start; spacing: 8px; }
+
+/// The .wav played instead of the voice, for a rule or a mechanic.
+component SoundPick inherits VerticalLayout {
+    in property <string> target;
+    in property <string> file;
+    in property <string> error;
+    spacing: 4px;
+    Line {
+        Btn { small: true; text: "選擇音檔"; clicked => { Act.text("ovset.soundPick", root.target); } }
+        if root.file != "": Value { text: root.file; color: Theme.text; }
+        if root.file != "": IconBtn { size: 14px; glyph: Mdi.close; tip: "清除音檔"; clicked => { Act.text("ovset.soundClear", root.target); } }
+    }
+    Dim { text: "只支援 .wav；有選音檔時不念文字"; }
+    if root.error != "": Dim { text: root.error; color: Theme.err; }
+}
+
 /// Text and voice reminders are not out yet: shown, never stored.
 component Soon inherits HorizontalLayout {
     spacing: 16px;
@@ -425,7 +445,10 @@ component Soon inherits HorizontalLayout {
 component Item inherits Rectangle {
     in property <OsItem> it;
     in property <bool> cooldown;
+    /// The only item of its frame: nowhere to move it.
+    in property <bool> solo;
     in property <[string]> who;
+    property <OsSafeRoom> room: OverlayPage.section.safe-room;
     function set(change: string) { Act.pair("ovset.item", root.it.key, change); }
     border-width: 1px;
     border-color: Theme.line;
@@ -444,7 +467,7 @@ component Item inherits Rectangle {
                 Icon { width: 16px; glyph: root.it.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
                 VerticalLayout { alignment: center; GameIcon { kind: root.it.icon-kind; id: root.it.icon; width: 28px; opacity: root.it.enabled ? 1 : 0.45; } }
                 Label { text: root.it.name; horizontal-stretch: 1; color: root.it.enabled ? Theme.text : Theme.dim; }
-                VerticalLayout {
+                if !root.solo: VerticalLayout {
                     alignment: center;
                     move := IconBtn {
                         size: 17px; glyph: Mdi.arrow-all; tip: "調整順序或移到別的框";
@@ -500,8 +523,19 @@ component Item inherits Rectangle {
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
             }
-            if !root.cooldown && root.it.mechanic != 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } Soon {} }
+            if !root.cooldown && root.it.mechanic != 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.mechanic == 0: Soon {} }
             if !root.cooldown && root.it.mechanic == 0: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } Soon {} }
+            if root.it.mechanic == 1: Row {
+                name: "語音提醒";
+                Check { text: "開啟"; checked: root.room.voice; toggled(v) => { Act.pair("ovset.check", "safeRoom=voice", v ? "1" : "0"); } }
+                Value { text: "提前"; }
+                Field { width: 65px; number: true; value: root.room.lead; edited(t) => { Act.text("ovset.safeRoomLead", t); } }
+                Value { text: "秒"; }
+                Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.trySafeRoom"); } }
+            }
+            if root.it.mechanic == 1 && root.room.voice: Row {
+                SoundPick { target: "safeRoom"; file: root.room.sound-name; error: root.room.sound-error; }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 Dim { width: 97px; text: "自身秘法"; vertical-alignment: top; }
@@ -604,41 +638,61 @@ component FrameRow inherits Row {
     Switch { checked: root.on; toggled(v) => { Act.pair("ovset.check", "frame=" + root.frame, v ? "1" : "0"); } }
 }
 
+/// The row that opens the look of a frame.
+component Fold inherits Rectangle {
+    in property <OsBlock> b;
+    height: 28px;
+    // Wider than the row, so that the text keeps its column.
+    Rectangle { x: -4px; width: parent.width + 8px; border-radius: Theme.radius; background: fold.has-hover ? Theme.surface-2 : transparent; }
+    fold := TouchArea { mouse-cursor: pointer; clicked => { Act.text("ovset.fold", root.b.id); } }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { text: "外觀"; font-size: Theme.sm; }
+        Icon { width: 16px; glyph: root.b.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
+        Dim { text: root.b.summary; horizontal-stretch: 1; }
+        IconBtn { size: 16px; glyph: Mdi.restore; tip: "重設外觀"; clicked => { Act.text("ovset.resetFrame", root.b.id); } }
+    }
+}
+
 component Section inherits VerticalLayout {
     property <OsSection> s: OverlayPage.section;
     spacing: 10px;
     Label { text: root.s.title; font-size: Theme.lg; font-weight: 600; }
     if root.s.look-only: Box { FrameRow { name: "顯示外框"; frame: "burst"; on: root.s.frame-on; } }
     for b in root.s.blocks: Box {
-        Label { text: b.title; font-weight: 700; }
-        Rectangle {
-            height: 28px;
-            // Wider than the row, so that the text keeps its column.
-            Rectangle { x: -4px; width: parent.width + 8px; border-radius: Theme.radius; background: fold.has-hover ? Theme.surface-2 : transparent; }
-            fold := TouchArea { mouse-cursor: pointer; clicked => { Act.text("ovset.fold", b.id); } }
-            HorizontalLayout {
-                spacing: 8px;
-                Label { text: "外觀"; font-size: Theme.sm; }
-                Icon { width: 16px; glyph: b.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
-                Dim { text: b.summary; horizontal-stretch: 1; }
-                IconBtn { size: 16px; glyph: Mdi.restore; tip: "重設外觀"; clicked => { Act.text("ovset.resetFrame", b.id); } }
-            }
-        }
-        if b.open: Look { look: b.look; owner: b.id; }
+        if !root.s.solo: Label { text: b.title; font-weight: 700; }
+        if !root.s.solo: Fold { b: b; }
+        if b.open && !root.s.solo: Look { look: b.look; owner: b.id; }
         if root.s.look-only && b.main: Label { text: "顯示項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
         if b.main: VerticalLayout {
             spacing: 6px;
             for it in root.s.burst: BurstItem { it: it; }
         }
-        if !root.s.look-only: Label { text: "監測項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
+        if !root.s.look-only && !root.s.solo: Label { text: "監測項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
         if !root.s.look-only && b.items.length == 0: Dim { text: "還沒有監測項目"; }
-        for it in b.items: Item { it: it; cooldown: root.s.cooldown; who: root.s.who; }
+        for it in b.items: Item { it: it; cooldown: root.s.cooldown; who: root.s.who; solo: root.s.solo; }
+        if root.s.solo: Fold { b: b; }
+        if b.open && root.s.solo: Look { look: b.look; owner: b.id; }
         if !root.s.look-only && b.main: HorizontalLayout {
             alignment: start;
             Btn { small: true; text: root.s.cooldown ? "＋ 新增技能" : "＋ 新增 CC"; clicked => { Act.run("ovset.add"); } }
         }
     }
-    Dim { text: "要調整位置，按上方的「解鎖以編輯版面」，再到遊戲畫面上拖曳。把一個圖示拖出來，它就會變成獨立的一塊。"; wrap: word-wrap; }
+    if root.s.solo: HorizontalLayout {
+        alignment: start;
+        Btn { small: true; text: "＋ 新增 CC"; clicked => { Act.run("ovset.add"); } }
+    }
+    for f in root.s.fields: Box {
+        HorizontalLayout {
+            Label { text: f.label; font-weight: 700; horizontal-stretch: 1; }
+            Switch { checked: f.on; toggled(v) => { Act.pair("ovset.check", "frame=" + f.key, v ? "1" : "0"); } }
+        }
+        Dim { text: f.key == "rocks" ? "隕石的鐘點位置，53% 起先提示" : "三顆球的鐘點位置與剩餘血量"; }
+    }
+    Dim {
+        text: "要調整位置，按上方的「解鎖以編輯版面」，再到遊戲畫面上拖曳。" + (root.s.solo ? "每個項目各自一塊，位置與外觀分開設定。" : "把一個圖示拖出來，它就會變成獨立的一塊。");
+        wrap: word-wrap;
+    }
 }
 
 component Picker inherits Rectangle {
@@ -773,23 +827,6 @@ component Field-row inherits HorizontalLayout {
     VerticalLayout { horizontal-stretch: 1; spacing: 4px; @children }
 }
 
-component Line inherits HorizontalLayout { alignment: start; spacing: 8px; }
-
-/// The .wav played instead of the voice, for a rule or a mechanic.
-component SoundPick inherits VerticalLayout {
-    in property <string> target;
-    in property <string> file;
-    in property <string> error;
-    spacing: 4px;
-    Line {
-        Btn { small: true; text: "選擇音檔"; clicked => { Act.text("ovset.soundPick", root.target); } }
-        if root.file != "": Value { text: root.file; color: Theme.text; }
-        if root.file != "": IconBtn { size: 14px; glyph: Mdi.close; tip: "清除音檔"; clicked => { Act.text("ovset.soundClear", root.target); } }
-    }
-    Dim { text: "只支援 .wav；有選音檔時不念文字"; }
-    if root.error != "": Dim { text: root.error; color: Theme.err; }
-}
-
 component Editor inherits Rectangle {
     in property <OsEditor> e;
     in property <string> rule;
@@ -908,20 +945,6 @@ component Alerts inherits VerticalLayout {
         Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
         Row { name: "靜音"; Switch { checked: root.a.muted; toggled(v) => { Act.pair("ovset.check", "muted", v ? "1" : "0"); } } }
         Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
-    }
-    Box {
-        title: "機制";
-        FrameRow { name: "機制方位"; frame: "field"; on: root.a.field-on; Value { text: "二王隕石與四王三球的位置"; } }
-        Row {
-            name: "四王安全屋";
-            Check { text: "語音"; checked: root.a.safe-room.voice; toggled(v) => { Act.pair("ovset.check", "safeRoom=voice", v ? "1" : "0"); } }
-            Value { text: "提前幾秒念"; }
-            Field { width: 65px; number: true; value: root.a.safe-room.lead; edited(t) => { Act.text("ovset.safeRoomLead", t); } }
-        }
-        if root.a.safe-room.voice: Row {
-            SoundPick { target: "safeRoom"; file: root.a.safe-room.sound-name; error: root.a.safe-room.sound-error; }
-        }
-        Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.trySafeRoom"); } } }
     }
     HorizontalLayout {
         spacing: 8px;
