@@ -473,6 +473,20 @@ component Dps inherits VerticalLayout {
     }
 }
 
+/// The name of an arcana filter, told in full under the pointer.
+component ArcanaName inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    width: 97px;
+    HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        VerticalLayout { alignment: start; Dim { text: root.text; } }
+        VerticalLayout { alignment: start; Icon { glyph: Mdi.information-outline; color: area.has-hover ? Theme.text : Theme.dim; } }
+    }
+    area := TipArea { tip: root.tip; }
+}
+
 component Chips inherits Rectangle {
     in property <[OsChip]> chips;
     callback picked(int);
@@ -720,12 +734,12 @@ component Item inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Dim { width: 97px; text: "自身秘法"; vertical-alignment: top; }
+                ArcanaName { text: "自身秘法"; tip: "看你自己的秘法：你的秘法有亮起來時，才顯示和提醒這個項目。選「不限」就不看秘法。秘法由用過的技能判斷，還沒判斷出來前先不顯示。"; }
                 Chips { chips: root.it.arcana; picked(id) => { root.set("arcana=" + id); } }
             }
             if root.it.mate.length > 0: HorizontalLayout {
                 spacing: 8px;
-                Dim { width: 97px; text: "隊友秘法"; vertical-alignment: top; }
+                ArcanaName { text: "隊友秘法"; tip: "看每位隊友的秘法：只顯示和提醒亮起來的那幾種秘法的隊友。選「不限」就不看秘法。秘法由用過的技能判斷，還沒判斷出來的隊友先不顯示。"; }
                 Chips { chips: root.it.mate; picked(id) => { root.set("mate=" + id); } }
             }
         }
