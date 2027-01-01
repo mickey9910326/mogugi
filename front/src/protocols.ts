@@ -196,8 +196,8 @@ export type eventBardsongPulse = eventBase & {
     Stop: boolean;
 }
 
-/** A cast worth a countdown: the owner starting to play (10003), or anyone's
- *  崩壞的波動 (59005, Stop when it completes). Ms is unix milliseconds. */
+/** A cast worth a countdown: anyone playing from a score (10003), or
+ *  崩壞的波動 (59005); Stop when it ends. Ms is unix milliseconds. */
 export type eventCastStart = eventBase & {
     EventId: 47;
     SkillId: number;

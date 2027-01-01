@@ -10,6 +10,7 @@ import (
 
 	"github.com/mickey9910326/mogugi/lib/event"
 	"github.com/mickey9910326/mogugi/lib/packet"
+	"github.com/mickey9910326/mogugi/lib/util"
 )
 
 var markAt = time.UnixMilli(1_700_000_000_123)
@@ -56,13 +57,41 @@ func markStates(p *eventPublisher) []string {
 	return out
 }
 
-func TestInstrumentStartPublishesOwnerCast(t *testing.T) {
+func performProp(prop uint64, scored uint8, start, performer uint64) *packet.GamePacket {
+	msg := []packet.IMessageElem{packet.NewMessageElemLong(prop), packet.NewMessageElemInt(45528)}
+	for len(msg) < 32 {
+		msg = append(msg, packet.NewMessageElemInt(0))
+	}
+	msg[10] = packet.NewMessageElemByte(scored)
+	msg[23] = packet.NewMessageElemLong(start)
+	msg[27] = packet.NewMessageElemLong(performer)
+	return markPacket(packet.OpcodePropAppear, 1, msg...)
+}
+
+func TestPerformanceStartAndStop(t *testing.T) {
 	p := newEventPublisherForTest(t)
-	p.handlePacket(markPacket(packet.OpcodeSkillStart, 999, packet.NewMessageElemShort(27202)))
-	p.handlePacket(markPacket(packet.OpcodeSkillStart, 999, packet.NewMessageElemShort(10003), packet.NewMessageElemLong(0)))
+	p.handlePacket(performProp(5, 0, 0, 77)) // improvised
+	p.handlePacket(propGone(5))
+	p.handlePacket(performProp(5, 1, 0, 77))
+	p.handlePacket(propGone(5))
+	p.handlePacket(propGone(5))
 
 	got := eventsOfType[*event.EventCastStart](p)
-	if len(got) != 1 || got[0].Id != "999" || got[0].SkillId != 10003 || got[0].Ms != markAt.UnixMilli() || got[0].Stop {
+	if len(got) != 2 || got[0].Id != "77" || got[0].SkillId != 10003 || got[0].Ms != markAt.UnixMilli() || got[0].Stop || !got[1].Stop || got[1].Id != "77" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestPerformanceAlreadyUnderWay(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	const offset = 2000
+	p.clock.observeNow(markAt.UnixMilli(), markAt.UnixMilli()+offset)
+	zero := uint64(1 - util.MabiTimeUnixMilli(1)) // server time of the Unix epoch
+	for _, age := range []int64{4000, 300} {
+		p.handlePacket(performProp(5, 1, zero+uint64(markAt.UnixMilli()+offset-age), 77))
+	}
+	got := eventsOfType[*event.EventCastStart](p)
+	if len(got) != 2 || got[0].Ms != markAt.UnixMilli()-4000 || got[1].Ms != markAt.UnixMilli() {
 		t.Fatalf("got %+v", got)
 	}
 }

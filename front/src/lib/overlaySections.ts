@@ -55,7 +55,7 @@ export interface DpsLook {
 
 export const MUSIC_CC: readonly number[] = [680, 192, 193];
 export const TUAN_CC = 1124;
-/** 爆發提示: the time until the owner's 戰吼 starts to work, apart from 戰吼 itself; a made-up id. */
+/** 爆發提示: the time until a song being played starts to work, apart from 戰吼 itself; a made-up id. */
 export const WARCRY_PLAY_ITEM = 900207;
 /** 雜項 items that follow a boss mechanic instead of a CC; the ids are made up. */
 export const SAFE_ROOM_ITEM = 907622;

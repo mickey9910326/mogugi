@@ -9,23 +9,25 @@ const pulse = (Id: string, At: number, Stop = false): eventBardsongPulse =>
 const at = (casts: eventCastStart[], now: number, pulses: eventBardsongPulse[] = [], party: string[] = []) =>
     castingNow(casts, pulses, { ownerId: 'me', party, now });
 
-describe('戰吼 being started', () => {
+describe('a score being played', () => {
     const casts = [start('me', 10003, 100_500)];
+    const sec = (now: number, pulses: eventBardsongPulse[] = [], more: eventCastStart[] = []) => at([...casts, ...more], now, pulses).songs[0]?.sec;
     it('counts whole seconds to the first pulse, never below 1', () => {
-        expect(at(casts, 100_500).warcry).toBe(11);
-        expect(at(casts, 101_000).warcry).toBe(10);
-        expect(at(casts, 111_000).warcry).toBe(1);
-        expect(at(casts, 112_000).warcry).toBeNull();
+        expect([100_500, 101_000, 111_000, 112_000].map(t => sec(t))).toEqual([11, 10, 1, undefined]);
     });
-    it('ends at the first pulse, or a stop after it', () => {
-        expect(at(casts, 111_000, [pulse('me', 110)]).warcry).toBeNull();
-        expect(at(casts, 103_000, [pulse('me', 102, true)]).warcry).toBeNull();
-        // The previous song's stop, in the same second as the new start.
-        expect(at(casts, 103_000, [pulse('me', 100, true), pulse('me', 90)]).warcry).toBe(8);
-        expect(at(casts, 103_000, [pulse('p2', 102)]).warcry).toBe(8);
+    it('ends at the first pulse, not at one of the song before', () => {
+        expect(sec(111_000, [pulse('me', 110)])).toBeUndefined();
+        expect(sec(103_000, [pulse('me', 90), pulse('me', 101)])).toBe(8);
+        expect(sec(111_000, [pulse('p2', 110)])).toBe(1);
     });
-    it('is the owner\'s only', () => {
-        expect(at([start('p2', 10003, 100_000)], 101_000).warcry).toBeNull();
+    it('ends with its stop, even within a second, until the next start', () => {
+        expect(sec(101_000, [], [start('me', 10003, 100_900, true)])).toBeUndefined();
+        expect(sec(102_000, [], [start('me', 10003, 100_900, true), start('me', 10003, 101_000)])).toBe(10);
+    });
+    it('shows the party too, soonest first, and nobody else', () => {
+        const all = [...casts, start('x', 10003, 99_000), start('p2', 10003, 99_500)];
+        expect(at(all, 102_000, [], ['p2']).songs).toEqual([{ id: 'p2', sec: 8 }, { id: 'me', sec: 9 }]);
+        expect(at(all, 102_000).songs.map(s => s.id)).toEqual(['me']);
     });
 });
 

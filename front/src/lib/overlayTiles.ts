@@ -84,20 +84,19 @@ export function buildCcTiles(sec: CcSection, i: {
     return out;
 }
 
-/** 演奏中 counts beside the running 戰吼; 崩壞 shows its cast in its own tile until it is active. */
-export function addCastingTiles(map: Map<string, TileVM[]>, items: CcItem[], casting: Casting, holder: Holder): void {
+/** 演奏中 has a tile per performer, beside the running 戰吼; 崩壞 shows its cast in its own tile until it is active. */
+export function addCastingTiles(map: Map<string, TileVM[]>, items: CcItem[], casting: Casting, holderOf: (id: string) => Holder, ownerId: string): void {
     for (const item of items) {
         const key = itemKey(item);
         // Absent = the item is off or hidden.
         if (map.get(key)?.length !== 0) continue;
-        const warcry = item.id === WARCRY_PLAY_ITEM ? casting.warcry : null;
-        const wave = casting.wave && item.ids.includes(WAVE_CC);
-        if (warcry === null && !wave) continue;
-        const label = wave ? '施放中' : '演奏中';
-        map.set(key, [{
-            key, holderId: holder.id, holderName: holder.name, isSelf: holder.isSelf, label, itemLabel: label, fixedLabel: true,
-            icon: item.icon, sec: wave ? '' : String(warcry), state: 'casting', hl: false, faint: false, mask: 0,
-        }]);
+        const tile = (h: Holder, label: string, sec: string): TileVM => ({
+            key, holderId: h.id, holderName: h.name, isSelf: h.isSelf, label, itemLabel: label, fixedLabel: true,
+            icon: item.icon, sec, state: 'casting', hl: false, faint: false, mask: 0,
+        });
+        if (item.id === WARCRY_PLAY_ITEM) {
+            map.set(key, casting.songs.map(s => { const h = holderOf(s.id); return tile(h, h.name, String(s.sec)); }));
+        } else if (casting.wave && item.ids.includes(WAVE_CC)) map.set(key, [tile(holderOf(ownerId), '施放中', '')]);
     }
 }
 

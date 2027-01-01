@@ -86,7 +86,6 @@ const (
 	OpcodeEffect2                  OpCode = 37011 // 0x9093 generic effect; first int is a kind discriminator, and each kind has its own element shape. Kind 806 is (int 806, short skillId, short) — a skill cast, including non-damaging ones (capture 1786105610)
 	OpcodeEffectDelayed            OpCode = 37013 // 0x9095
 	OpcodeSkillPrepareStart        OpCode = 27012 // 0x6984 owner-only skill charge start: first elem is a Short skillId, then one of three tails (Int)/(String)/(String, Long) — ignore the tail
-	OpcodeSkillStart               OpCode = 27016 // 0x6988 owner-only skill start: first elem is a Short skillId, the rest depends on the skill
 	OpcodeSkillStop                OpCode = 27019 // 0x698B owner-only skill charge stop: (Byte, Byte), no skillId — pair with the last 0x6984 to recover it
 	OpcodeCharacterConditionUpdate OpCode = 41000 // 0xa028 buff/debuff on-off; see iruneko op_0x0000A028_CharacterConditionUpdate.md (the "2" suffix dated from a believed 0xa027, since refuted)
 	OpcodePartyWindowUpdate        OpCode = 42044 // 0xa43c

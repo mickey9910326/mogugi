@@ -63,6 +63,7 @@ type eventPublisher struct {
 	orbEntities      map[uint64]bool                 // 三球 ids; their life is published like a boss's
 	balls            map[uint64]ballState            // 雷電球 by boss
 	rocks            map[uint64]*rockMark            // meteor rocks on the field by prop id
+	performers       map[uint64]uint64               // who plays from a score, by performance prop id
 	deadPlayers      map[uint64]int64                // player id -> death time, while dead
 	invincible       map[uint64]int64                // boss id -> invincible since (0x7533), while on
 	bardsongNow      float64                         // latest packet time (local sec) seen by the buff expiry sweep
@@ -1032,9 +1033,6 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 		t.handleRockResonance(p)
 		t.handleOrbs(p)
 		t.handleLightningBall(p)
-
-	case packet.OpcodeSkillStart:
-		t.handleInstrumentStart(p)
 
 	case packet.OpcodeStageMotion:
 		t.handleRumble(p)

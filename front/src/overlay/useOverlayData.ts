@@ -390,7 +390,8 @@ export function useOverlayData(): OverlayData {
         const am = actorManager.value;
         if (am.castStarts.length) {
             const casting = castingNow(am.castStarts, am.bardsongPulses, { ownerId: o.ownerId, party: o.party, now: Date.now() });
-            addCastingTiles(out.burst, s.burst.items, casting, { id: o.ownerId, name: nameOf(o.ownerId), isSelf: true });
+            casting.songs = casting.songs.filter(x => !hiddenIn(x.id, 'all'));
+            addCastingTiles(out.burst, s.burst.items, casting, holder, o.ownerId);
         }
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);

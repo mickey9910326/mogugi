@@ -7,10 +7,11 @@ import (
 
 	"github.com/mickey9910326/mogugi/lib/event"
 	"github.com/mickey9910326/mogugi/lib/packet"
+	"github.com/mickey9910326/mogugi/lib/util"
 )
 
 const (
-	skillPlayInstrument uint16 = 10003
+	skillPlayInstrument uint16 = 10003 // the SkillId of a performance with a score
 	skillCollapseWave   uint16 = 59005
 
 	waveCastKind   = 778 // 0x9093: sub 1 starts the cast, sub 2 completes it
@@ -21,6 +22,7 @@ const (
 	rumbleCategory = 279 // 0x6D62 of 二王; motion 13 also ends each wave, so the reader checks its life
 	rumbleMotion   = 13
 	rockPropClass  = 49205
+	performClass   = 45528 // the prop standing for a performance: Msg 10 has a score, 23 start (server time), 27 performer
 	arenaX, arenaY = 25156.0, 36745.0
 	// The mechanic's rocks sit this far from the centre at 12/3/6/9; a single
 	// fragment of the same class lands anywhere else.
@@ -69,11 +71,12 @@ func clockOf(x, y float64) int {
 	return h
 }
 
-func (t *eventPublisher) publishCast(p *packet.GamePacket, id uint64, skill uint16, stop bool) {
+// publishCast reports a cast begun ageMs before the packet.
+func (t *eventPublisher) publishCast(p *packet.GamePacket, id uint64, skill uint16, stop bool, ageMs int64) {
 	t.publish(&event.EventCastStart{
 		EventBase: event.EventBase{EventId: event.EventIdCastStart, At: p.At.Unix(), Id: strconv.FormatUint(id, 10)},
 		SkillId:   skill,
-		Ms:        p.At.UnixMilli(),
+		Ms:        p.At.UnixMilli() - ageMs,
 		Stop:      stop,
 	})
 }
@@ -87,16 +90,29 @@ func (t *eventPublisher) publishMark(p *packet.GamePacket, id uint64, kind strin
 	})
 }
 
-// 0x6988 is owner-only, so like 0x6984 it is keyed by ownerId.
-func (t *eventPublisher) handleInstrumentStart(p *packet.GamePacket) {
-	if len(p.Msg) < 1 || p.Msg[0].Type() != packet.MessageElemTypeShort ||
-		p.Msg[0].Data().(uint16) != skillPlayInstrument {
-		return
+// performance reads a performance prop played from a score; an improvised one has none.
+func performance(m packet.Message) (performer, start uint64, ok bool) {
+	if class, isInt := intElem(m, 1); !isInt || class != performClass || len(m) < 28 {
+		return 0, 0, false
 	}
-	t.Lock()
-	ownerId := t.ownerId
-	t.Unlock()
-	t.publishCast(p, ownerId, skillPlayInstrument, false)
+	scored, _ := intElem(m, 10)
+	start, isStart := m[23].Data().(uint64)
+	performer, isId := m[27].Data().(uint64)
+	return performer, start, scored == 1 && isStart && isId && performer != 0
+}
+
+// performanceAge is how long ago a performance began: one coming into view is
+// already under way. Small ages are clock noise. The caller holds the lock.
+func (t *eventPublisher) performanceAge(p *packet.GamePacket, start uint64) int64 {
+	offset, ok := t.clock.offsetMs()
+	if !ok || start == 0 {
+		return 0
+	}
+	age := p.At.UnixMilli() + offset - util.MabiTimeUnixMilli(start)
+	if age < 1000 {
+		return 0
+	}
+	return age
 }
 
 func (t *eventPublisher) handleWaveCast(p *packet.GamePacket) {
@@ -104,7 +120,7 @@ func (t *eventPublisher) handleWaveCast(p *packet.GamePacket) {
 		return
 	}
 	if sub, ok := intElem(p.Msg, 1); ok && (sub == 1 || sub == 2) {
-		t.publishCast(p, p.Id, skillCollapseWave, sub == 2)
+		t.publishCast(p, p.Id, skillCollapseWave, sub == 2, 0)
 	}
 }
 
@@ -134,9 +150,22 @@ func (t *eventPublisher) handlePropAppear(p *packet.GamePacket) {
 		clock = rockClock(x, y)
 	}
 
+	performer, start, performed := performance(p.Msg)
+
 	t.Lock()
+	delete(t.performers, id) // prop ids are reused
+	if performed {
+		if t.performers == nil {
+			t.performers = make(map[uint64]uint64)
+		}
+		t.performers[id] = performer
+		age := t.performanceAge(p, start)
+		t.Unlock()
+		t.publishCast(p, performer, skillPlayInstrument, false, age)
+		return
+	}
 	if clock == 0 {
-		delete(t.rocks, id) // prop ids are reused
+		delete(t.rocks, id)
 		t.Unlock()
 		return
 	}
@@ -160,7 +189,12 @@ func (t *eventPublisher) handlePropDisappear(p *packet.GamePacket) {
 	t.Lock()
 	r := t.rocks[id]
 	delete(t.rocks, id)
+	performer, performed := t.performers[id]
+	delete(t.performers, id)
 	t.Unlock()
+	if performed {
+		t.publishCast(p, performer, skillPlayInstrument, true, 0)
+	}
 	if r != nil {
 		t.publishMark(p, id, "rock", r.clock, "gone")
 	}

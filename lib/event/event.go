@@ -283,9 +283,9 @@ type EventBardsongPulse struct {
 	Stop    bool
 }
 
-// EventCastStart is a cast worth a countdown: the owner starting to play an
-// instrument, or anyone's 崩壞的波動. Id is the caster; Ms is the packet time
-// in unix milliseconds, as At is too coarse to count down from.
+// EventCastStart is a cast worth a countdown: anyone playing from a score, or
+// 崩壞的波動. Id is the caster; Ms is when it began or stopped in unix
+// milliseconds, as At is too coarse to count down from.
 type EventCastStart struct {
 	EventBase
 	SkillId uint16
