@@ -109,11 +109,11 @@ export function addBurstTones(map: Map<string, TileVM[]>, items: CcItem[], owner
         const tiles = map.get(key);
         if (!tiles) continue;
         if (tiles.length) {
-            map.set(key, tiles.map(t => ({ ...t, tone: toneOf(item, t.state === 'casting' ? 'cast' : 'on') })));
+            map.set(key, tiles.map(t => ({ ...t, faint: true, tone: toneOf(item, t.state === 'casting' ? 'cast' : 'on') })));
         } else if (owner && !item.noneOff) {
             map.set(key, [{
                 key, holderId: owner.id, holderName: owner.name, isSelf: owner.isSelf, label: item.label, itemLabel: item.label, fixedLabel: false,
-                icon: item.icon, sec: '', state: 'gone', hl: true, faint: false, mask: 0, tone: toneOf(item, 'none'),
+                icon: item.icon, sec: '', state: 'gone', hl: true, faint: true, mask: 0, tone: toneOf(item, 'none'),
             }]);
         }
     }

@@ -2,7 +2,7 @@
 // Positions are in stage units, before the scale setting.
 import { ref } from 'vue';
 import type { DpsOverlayVM } from '@/lib/overlayModel';
-import type { FieldView } from '@/lib/fieldMarks';
+import type { FieldView, OrbView } from '@/lib/fieldMarks';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';
 import type { DpsLook } from '@/lib/overlaySections';
@@ -160,7 +160,7 @@ export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, 
 
 const RING = 60;
 
-/** 175.8M: one decimal keeps two orb figures short enough to sit beside the ring. */
+/** 175.8M: one decimal keeps the figures of an orb on one line. */
 function shortLife(n: number): string {
     const [unit, div] = n >= 1e9 ? ['B', 1e9] : n >= 1e6 ? ['M', 1e6] : ['K', 1e3];
     return `${(n / (div as number)).toFixed(1)}${unit}`;
@@ -174,10 +174,34 @@ function dottedRing(l: Layer, p: { x: number; y: number }, r: number): void {
     }
 }
 
-/** The clock face, 12 up: rocks on the ring, orbs on it with their figures outside. */
+/** A line per orb: its clock, the part of its life left and the figures, in columns. */
+export function orbsBox(orbs: OrbView[], size: number, width: number, bg: string): Box {
+    const layer = emptyLayer();
+    const h = Math.ceil(size * LINE), pad = 6, gap = Math.round(size * 0.6);
+    const o = { bold: true, color: C.white };
+    const wClock = Math.ceil(textWidth('12點', size, true) + 0.5), wPct = Math.ceil(textWidth('100%', size, true) + 0.5);
+    orbs.forEach((orb, i) => {
+        const y = 2 + i * h;
+        const right = (s: string, x: number, color: number) => {
+            const w = Math.ceil(textWidth(s, size, true) + 0.5);
+            text(layer, x - w, y, h, s, size, { ...o, color, w });
+        };
+        right(`${orb.clock}點`, pad + wClock, C.warn);
+        if (orb.life === null || !orb.max) return;
+        right(`${Math.ceil(orb.life / orb.max * 100)}%`, pad + wClock + gap + wPct, C.white);
+        text(layer, pad + wClock + gap + wPct + gap / 2, y, h, `- ${shortLife(orb.life)}/${shortLife(orb.max)}`, size, o);
+    });
+    // A large font may need more room than the frame has.
+    const w = Math.max(width, ...layer.texts.map(t => t.x + t.w + pad));
+    const r = { l: 0, t: 0, w, h: orbs.length ? orbs.length * h + 4 : 0 };
+    if (orbs.length) panelFirst(layer, r, bg);
+    return { h: r.h, ink: layer.texts.map(t => ({ l: t.x, t: t.y, w: t.w, h: t.h })).reduce(union, r), layer, keys: [] };
+}
+
+/** The clock face, 12 up, with the rocks on the ring. */
 export function fieldBox(vm: FieldView, size: number, width: number, bg: string, ok: string): Box {
     const layer = emptyLayer();
-    if (!vm.rocks.length && !vm.orbs.length && !vm.soon) return { h: 0, ink: { l: 0, t: 0, w: 0, h: 0 }, layer, keys: [] };
+    if (!vm.rocks.length && !vm.soon) return { h: 0, ink: { l: 0, t: 0, w: 0, h: 0 }, layer, keys: [] };
     const cx = width / 2, cy = RING + 10;
     const at = (clock: number, r: number) => ({ x: cx + r * Math.sin(clock * Math.PI / 6), y: cy - r * Math.cos(clock * Math.PI / 6) });
     const circle = (p: { x: number; y: number }, r: number, color: number, alpha: number, line: number) =>
@@ -186,9 +210,9 @@ export function fieldBox(vm: FieldView, size: number, width: number, bg: string,
     const okColor = rgb(ok);
     const back = panelColor(bg);
     circle({ x: cx, y: cy }, RING, back.color, back.alpha, done ? okColor : C.dim);
-    let ink: Rect = { l: cx - RING - 8, t: 0, w: 2 * RING + 16, h: 2 * cy };
+    const ink: Rect = { l: cx - RING - 8, t: 0, w: 2 * RING + 16, h: 2 * cy };
     const soon = vm.soon ? [3, 6, 9, 12] : [];
-    for (const clock of new Set([...vm.rocks, ...vm.orbs].map(m => m.clock).concat(soon))) {
+    for (const clock of new Set(vm.rocks.map(m => m.clock).concat(soon))) {
         const p = at(clock, RING - 18);
         text(layer, p.x - 10, p.y - 7, 14, String(clock), 10, { w: 20, center: true, alpha: 0.55 });
     }
@@ -201,17 +225,6 @@ export function fieldBox(vm: FieldView, size: number, width: number, bg: string,
     for (const r of vm.rocks) {
         const color = done ? okColor : r.state === 'on' ? C.text : C.accent;
         circle(at(r.clock, RING), 8, color, r.state === 'on' && !done ? 0 : 1, color);
-    }
-    for (const o of vm.orbs) {
-        const p = at(o.clock, RING);
-        circle(p, 6, C.warn, 1, C.warn);
-        if (o.life === null || !o.max) continue;
-        const s = `${o.clock}點 ${Math.ceil(o.life / o.max * 100)}% (${shortLife(o.life)}/${shortLife(o.max)})`;
-        const w = Math.ceil(textWidth(s, size, true) + 0.5);
-        const x = o.clock < 6 ? cx + RING + 10 : cx - RING - 10 - w;
-        const h = size * LINE;
-        text(layer, x, p.y - h / 2, h, s, size, { bold: true, w, color: C.white });
-        ink = union(ink, { l: x, t: p.y - h / 2, w, h });
     }
     return { h: 2 * cy, ink, layer, keys: [] };
 }

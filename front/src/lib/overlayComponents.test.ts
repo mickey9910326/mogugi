@@ -37,7 +37,7 @@ describe('componentsOf', () => {
             ['dps', '簡易戰鬥資訊', 'dps'], ['ccBoss', 'BOSS CC', 'section'], ['ccSelf', '自身 CC', 'section'],
             ['ccParty', '隊伍 CC', 'section'], ['cooldown', '技能冷卻', 'section'], ['burst', '爆發提示', 'section'],
             ['alerts', '提醒', 'alerts'],
-            ['rocks', '二王 50% 隕石', 'rocks'], ['orbs', '四王 65% 三球', 'orbs'],
+            ['rocks', '二王 50% 隕石', 'rocks'], ['orbs', '四王 65% 三球（分裂的衝突）', 'orbs'],
         ]);
         expect(COMPONENTS[1]).toMatchObject({ section: 'ccBoss' });
         expect(COMPONENTS[0].defaultLayout).toEqual({ enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 });

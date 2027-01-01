@@ -1,10 +1,10 @@
 // Per-frame record (name, title switch, optional own look) stored as JSON in OverlayLayout.frame.
-import { COMPONENT_NAMES, defaultLayoutOf, sectionItems } from './overlayComponents';
+import { COMPONENT_NAMES, defaultLayoutOf, MIN_WIDTH, sectionItems } from './overlayComponents';
 import { frameOfKey, groupIdsOf, isGroupOf, type Layouts } from './overlayGroups';
 import type { ComponentId, OverlayLayout } from './overlayProtocol';
 import type { OverlaySettings } from './overlaySettings';
 import {
-    cleanTitleText, defaultCcSection, defaultCooldownSection, itemKey, normalizeCcLook, normalizeCooldownLook, unitId,
+    cleanTitleText, defaultCcSection, defaultCooldownSection, iconPx, itemKey, normalizeCcLook, normalizeCooldownLook, unitId,
     type CcLook, type CooldownLook, type SectionId,
 } from './overlaySections';
 
@@ -58,6 +58,8 @@ export function miscLayouts(s: OverlaySettings, layouts: Layouts): Record<Compon
     const ids = s.misc.items.map(it => unitId('misc', itemKey(it)));
     const taken = ids.flatMap(id => layouts[id] ?? []);
     const first = taken.length === 0;
+    // Holds one icon with its text.
+    const width = Math.max(MIN_WIDTH, iconPx(s.misc.look) + 12);
     for (const it of s.misc.items) {
         const id = unitId('misc', itemKey(it));
         if (layouts[id]) continue;
@@ -66,7 +68,7 @@ export function miscLayouts(s: OverlaySettings, layouts: Layouts): Record<Compon
         const step = anchor === 'tr' || anchor === 'br' ? -MISC_STEP : MISC_STEP;
         let x = left;
         while (taken.some(t => t.anchor === anchor && Math.abs(t.x - x) < MISC_STEP && Math.abs(t.y - y) < MISC_ROW)) x += step;
-        out[id] = { enabled: !first || (home?.enabled ?? true), anchor, x, y, width: 120, maxRows: 1 };
+        out[id] = { enabled: !first || (home?.enabled ?? true), anchor, x, y, width, maxRows: 1 };
         taken.push(out[id]);
     }
     for (const [id, lay] of Object.entries(layouts)) {

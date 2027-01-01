@@ -21,12 +21,15 @@ export interface ComponentDef {
 /** Item name for a unit title. */
 export type ItemNamer = (section: SectionId, key: string, item: CcItem | CooldownItem) => string;
 
+/** The narrowest frame, one icon wide; Go's ValidOverlayLayout has the same limit. */
+export const MIN_WIDTH = 48;
+
 /** Draw order of the sections. */
 export const SECTION_ORDER: readonly SectionId[] = ['ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'misc'];
 export const COMPONENT_NAMES: Record<SectionId | FixedId, string> = {
     dps: '簡易戰鬥資訊', ccBoss: 'BOSS CC', ccSelf: '自身 CC', ccParty: '隊伍 CC',
     cooldown: '技能冷卻', burst: '爆發提示', misc: '雜項', alerts: '提醒',
-    rocks: '二王 50% 隕石', orbs: '四王 65% 三球',
+    rocks: '二王 50% 隕石', orbs: '四王 65% 三球（分裂的衝突）',
 };
 
 type FixedId = 'dps' | 'alerts' | 'rocks' | 'orbs';
@@ -34,7 +37,7 @@ const FIXED: Record<FixedId, OverlayLayout> = {
     dps: { enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 },
     alerts: { enabled: false, anchor: 'tr', x: -765, y: 33, width: 320, maxRows: 4 },
     rocks: { enabled: true, anchor: 'center', x: 330, y: -60, width: 200, maxRows: 1 },
-    orbs: { enabled: true, anchor: 'center', x: 330, y: 90, width: 440, maxRows: 1 },
+    orbs: { enabled: true, anchor: 'center', x: 330, y: 90, width: 220, maxRows: 1 },
 };
 const isFixedId = (id: ComponentId): id is FixedId => Object.hasOwn(FIXED, id);
 

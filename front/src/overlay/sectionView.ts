@@ -48,7 +48,7 @@ export function frameName(s: OverlaySettings, c: ComponentDef, layouts: Layouts)
 export function bgOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): string {
     if (c.kind === 'alerts') return rgba(s.alerts.bg, s.alerts.opacity);
     if (c.kind === 'dps') return panel(s.dpsLook.bg ?? s.general.bg);
-    if (c.kind === 'rocks' || c.kind === 'orbs') return panel(s.general.bg);
+    if (c.kind === 'rocks' || c.kind === 'orbs') return panel(s.mechanics[c.kind].bg ?? s.general.bg);
     return panel(frameLook(s, c, layouts).bg ?? s.general.bg);
 }
 
@@ -69,7 +69,7 @@ export function labelOf(t: TileVM, look: SectionLook, byMember: boolean): string
 export function fontPxOf(s: OverlaySettings, c: ComponentDef): number {
     if (c.kind === 'dps') return dpsFontPx(s.dpsLook);
     if (c.kind === 'alerts') return alertPx(s.alerts);
-    if (c.kind === 'rocks' || c.kind === 'orbs') return 13;
+    if (c.kind === 'rocks' || c.kind === 'orbs') return dpsFontPx(s.mechanics[c.kind]);
     return 14;
 }
 

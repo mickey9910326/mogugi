@@ -248,6 +248,15 @@ describe('alert rule extras', () => {
 });
 
 describe('mechanics', () => {
+    it('rocks and orbs keep a valid look and drop the rest', () => {
+        const n = (orbs: object) => normalizeOverlaySettings({ mechanics: { orbs } }).mechanics;
+        expect(n({}).orbs).toEqual({ font: 'm', fpx: 14, bg: null });
+        const look = { font: 'c', fpx: 18, bg: { color: '#112233', alpha: 60 } };
+        expect(n(look).orbs).toMatchObject(look);
+        expect(n(look).rocks.bg).toBeNull();
+        expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'm', fpx: 40, bg: null });
+    });
+
     const d = { voice: true, lead: 10, sound: '' };
     it('defaults and bounds', () => {
         expect(defaultOverlaySettings().mechanics.safeRoom).toEqual(d);

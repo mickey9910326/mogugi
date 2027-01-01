@@ -875,7 +875,7 @@ describe('useOverlayData, casts and mechanics', () => {
         me(100);
         cast('me', 10003);
         await tick(250);
-        expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'casting', sec: '10', label: 'n:me', isSelf: true, faint: false }]);
+        expect(tilesOf('burst', '900207')).toMatchObject([{ state: 'casting', sec: '10', label: 'n:me', isSelf: true, faint: true }]);
         expect(tilesOf('burst', '900206')).toEqual([]);
         await tick(10_000);
         ev({ EventId: 25, At: Math.floor(Date.now() / 1000), Id: 'me', Targets: ['me'], Stop: false });

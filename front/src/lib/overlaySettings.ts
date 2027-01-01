@@ -1,10 +1,10 @@
 import { normalizeMembers, type MemberFilter } from './memberFilter';
 import { loadSetting, saveSetting } from './settingsStorage';
 import {
-    defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultGeneral, normalizeCcSection,
-    normalizeCooldownSection, normalizeDpsLook, normalizeGeneral,
+    defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
+    normalizeCooldownSection, normalizeDpsLook, normalizeFieldLook, normalizeGeneral,
     DEFAULT_ALERT_COLOR, type SizeChoice,
-    type CcSection as CcSectionData, type CcSectionId, type CooldownSection, type DpsLook, type OverlayGeneral,
+    type CcSection as CcSectionData, type CcSectionId, type CooldownSection, type DpsLook, type FieldLook, type OverlayGeneral,
 } from './overlaySections';
 
 export type SizeStep = 's' | 'm' | 'l';
@@ -51,7 +51,7 @@ export interface AlertRule {
 
 /** 安全屋: spoken `lead` seconds before it. */
 export interface SafeRoomSettings { voice: boolean; lead: number; sound: string }
-export interface MechanicsSettings { safeRoom: SafeRoomSettings }
+export interface MechanicsSettings { safeRoom: SafeRoomSettings; rocks: FieldLook; orbs: FieldLook }
 
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean }
 
@@ -126,7 +126,7 @@ export function defaultOverlaySettings(): OverlaySettings {
         alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm', fpx: 14, color: DEFAULT_ALERT_COLOR, keep: 5 },
         rules: [],
         voice: { voiceName: '', rate: 1.2, volume: 100, muted: false },
-        mechanics: { safeRoom: { voice: true, lead: 10, sound: '' } },
+        mechanics: { safeRoom: { voice: true, lead: 10, sound: '' }, rocks: defaultFieldLook(), orbs: defaultFieldLook() },
         members: [],
     };
 }
@@ -293,7 +293,11 @@ export function normalizeOverlaySettings(v: unknown): OverlaySettings {
             volume: num(vo.volume, d.voice.volume, 0, 100),
             muted: bool(vo.muted, d.voice.muted),
         },
-        mechanics: { safeRoom: normalizeSafeRoom(rec(rec(v).mechanics).safeRoom, d.mechanics.safeRoom) },
+        mechanics: {
+            safeRoom: normalizeSafeRoom(rec(rec(v).mechanics).safeRoom, d.mechanics.safeRoom),
+            rocks: normalizeFieldLook(rec(rec(v).mechanics).rocks),
+            orbs: normalizeFieldLook(rec(rec(v).mechanics).orbs),
+        },
         members: normalizeMembers(rec(v).members),
     };
 }

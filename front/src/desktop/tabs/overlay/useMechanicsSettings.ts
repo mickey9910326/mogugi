@@ -1,6 +1,6 @@
 // The frame switches, the 機制 box and the sounds that rules and mechanics play.
 import { layoutOf } from '@/lib/overlayComponents';
-import { emptyNotice, type CcSectionId, type NoticeKind } from '@/lib/overlaySections';
+import { defaultFieldLook, emptyNotice, type CcSectionId, type FieldLook, type NoticeKind } from '@/lib/overlaySections';
 import type { SafeRoomSettings } from '@/lib/overlaySettings';
 import { updateOverlaySettings } from '../../overlay/overlayLink';
 import { useOverlayState } from '../../overlay/useOverlayState';
@@ -26,6 +26,13 @@ export const setSound = (target: string, path: string) => updateOverlaySettings(
 });
 
 export const setSafeRoom = (mut: (r: SafeRoomSettings) => void) => updateOverlaySettings(s => mut(s.mechanics.safeRoom));
+
+/** The mechanics drawn without icons; each has a frame with its own look. */
+export const FIELDS = ['rocks', 'orbs'] as const;
+export type FieldId = typeof FIELDS[number];
+export const isField = (id: string): id is FieldId => (FIELDS as readonly string[]).includes(id);
+export const setFieldLook = (id: FieldId, mut: (l: FieldLook) => void) => updateOverlaySettings(s => mut(s.mechanics[id]));
+export const resetFieldLook = (id: FieldId) => updateOverlaySettings(s => { s.mechanics[id] = defaultFieldLook(); });
 
 export function setSafeRoomLead(raw: string) {
     const n = Math.round(Number(raw));

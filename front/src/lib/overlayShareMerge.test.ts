@@ -49,7 +49,7 @@ describe('sanitizeLayouts', () => {
         const out = sanitizeLayouts({
             'bad id': lay(),
             badAnchor: lay({ anchor: 'zz' as never }),
-            narrow: lay({ width: 100 }),
+            narrow: lay({ width: 40 }),
             noRows: lay({ maxRows: 0 }),
             str: 'x',
             nul: null,

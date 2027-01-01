@@ -92,7 +92,7 @@ export const iconPx = (look: { size: SizeChoice; px: number }): number =>
     look.size === 'c' ? look.px : ICON_SIZE_PX[look.size];
 export const textPx = (look: { text: SizeChoice; tpx: number }): number =>
     look.text === 'c' ? look.tpx : TEXT_PX[look.text];
-export const dpsFontPx = (look: DpsLook): number => look.font === 'c' ? look.fpx : DPS_FONT_PX[look.font];
+export const dpsFontPx = (look: Pick<DpsLook, 'font' | 'fpx'>): number => look.font === 'c' ? look.fpx : DPS_FONT_PX[look.font];
 
 export const defaultGeneral = (): OverlayGeneral => ({
     bg: { color: DEFAULT_PANEL, alpha: 0 }, warn: '#e8a33d', gone: '#e5534b', ok: '#5cc26a',
@@ -376,6 +376,15 @@ export function normalizeCooldownLook(l: unknown, d: CooldownLook): CooldownLook
         arrange: arrange(r.arrange, d.arrange),
         gap: gapMode(r.gap),
     };
+}
+
+/** The look of a mechanic drawn without icons. A null bg follows the general background. */
+export type FieldLook = Pick<DpsLook, 'font' | 'fpx' | 'bg'>;
+export const defaultFieldLook = (): FieldLook => ({ font: 'm', fpx: 14, bg: null });
+export function normalizeFieldLook(v: unknown): FieldLook {
+    const d = defaultFieldLook();
+    const r = rec(v);
+    return { font: size(r.font, d.font), fpx: int(r.fpx, d.fpx, 10, 40), bg: bg(r.bg, null) };
 }
 
 export function normalizeGeneral(v: unknown): OverlayGeneral {

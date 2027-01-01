@@ -29,7 +29,7 @@ export struct OsDps { font: OsSize, rows: int, fewest: bool, most: bool, bg: OsB
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsLook {
     follow: int, follow-options: [string], title-on: bool, title-text: string, placeholder: string, size: OsSize, text: OsSize,
-    names-label: string, names: [string], names-index: int, arranged: bool, arrange: int, gap: int, dim: int, bg: OsBg,
+    names-label: string, names: [string], names-index: int, arranged: bool, arrange: int, gap: int, dim: int, dim-label: string, bg: OsBg,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsChip { id: int, label: string, on: bool }
@@ -49,9 +49,11 @@ export struct OsBlock { id: string, title: string, summary: string, open: bool, 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSafeRoom { voice: bool, lead: string, sound-name: string, sound-error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
+export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg }
+@rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSection {
     title: string, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
-    fields: [OsNamed], safe-room: OsSafeRoom,
+    fields: [OsField], safe-room: OsSafeRoom,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsPick { id: int, name: string, sub: string, tag: string, added: bool, cur: bool }
@@ -674,7 +676,7 @@ component Look inherits VerticalLayout {
         Choice { options: ["留空對齊", "往左補齊"]; index: root.look.gap; picked(i) => { root.set("gap=" + i); } }
     }
     if root.own && root.look.dim >= 0: Row {
-        name: "平常不透明度";
+        name: root.look.dim-label;
         Slider { value: root.look.dim; minimum: 10; step: 5; picked(v) => { root.set("dim=" + v); } }
         Value { text: root.look.dim + "%"; color: Theme.text; }
     }
@@ -690,17 +692,19 @@ component FrameRow inherits Row {
 
 /// The row that opens the look of a frame.
 component Fold inherits Rectangle {
-    in property <OsBlock> b;
+    in property <string> owner;
+    in property <bool> open;
+    in property <string> summary;
     height: 28px;
     // Wider than the row, so that the text keeps its column.
     Rectangle { x: -4px; width: parent.width + 8px; border-radius: Theme.radius; background: fold.has-hover ? Theme.surface-2 : transparent; }
-    fold := TouchArea { mouse-cursor: pointer; clicked => { Act.text("ovset.fold", root.b.id); } }
+    fold := TouchArea { mouse-cursor: pointer; clicked => { Act.text("ovset.fold", root.owner); } }
     HorizontalLayout {
         spacing: 8px;
         Label { text: "外觀"; font-size: Theme.sm; }
-        Icon { width: 16px; glyph: root.b.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
-        Dim { text: root.b.summary; horizontal-stretch: 1; }
-        IconBtn { size: 16px; glyph: Mdi.restore; tip: "重設外觀"; clicked => { Act.text("ovset.resetFrame", root.b.id); } }
+        Icon { width: 16px; glyph: root.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
+        Dim { text: root.summary; horizontal-stretch: 1; }
+        IconBtn { size: 16px; glyph: Mdi.restore; tip: "重設外觀"; clicked => { Act.text("ovset.resetFrame", root.owner); } }
     }
 }
 
@@ -711,7 +715,7 @@ component Section inherits VerticalLayout {
     if root.s.look-only: Box { FrameRow { name: "顯示外框"; frame: "burst"; on: root.s.frame-on; } }
     for b in root.s.blocks: Box {
         if !root.s.solo: Label { text: b.title; font-weight: 700; }
-        if !root.s.solo: Fold { b: b; }
+        if !root.s.solo: Fold { owner: b.id; open: b.open; summary: b.summary; }
         if b.open && !root.s.solo: Look { look: b.look; owner: b.id; }
         if root.s.look-only && b.main: Label { text: "顯示項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
         if b.main: VerticalLayout {
@@ -721,7 +725,7 @@ component Section inherits VerticalLayout {
         if !root.s.look-only && !root.s.solo: Label { text: "監測項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
         if !root.s.look-only && b.items.length == 0: Dim { text: "還沒有監測項目"; }
         for it in b.items: Item { it: it; cooldown: root.s.cooldown; who: root.s.who; solo: root.s.solo; }
-        if root.s.solo: Fold { b: b; }
+        if root.s.solo: Fold { owner: b.id; open: b.open; summary: b.summary; }
         if b.open && root.s.solo: Look { look: b.look; owner: b.id; }
         if !root.s.look-only && b.main: HorizontalLayout {
             alignment: start;
@@ -738,6 +742,18 @@ component Section inherits VerticalLayout {
             Switch { checked: f.on; toggled(v) => { Act.pair("ovset.check", "frame=" + f.key, v ? "1" : "0"); } }
         }
         Dim { text: f.key == "rocks" ? "隕石的鐘點位置，53% 起先提示" : "三顆球的鐘點位置與剩餘血量"; }
+        Fold { owner: f.key; open: f.open; summary: f.summary; }
+        if f.open: VerticalLayout {
+            spacing: 6px;
+            padding-left: 12px;
+            SizeRow {
+                name: "文字大小";
+                size: f.font;
+                option(i) => { Act.pair("ovset.look", f.key, "size=" + i); }
+                typed(t) => { Act.pair("ovset.look", f.key, "px=" + t); }
+            }
+            PanelBg { bg: f.bg; owner: f.key; }
+        }
     }
     Dim {
         text: "要調整位置，按上方的「解鎖以編輯版面」，再到遊戲畫面上拖曳。" + (root.s.solo ? "每個項目各自一塊，位置與外觀分開設定。" : "把一個圖示拖出來，它就會變成獨立的一塊。");

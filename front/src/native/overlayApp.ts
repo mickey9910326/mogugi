@@ -14,7 +14,7 @@ import { onHost } from './prelude';
 import { onActions, publish } from './view';
 import { mount } from './vue';
 import {
-    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fieldBox, fontChanged, gridBox, rect, text, tilesBox, textWidth, union,
+    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fieldBox, fontChanged, gridBox, orbsBox, rect, text, tilesBox, textWidth, union,
     type Box, type Layer, type TileStyle,
 } from './overlayDraw';
 
@@ -24,7 +24,9 @@ const ANCHORS: Anchor[] = ['tl', 'tr', 'bl', 'br', 'center'];
 const MEMBER_COLS: MemberKey[] = ['all', 'ccParty', 'cooldown', 'playing'];
 /** Sizes of the editor's handles in window px; they do not follow the scale setting. */
 const BADGE = 24;
-const HANDLE = 11;
+const HANDLE = 4;
+/** How far around its bar a width handle can still be grabbed. */
+const REACH = 3;
 const TAG = 18;
 
 /** Something of the editor that can be pressed; the last one hit wins. */
@@ -75,7 +77,8 @@ export function start(): void {
             if (c.kind === 'alerts') {
                 return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg, s.alerts.color);
             }
-            if (c.kind === 'rocks' || c.kind === 'orbs') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
+            if (c.kind === 'orbs') return orbsBox(f.fieldVm(c).orbs, fontPxOf(s, c), width, bg);
+            if (c.kind === 'rocks') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
             const style = styleOf(c);
             const o = { title: f.titleOf(c), textPx: style.textPx, bg, pad: padOf(s, c, layouts.value), editing: editing.value };
             const rows = f.grids.value[c.id];
@@ -170,12 +173,13 @@ export function start(): void {
             text(l, x, tag.t, TAG, note, 12, { ...ink, w: wt, alpha: 0.75 * fade });
             x += wt + 6;
             const side = (s: Side): Rect => {
-                const h = Math.min(r.h * 0.6, HANDLE * 3);
+                const h = Math.min(r.h * 0.5, 20);
                 return { l: (s === 'left' ? r.l : r.l + r.w) - HANDLE / 2, t: r.t + (r.h - h) / 2, w: HANDLE, h };
             };
             for (const s of ['left', 'right'] as const) {
-                rect(l, side(s), C.edit, fade, { radius: 4 });
-                hit(side(s), 'ew-resize', e => { if (e.button === 0) f.start(c.id, e, s); });
+                const b = side(s);
+                rect(l, b, C.edit, fade, { radius: HANDLE / 2 });
+                hit({ l: b.l - REACH, t: b.t - REACH, w: b.w + 2 * REACH, h: b.h + 2 * REACH }, 'ew-resize', e => { if (e.button === 0) f.start(c.id, e, s); });
             }
             hit(tag, 'grab', e => { if (e.button === 0) f.start(c.id, e); });
             if (back) {

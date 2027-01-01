@@ -1,5 +1,5 @@
 // Decides what an imported share changes: new settings plus layout saves/removes.
-import { layoutOf, SECTION_ORDER } from './overlayComponents';
+import { layoutOf, MIN_WIDTH, SECTION_ORDER } from './overlayComponents';
 import type { Anchor, OverlayLayout } from './overlayProtocol';
 import { withSounds, type CcSection } from './overlaySections';
 import type { OverlaySettings } from './overlaySettings';
@@ -58,7 +58,7 @@ export function sanitizeLayouts(raw: Record<string, unknown>): Layouts {
         if (!validId(id) || BLOCKED_IDS.includes(id) || !isPlain(v)) continue;
         if (typeof v.enabled !== 'boolean' || typeof v.anchor !== 'string' || !ANCHORS.includes(v.anchor)) continue;
         if (!inRange(v.x, -1e6, 1e6) || !inRange(v.y, -1e6, 1e6)) continue;
-        if (!inRange(v.width, 120, 800) || !inRange(v.maxRows, 1, 20)) continue;
+        if (!inRange(v.width, MIN_WIDTH, 800) || !inRange(v.maxRows, 1, 20)) continue;
         const l: OverlayLayout = { enabled: v.enabled, anchor: v.anchor as Anchor, x: v.x, y: v.y, width: v.width, maxRows: v.maxRows };
         if ('dock' in v) l.dock = validId(v.dock) ? v.dock : '';
         if (Array.isArray(v.order)) l.order = v.order.filter(validId).slice(0, MAX_ORDER);
@@ -107,7 +107,7 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
         case 'cooldown': next.cooldown = c(from.cooldown); break;
         case 'misc':
             next.misc = mine(from.misc, own.misc);
-            if (hasMechanics) next.mechanics = { safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
+            if (hasMechanics) next.mechanics = { ...c(from.mechanics), safeRoom: { ...c(from.mechanics.safeRoom), sound: own.mechanics.safeRoom.sound } };
             break;
         default: next[r] = mine(from[r], own[r]);
     }

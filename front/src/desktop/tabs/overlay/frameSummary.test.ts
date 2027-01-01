@@ -19,8 +19,8 @@ describe('frameSummary', () => {
         expect(frameSummary(look, 'cooldown', null)).toBe('中・名字・平鋪');
         expect(frameSummary({ ...look, names: false }, 'cooldown', null)).toBe('中・無名字・平鋪');
     });
-    it('burst: size only', () => {
-        expect(frameSummary({ ...defaultCcSection('burst').look, size: 'l' }, 'burst', null)).toBe('大');
+    it('burst: size and opacity', () => {
+        expect(frameSummary({ ...defaultCcSection('burst').look, size: 'l' }, 'burst', null)).toBe('大・100%');
     });
     it('xl icon shows 特大; text size only when not 中', () => {
         const look = { ...defaultCcSection('ccBoss').look, size: 'xl' as const };

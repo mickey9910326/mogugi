@@ -113,7 +113,7 @@ func ValidOverlayLayout(l OverlayLayout) bool {
 			return false
 		}
 	}
-	return l.Width >= 120 && l.Width <= 800 && l.MaxRows >= 1 && l.MaxRows <= 20
+	return l.Width >= 48 && l.Width <= 800 && l.MaxRows >= 1 && l.MaxRows <= 20
 }
 
 // WindowState is the remembered main window geometry (zero Width = unset).

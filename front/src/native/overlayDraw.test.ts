@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import type { TileVM } from '@/lib/overlayTiles';
-import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
+import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, orbsBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
 
 // Every letter is half as wide as the text is high.
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2 }); });
@@ -76,15 +76,15 @@ describe('mechanics', () => {
         expect([some[1].alpha, some[2].alpha]).toEqual([0, 1]);
         expect(box(['done', 'done', 'done', 'done']).map(r => r.line)).toEqual(Array(5).fill(0x00ff00));
     });
-    it('puts each orb\'s figures outside the ring on its side', () => {
-        const orb = (clock: number) => ({ clock, life: 175.8e6, max: 214.4e6 });
-        const b = fieldBox({ rocks: [], orbs: [orb(3), orb(7), orb(11)] }, 13, 440, bg, '#00ff00');
-        const [three, seven, eleven] = b.layer.texts.filter(t => t.text.includes('點'));
-        expect(three.text).toBe('3點 82% (175.8M/214.4M)');
-        expect(three.x).toBeGreaterThan(280);
-        for (const t of [seven, eleven]) expect(t.x + t.w).toBeLessThan(160);
-        expect(seven.y - eleven.y).toBeGreaterThan(seven.h);
-        expect(b.h).toBe(140);
+    it('lists the orbs a line each, in columns', () => {
+        const b = orbsBox([{ clock: 3, life: 9e6, max: 200e6 }, { clock: 11, life: 2e8, max: 2e8 }, { clock: 12, life: null, max: null }], 10, 220, bg);
+        const rows = new Map<number, typeof b.layer.texts>();
+        for (const t of b.layer.texts) rows.set(t.y, [...rows.get(t.y) ?? [], t]);
+        const [a, c, d] = [...rows.values()];
+        expect([a, c, d].map(r => r.map(t => t.text).join(' '))).toEqual(['3點 5% - 9.0M/200.0M', '11點 100% - 200.0M/200.0M', '12點']);
+        for (const i of [0, 1]) expect(a[i].x + a[i].w).toBe(c[i].x + c[i].w);
+        expect(b.h).toBe(49);
+        expect(orbsBox([], 10, 220, bg).h).toBe(0);
     });
 });
 

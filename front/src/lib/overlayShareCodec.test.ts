@@ -169,6 +169,15 @@ describe('overlayShareCodec', () => {
     });
 });
 
+describe('overlayShareCodec mechanic looks', () => {
+    it('carries a changed look and leaves the other at its default', async () => {
+        const s = sample();
+        s.mechanics.orbs = { font: 'l', fpx: 14, bg: { color: '#112233', alpha: 60 } };
+        const r = await decodeShare(await encodeShare(s, {}));
+        expect(r.ok && r.payload.settings.mechanics).toMatchObject({ orbs: s.mechanics.orbs, rocks: { font: 'm', bg: null } });
+    });
+});
+
 describe('overlayShareCodec local sounds', () => {
     it('never exports sound paths, and drops them from a foreign string', async () => {
         const s = sample();

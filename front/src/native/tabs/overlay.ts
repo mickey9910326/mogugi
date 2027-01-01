@@ -4,6 +4,7 @@ import { useOverlayState } from '@/desktop/overlay/useOverlayState';
 import { overlaySettings } from '@/desktop/overlay/overlayLink';
 import { ARCANA, toggleArcana } from '@/desktop/tabs/overlay/arcanaChoices';
 import { HOTKEY_INVALID, hotkeyKey, slintKey } from '@/desktop/tabs/overlay/hotkeyKeys';
+import { fieldSummary } from '@/desktop/tabs/overlay/frameSummary';
 import { ARRANGE, CD_NAMES, followOptions, GAP, namesOptions } from '@/desktop/tabs/overlay/lookChoices';
 import { PICKER_TAG, searchPicks, type PickerItem, type PickerMark } from '@/desktop/tabs/overlay/pickerItems';
 import {
@@ -18,7 +19,7 @@ import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCoo
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
 import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
 import {
-    noticeSound, SAFE_ROOM, setSafeRoom, setSafeRoomLead, setSound, soundName, useFrameSwitch,
+    FIELDS, isField, noticeSound, resetFieldLook, SAFE_ROOM, setFieldLook, setSafeRoom, setSafeRoomLead, setSound, soundName, useFrameSwitch,
 } from '@/desktop/tabs/overlay/useMechanicsSettings';
 import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
 import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
@@ -178,7 +179,7 @@ export const overlay: TabSetup = active => {
             namesLabel: cooldown ? '顯示名字' : section === 'burst' ? '' : '圖示下方', names: labels(names),
             namesIndex: indexOf(names, cooldown ? ((l as CooldownLook).names ? 'on' : 'off') : (l as CcLook).names),
             arranged: section === 'ccParty' || cooldown, arrange: indexOf(ARRANGE, l.arrange), gap: indexOf(GAP, l.gap),
-            dim: cooldown || section === 'burst' ? -1 : (l as CcLook).dim, bg: bgView(l.bg),
+            dim: cooldown ? -1 : (l as CcLook).dim, dimLabel: section === 'burst' ? '圖示不透明度' : '平常不透明度', bg: bgView(l.bg),
         };
     };
     const chips = (chosen: number[]) => [{ id: 0, label: '不限', on: chosen.length === 0 },
@@ -195,6 +196,15 @@ export const overlay: TabSetup = active => {
         };
     });
     const ccView = (it: CcItem) => ({ key: itemKey(it), iconKind: it.icon.kind, icon: it.icon.id });
+
+    const openField = ref('');
+    const fieldViews = () => FIELDS.map(k => {
+        const l = overlaySettings.value.mechanics[k];
+        return {
+            key: k, label: COMPONENT_NAMES[k], on: frameOn(k), open: openField.value === k, summary: fieldSummary(l),
+            font: sizeView({ size: l.font, px: l.fpx }, DPS_FONT_PX), bg: bgView(l.bg),
+        };
+    });
 
     publish('overlay.section', () => {
         const { cc, cd, id } = ctx.value;
@@ -234,7 +244,7 @@ export const overlay: TabSetup = active => {
         return {
             title: COMPONENT_NAMES[section], cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
             frameOn: section === 'burst' && frameOn('burst'), solo,
-            fields: solo ? (['rocks', 'orbs'] as const).map(k => ({ key: k, label: COMPONENT_NAMES[k], on: frameOn(k) })) : [],
+            fields: solo ? fieldViews() : [],
             safeRoom: solo ? { voice: room.voice, lead: `${room.lead}`, ...soundView(SAFE_ROOM, room.sound) } : undefined,
             burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({
                 ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled, open: cc!.openId.value === it.id, noneShown: !it.noneOff,
@@ -249,6 +259,14 @@ export const overlay: TabSetup = active => {
 
     function lookPatch(blockId: string, field: string, value: string) {
         const { dps, cc, cd, id } = ctx.value;
+        if (isField(blockId)) {
+            const l = overlaySettings.value.mechanics[blockId];
+            const v = { size: l.font, px: l.fpx };
+            if (field !== 'size' && field !== 'px') { setFieldLook(blockId, x => { x.bg = bgPatch(x.bg, field, value); }); return; }
+            const next = field === 'size' ? pickSize(v, sizeOptions(DPS_FONT_PX)[Number(value)].value, DPS_FONT_PX) : typedSize(value, 10, 40);
+            if (next) setFieldLook(blockId, x => { x.font = next.size; x.fpx = next.px; });
+            return;
+        }
         if (dps) {
             const d = dps.d.value;
             if (field === 'size' || field === 'px') {
@@ -619,8 +637,14 @@ export const overlay: TabSetup = active => {
         resetLook: () => ctx.value.dps?.resetLook(),
 
         look: ([id, change]: [string, string]) => lookPatch(id, ...split(change)),
-        fold: (id: string) => (ctx.value.cc ?? ctx.value.cd)?.toggle(id),
-        resetFrame: (id: string) => (ctx.value.cc ?? ctx.value.cd)?.onReset(id),
+        fold: (id: string) => {
+            if (isField(id)) openField.value = openField.value === id ? '' : id;
+            else (ctx.value.cc ?? ctx.value.cd)?.toggle(id);
+        },
+        resetFrame: (id: string) => {
+            if (isField(id)) resetFieldLook(id);
+            else (ctx.value.cc ?? ctx.value.cd)?.onReset(id);
+        },
         item: ([key, change]: [string, string]) => itemPatch(key, ...split(change)),
         moveMenu,
         add: () => {

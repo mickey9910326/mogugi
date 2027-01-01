@@ -28,10 +28,14 @@ export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
  */
 function shared(s: OverlaySettings) {
     const safeRoom = { ...s.mechanics.safeRoom, sound: '' };
-    const plain = JSON.stringify(safeRoom) === JSON.stringify(defaultOverlaySettings().mechanics.safeRoom);
+    const d = defaultOverlaySettings().mechanics;
+    const plain = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     return {
         rules: s.rules.map(r => ({ ...r, sound: undefined })),
-        mechanics: plain ? {} : { safeRoom: { ...safeRoom, sound: undefined } },
+        mechanics: {
+            ...(plain(safeRoom, d.safeRoom) ? {} : { safeRoom: { ...safeRoom, sound: undefined } }),
+            ...Object.fromEntries((['rocks', 'orbs'] as const).filter(k => !plain(s.mechanics[k], d[k])).map(k => [k, s.mechanics[k]])),
+        },
         ...Object.fromEntries((['ccBoss', 'ccSelf', 'ccParty'] as const).map(k => [k, withSounds(s[k], () => '')])),
         burst: { ...s.burst, items: itemsToShare(s.burst, 'burst') },
         misc: { ...s.misc, items: itemsToShare(withSounds(s.misc, () => ''), 'misc') },

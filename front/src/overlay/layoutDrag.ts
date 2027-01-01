@@ -1,12 +1,12 @@
 import { computed, ref, type Ref } from 'vue';
 import { autoAnchor, dockedRect, offsetsFor, rectOf, snapMove, type Guide, type Rect, type Size } from '@/lib/overlayLayout';
+import { MIN_WIDTH } from '@/lib/overlayComponents';
 import type { ComponentId, OverlayLayout } from '@/lib/overlayProtocol';
 
 export const SNAP_PX = 6;
 /** How close a dragged top edge must come to another component's bottom to dock under it. */
 export const DOCK_PX = 14;
 /** The width range the config accepts (appConfig.go). */
-export const MIN_WIDTH = 120;
 export const MAX_WIDTH = 800;
 
 export type Side = 'left' | 'right';

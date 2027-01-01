@@ -689,9 +689,9 @@ describe('useOverlayFrames', () => {
             expect(pos('burst')[0]).toBe(l);
         });
 
-        it('width stays within 120-800 and inside the window', async () => {
+        it('width stays within 48-800 and inside the window', async () => {
             await grab('ccBoss', 'right', 324, -900);
-            expect(sets()[0].layout.width).toBe(120);
+            expect(sets()[0].layout.width).toBe(48);
             bridge.emit.mockClear();
             await grab('ccBoss', 'right', 144, 5000);
             expect(sets()[0].layout.width).toBe(800);
