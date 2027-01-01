@@ -37,6 +37,8 @@ pub struct Say {
 pub struct Voice {
     name: String,
     lang: String,
+    /// "Female", "Male" or empty.
+    gender: String,
 }
 
 enum Order {
@@ -140,9 +142,10 @@ fn tokens() -> Result<Vec<(Voice, ISpObjectToken)>> {
                 }
                 let Some(t) = token else { break };
                 let Ok(name) = t.GetStringValue(PCWSTR::null()).map(take) else { continue };
-                let lang = t.OpenKey(w!("Attributes")).and_then(|a| a.GetStringValue(w!("Language"))).map(take).unwrap_or_default();
+                let about = t.OpenKey(w!("Attributes"));
+                let attribute = |key: PCWSTR| about.as_ref().ok().and_then(|a| a.GetStringValue(key).ok()).map(take).unwrap_or_default();
                 if !out.iter().any(|o| o.0.name == name) {
-                    out.push((Voice { name, lang: locale(&lang) }, t));
+                    out.push((Voice { name, lang: locale(&attribute(w!("Language"))), gender: attribute(w!("Gender")) }, t));
                 }
             }
         }
@@ -453,7 +456,7 @@ mod tests {
         speak(say(31, "text", "", &tx));
         assert_eq!(next(&rx), "text");
         for v in voices() {
-            println!("{} {}", v.name, v.lang);
+            println!("{} {} {}", v.name, v.lang, v.gender);
         }
     }
 }

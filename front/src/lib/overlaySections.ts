@@ -52,6 +52,8 @@ export interface CcItem {
     notices?: Partial<Record<NoticeKind, CcNotice>>;
     /** Seconds left at which `warn` reminds, largest first; absent = warnSec. */
     warnAt?: number[];
+    /** 籠罩之神的奇蹟 only: `warn` tells every second from then on. */
+    count?: true;
     /** 爆發提示 only: nothing is shown while there is no effect. */
     noneOff?: true;
 }
@@ -83,6 +85,9 @@ export const toneOf = (item: CcItem, key: ToneKey): string => item.tones?.[key] 
 export const dimOf = (item: CcItem, key: ToneKey, look: CcLook): number => item.dims?.[key] ?? look.dim;
 /** The states an item can be in: only a song and 崩壞 are announced before they work. */
 export const toneKeysOf = (id: number): ToneKey[] => id === WARCRY_PLAY_ITEM || id === 803 ? ['cast', 'none', 'on'] : ['none', 'on'];
+/** What the states are called; one counted down before it works is named by what is going on. */
+export const toneName = (id: number, k: ToneKey): string =>
+    k === 'none' ? '沒有' : k === 'on' ? '生效中' : id === WARCRY_PLAY_ITEM ? '演奏中' : '施放中';
 /** 雜項 items with settings of their own instead of those of a CC; the ids of the boss mechanics are made up. */
 export const SAFE_ROOM_ITEM = 907622;
 export const BALL_ITEM = 952407;
@@ -166,7 +171,7 @@ export function defaultCcSection(id: CcSectionId): CcSection {
             return { look: { ...look, size: 'l' }, items: [
                 cc(FAITH_ITEM, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
                 cc(SAFE_ROOM_ITEM, '安全屋', { icon: { kind: 'cc', id: 694 }, warnSec: 10, goneHl: false }),
-                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'skill', id: 30106 }, warnSec: 5, goneHl: false }),
+                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'cc', id: 16 }, warnSec: 5, goneHl: false }),
             ] };
         case 'burst':
             return { look: { ...look, size: 'c', px: 52, dim: 100 }, items: [
@@ -316,7 +321,7 @@ function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
         renew: posInt(r.renew) ?? 0,
         arcana: idArray(r.arcana, ARCANA_MAX),
         mateArcana: idArray(r.mateArcana, ARCANA_MAX),
-        ...(section === 'burst' ? burstFields(r, id) : id === BALL_ITEM ? cleanNotices(r.notices) : id in MECHANIC_NAMES ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
+        ...(section === 'burst' ? burstFields(r, id) : id === BALL_ITEM ? { ...cleanNotices(r.notices), ...(r.count === true ? { count: true as const } : {}) } : id in MECHANIC_NAMES ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
     };
 }
 

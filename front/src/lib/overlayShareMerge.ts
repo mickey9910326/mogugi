@@ -148,8 +148,9 @@ function findCycle(layouts: Layouts): string[] | null {
     return null;
 }
 
+/** `keep`: where the parts come from that are never taken from the payload. */
 export function mergeImport(
-    own: OverlaySettings, ownLayouts: Layouts, p: SharePayload, picks: Partial<Record<RegionId, RegionPick>>,
+    own: OverlaySettings, ownLayouts: Layouts, p: SharePayload, picks: Partial<Record<RegionId, RegionPick>>, keep: OverlaySettings = own,
 ): MergeResult {
     const sent = sanitizeLayouts(p.layouts);
     const settings = structuredClone(own);
@@ -159,7 +160,7 @@ export function mergeImport(
     for (const r of REGIONS) {
         const pick = picks[r.id];
         if (!pick?.import) continue;
-        applySettings(settings, own, p.settings, r.id, p.mechanics !== false);
+        applySettings(settings, keep, p.settings, r.id, p.mechanics !== false);
         if (r.id === 'general') continue;
         const theirs = layoutOf(r.id, sent);
         if (pick.position) {

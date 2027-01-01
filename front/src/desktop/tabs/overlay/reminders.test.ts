@@ -43,6 +43,14 @@ describe('reminderRows', () => {
         ]);
     });
 
+    it('shows a countdown down to its last number', () => {
+        const s = quiet();
+        s.misc.items.push({ ...defaultCcItem('misc', BALL_ITEM, ''), count: true, notices: { warn: { ...emptyNotice(), voice: true, text: true } } });
+        expect(reminderRows(s, 'voice', names).map(r => [r.when, r.sample])).toEqual([['雜項・剩 5 秒起倒數', '籠罩 五，四，三，二，一']]);
+        expect(reminderRows(s, 'text', names).map(r => r.sample)).toEqual(['籠罩剩 5 秒']);
+        expect(normalizeOverlaySettings(JSON.parse(JSON.stringify(s))).misc.items.find(i => i.id === BALL_ITEM)!.count).toBe(true);
+    });
+
     it('keeps a row that was just turned off', () => {
         const s = quiet();
         s.mechanics.safeRoom.sayName = true;

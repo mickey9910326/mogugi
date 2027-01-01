@@ -46,6 +46,12 @@ describe('voiceTexts', () => {
         expect(textsOf(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `${n} 下`));
     });
 
+    it('has every number of a countdown', () => {
+        const s = quiet();
+        s.misc.items = [spoken({ id: BALL_ITEM, ids: [BALL_ITEM], warnSec: 4, count: true, notices: { warn: { ...emptyNotice(), voice: true } } })];
+        expect(textsOf(s)).toEqual(['籠罩 四', '三', '二', '一']);
+    });
+
     it('makes the own name by itself along with the others', () => {
         const s = quiet();
         s.mechanics.safeRoom.sayName = true;

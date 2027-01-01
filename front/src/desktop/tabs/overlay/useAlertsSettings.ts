@@ -3,6 +3,7 @@ import { condNameMap } from '@/store';
 import { ccName } from '@/lib/util';
 import { fillMessage } from '@/lib/alertRules';
 import { pickedVoice, type AlertKind, type AlertRule, type AlertsOverlaySettings, type OwnVoice, type VoicePick, type VoiceSettings } from '@/lib/overlaySettings';
+import { voiceTitle } from '@/lib/voiceTitle';
 import { prepareVoice } from '@/lib/voiceApi';
 import { createSpeechQueue } from '@/overlay/speechQueue';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
@@ -73,7 +74,7 @@ export function useAlertsSettings() {
     });
     const voiceItems = computed(() => [
         { value: '', title: '自動（中文）' },
-        ...offered.value.map(v => ({ value: v.name, title: `${v.name} (${v.lang})` })),
+        ...offered.value.map(v => ({ value: v.name, title: voiceTitle(v) })),
     ]);
     /** A sentence is being made by the AI voice, to be played once it is there. */
     const making = ref(false);

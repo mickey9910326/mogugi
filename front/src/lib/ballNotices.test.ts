@@ -32,6 +32,17 @@ it('is quiet about one seen late, without hits left, or while off', () => {
 it('says what is really left when the moment was missed', () => {
     expect(said(setup(), [19.9, 2.4])).toEqual(['籠罩出現 20 秒', '籠罩剩 3 秒']);
 });
+it('counts every second down, and stops as it is hit away', () => {
+    const step = setup({ count: true });
+    const ticks = Array.from({ length: 30 }, (_, i) => 7 - i * 0.25);
+    expect(said(step, ticks)).toEqual(['籠罩 五', '四', '三', '二', '一']);
+    expect(said(step, [20, 4.9, 3.9])).toEqual(['籠罩出現 20 秒', '籠罩 五', '四']);
+    expect(said(step, [2.9], 0)).toEqual([]);
+    // Seen in the middle of a second: it waits for the next.
+    expect(said(setup({ count: true }), [8, 4.3, 3.9])).toEqual(['籠罩 四']);
+    const texts = setup({ count: true, notices: { warn: { ...on, text: true, sound: 'C:/a.wav' } } });
+    expect([6, 5, 4].flatMap(l => texts(l).fires.map(f => [f.text, f.voice]))).toEqual([['籠罩剩 5 秒', true], ['籠罩剩 4 秒', false]]);
+});
 it('keeps its text while the same ball is up', () => {
     const step = setup();
     const a = step(19.9), b = step(5), c = step(null), d = step(19.9);

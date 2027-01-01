@@ -15,6 +15,7 @@ vi.mock('@/lib/desktopBridge', () => ({
 const sessionMock = vi.hoisted(() => ({
     created: 0, close: vi.fn(), opts: null as { url: string; onBattleBoundary?: (at: number, present?: string[]) => void; onSourceReset?: () => void } | null,
     inDungeon: null as unknown as { value: boolean },
+    zoneAt: null as unknown as { value: number },
     source: null as unknown as { value: { Mode: string } | null },
 }));
 vi.mock('@/lib/backendSession', () => ({
@@ -22,8 +23,9 @@ vi.mock('@/lib/backendSession', () => ({
         sessionMock.opts = o;
         sessionMock.created++;
         sessionMock.inDungeon = ref(false);
+        sessionMock.zoneAt = ref(0);
         sessionMock.source = ref(null);
-        return { source: sessionMock.source, connect: vi.fn(), close: sessionMock.close, inDungeon: sessionMock.inDungeon };
+        return { source: sessionMock.source, connect: vi.fn(), close: sessionMock.close, inDungeon: sessionMock.inDungeon, zoneAt: sessionMock.zoneAt };
     },
 }));
 vi.mock('@/lib/gameData', () => ({ loadNameMaps: async () => {} }));
@@ -44,6 +46,8 @@ const speechMock = vi.hoisted(() => {
     const say = vi.fn();
     return { say, cancel: vi.fn(), sayAll: (l: { text: string; sound?: string }[], v: unknown) => l.forEach(x => say(x.text, v, x.sound)) };
 });
+const prepareMock = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => ({ clips: [], left: 1, ready: true })));
+vi.mock('@/lib/voiceApi', async real => ({ ...await real<object>(), prepareVoice: prepareMock }));
 vi.mock('./speechQueue', () => ({ createSpeechQueue: () => speechMock }));
 
 const fire = (name: string, data: unknown) => (bridge.handlers.get(name) ?? []).forEach(h => h(data));
@@ -1075,6 +1079,23 @@ describe('useOverlayData, casts and mechanics', () => {
         ball(0, true);
         await tick(250);
         expect([data.alerts.value, lit()]).toEqual([[], []]);
+    });
+
+    it('makes sentences in the first 30 s of a room, also with its boss there', async () => {
+        await mountHook();
+        const s = defaultOverlaySettings();
+        s.voice.ai.on = true;
+        fire(OV.settings, s);
+        sessionMock.inDungeon.value = true;
+        const At = Math.floor(Date.now() / 1000);
+        sessionMock.zoneAt.value = At;
+        prepareMock.mockClear();
+        appear('boss', 7615, At);
+        await tick(10_000);
+        expect(prepareMock.mock.calls.length).toBeGreaterThan(0);
+        expect(prepareMock.mock.calls.every(c => c[3] === false)).toBe(true);
+        await tick(25_000);
+        expect(prepareMock.mock.lastCall![3]).toBe(true);
     });
 
     it('tells the rocks of 二王 from 53% life, then counts to their landing', async () => {

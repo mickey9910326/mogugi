@@ -127,6 +127,8 @@ export function dedupeFires(fires: AlertFire[]): AlertFire[] {
     return [...best.values()];
 }
 
+const ROOM_START_SEC = 30;
+
 export function useOverlayData(): OverlayData {
     const settings = ref(loadOverlaySettings());
     const state = ref<OverlayState | null>(null);
@@ -495,11 +497,11 @@ export function useOverlayData(): OverlayData {
             : alerts.value.length ? [] : alerts.value;
         if (next !== alerts.value) alerts.value = next;
         if (settings.value.voice.muted) return;
-        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound, own: ownVoice(f.key ?? f.ruleId) }));
+        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound, own: ownVoice(f.key ?? f.ruleId), ...(f.count ? { count: true, first: true } : {}) }));
         if (lines.length) speech.sayAll(lines, settings.value.voice);
     }
 
-    /** Has the sentences made ahead of time, never while a boss is fought. */
+    /** Has the sentences made ahead of time: never while a boss is fought, but for the start of a room, where new names turn up. */
     function prepareSpeech() {
         const s = settings.value;
         const ownerId = actorManager.value.ownerEntityId;
@@ -508,7 +510,7 @@ export function useOverlayData(): OverlayData {
             mates: partyIds().filter(id => id !== ownerId && !hiddenIn(id, 'all')).map(playerName).filter(x => x),
             ccNameOf: id => ccName(condNameMap.value, id), itemNameOf: it => itemName('ccSelf', String(it.id), it),
             skillNameOf: id => skillNameMap.value[id] ?? `技能 ${id}`,
-        }), bossAlive.value, Date.now());
+        }), bossAlive.value && nowSec() - session.zoneAt.value > ROOM_START_SEC, Date.now());
     }
 
     // Replay data never reaches the overlay or its trackers.

@@ -76,7 +76,7 @@ export function useAiVoice(lines: () => VoiceLine[]) {
         if (!m) return '';
         const name = VOICE_MODELS.find(x => x.id === m.model)!.name;
         const who = m.model === 'kokoro' ? ` ${SPEAKERS.find(x => x.sid === m.sid)?.title ?? ''}` : '';
-        return `${name}${who}，音調 ${m.pitch}%，語速 ${m.rate.toFixed(1)}x`;
+        return `${name}${who}，音調 ${m.pitch}%，語速 ${m.rate.toFixed(2)}x`;
     });
     const complete = computed(() => !other.value && !!status.value?.total && status.value.ready === status.value.total);
     const modelReady = computed(() => stateOf(ai.value.model)?.state === 'ready');

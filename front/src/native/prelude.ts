@@ -215,7 +215,7 @@ class NativeUtterance {
 g.SpeechSynthesisUtterance = NativeUtterance;
 const speaking = new Map<number, NativeUtterance>();
 let speechId = 0;
-let voices: { name: string; lang: string }[] | null = null;
+let voices: { name: string; lang: string; gender: string }[] | null = null;
 g.speechSynthesis = {
     getVoices: () => (voices ??= JSON.parse(__host.voices())),
     speak(u: NativeUtterance) {

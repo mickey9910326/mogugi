@@ -54,6 +54,14 @@ func readable(s string) string {
 	return b.String() + s[done:]
 }
 
+// framed puts marks around a word of one syllable: alone, a model cuts it short.
+func framed(s string) string {
+	if r := []rune(strings.TrimSpace(s)); len(r) == 1 && unicode.Is(unicode.Han, r[0]) {
+		return "，" + string(r) + "。"
+	}
+	return s
+}
+
 func latin(r rune) bool { return r < utf8.RuneSelf && (unicode.IsLetter(r) || r == '_') }
 
 var digits = [...]string{"零", "一", "二", "三", "四", "五", "六", "七", "八", "九"}

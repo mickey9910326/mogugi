@@ -15,6 +15,8 @@ export interface AlertFire {
     voice: boolean;
     showText: boolean;
     loud: boolean;
+    /** One second of a countdown: worth nothing once the next is due. */
+    count?: true;
     /** Of its own; absent = the panel's. */
     look?: TextLook;
     /** The rule's own .wav; '' speaks `voiceText`. */

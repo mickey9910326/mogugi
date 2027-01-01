@@ -20,7 +20,7 @@ vi.mock('@/lib/backendSession', () => ({
     createBackendSession: () => {
         session.inDungeon = ref(false);
         session.source = ref(null);
-        return { source: session.source, connect: vi.fn(), close: vi.fn(), inDungeon: session.inDungeon };
+        return { source: session.source, connect: vi.fn(), close: vi.fn(), inDungeon: session.inDungeon, zoneAt: ref(0) };
     },
 }));
 vi.mock('@/lib/gameData', () => ({ loadNameMaps: async () => {} }));

@@ -3,11 +3,14 @@ import { decodeShare, type ShareError, type SharePayload } from '@/lib/overlaySh
 import {
     REGIONS, applyOps, mergeImport, undoOps, type Layouts, type RegionId, type RegionPick,
 } from '@/lib/overlayShareMerge';
-import type { OverlaySettings } from '@/lib/overlaySettings';
+import { defaultOverlaySettings, type OverlaySettings } from '@/lib/overlaySettings';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 import { useOverlayState } from '../../overlay/useOverlayState';
 
-/** The steps of an import: read a pasted or loaded code, pick regions, apply, undo. */
+/** A reset leaves only the AI voice, which took a download and time to make. */
+const kept = (fresh: OverlaySettings, own: OverlaySettings): OverlaySettings => ({ ...fresh, voice: { ...fresh.voice, ai: own.voice.ai } });
+
+/** The steps of an import: read a pasted or loaded code, pick regions, apply, undo. A reset takes the same steps with the defaults. */
 export function useShareImport() {
     const { state, replaceLayouts } = useOverlayState();
 
@@ -18,6 +21,7 @@ export function useShareImport() {
     const picks = reactive({}) as Record<RegionId, RegionPick>;
     const applied = ref<{ regions: number; withPos: number } | null>(null);
     const undone = ref(false);
+    const resetting = ref(false);
 
     let seq = 0;
     // Taken at apply time; dropped when the dialog closes.
@@ -30,7 +34,16 @@ export function useShareImport() {
         payload.value = null;
         applied.value = null;
         undone.value = false;
+        resetting.value = false;
         snapshot = null;
+    }
+
+    function startReset() {
+        reset();
+        resetting.value = true;
+        for (const r of REGIONS) picks[r.id] = { import: true, position: r.hasPosition };
+        const settings = defaultOverlaySettings();
+        payload.value = { settingsV: settings.v, settings, layouts: {} };
     }
 
     /** Claims the next result; a later claim, a close or a re-paste drops earlier ones. */
@@ -78,7 +91,8 @@ export function useShareImport() {
         const layouts: Layouts = { ...(state.value?.layout ?? {}) };
         // Plain copies: reactive proxies cannot be structuredCloned.
         const settingsBefore = JSON.parse(JSON.stringify(overlaySettings.value)) as OverlaySettings;
-        const r = mergeImport(settingsBefore, JSON.parse(JSON.stringify(layouts)) as Layouts, p, eff);
+        const r = mergeImport(settingsBefore, JSON.parse(JSON.stringify(layouts)) as Layouts, p, eff,
+            resetting.value ? kept(p.settings, settingsBefore) : undefined);
         snapshot = { settings: settingsBefore, layouts: JSON.parse(JSON.stringify(layouts)) as Layouts, ops: r };
         replaceLayouts(r.saves, r.removes);
         // members stay local: an import never touches them.
@@ -98,7 +112,7 @@ export function useShareImport() {
         undone.value = true;
     }
     return {
-        text, error, payload, picks, applied, undone, reset, claim, current, parse, repaste, setAll, onImportToggle,
+        text, error, payload, picks, applied, undone, resetting, startReset, reset, claim, current, parse, repaste, setAll, onImportToggle,
         importCount, apply, undo,
     };
 }

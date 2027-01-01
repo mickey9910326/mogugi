@@ -26,3 +26,11 @@ func TestReadable(t *testing.T) {
 		}
 	}
 }
+
+func TestFramed(t *testing.T) {
+	for in, want := range map[string]string{"五": "，五。", "籠罩 五": "籠罩 五", "A": "A", "": ""} {
+		if got := framed(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

@@ -1,14 +1,16 @@
 import type { OwnVoice, VoiceSettings } from '@/lib/overlaySettings';
 
 const MAX_WAIT_MS = 5000;
+/** A second of a countdown is not said into the next one. */
+const COUNT_WAIT_MS = 700;
 const MIN_STUCK_MS = 10_000;
 const STUCK_MS_PER_CHAR = 600;
 // A sound's length is unknown here; `text` says nothing about it.
 const SOUND_STUCK_MS = 60_000;
 const FALLBACK_LANG = 'zh-TW';
 
-/** `sound`: a .wav played instead, `text` the fallback. `first`: ahead of the others waiting. `own`: its speed and volume where they differ. */
-export interface SpeechOptions { sound?: string; first?: boolean; own?: OwnVoice }
+/** `sound`: a .wav played instead, `text` the fallback. `first`: ahead of the others waiting. `own`: its speed and volume where they differ. `count`: a second of a countdown. */
+export interface SpeechOptions { sound?: string; first?: boolean; own?: OwnVoice; count?: boolean }
 export interface SpeechLine extends SpeechOptions { text: string }
 
 interface Pending extends SpeechLine { v: VoiceSettings; queuedAt: number }
@@ -47,7 +49,7 @@ export function createSpeechQueue(synth: SpeechSynthesis | null, now: () => numb
 
     function next() {
         if (!synth) return;
-        const fresh = queue.splice(0).filter(x => now() - x.queuedAt <= MAX_WAIT_MS);
+        const fresh = queue.splice(0).filter(x => now() - x.queuedAt <= (x.count ? COUNT_WAIT_MS : MAX_WAIT_MS));
         const item = fresh[0];
         if (!item) { speaking = false; clearWatchdog(); return; }
         // A sound plays alone; else every waiting text said alike goes now and the rest keep their place.

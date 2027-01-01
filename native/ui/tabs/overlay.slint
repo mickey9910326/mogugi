@@ -50,7 +50,7 @@ export struct OsNotice {
 export struct OsItem {
     key: string, block: string, icon-kind: string, icon: int, name: string, enabled: bool, open: bool, label: string, watch: [OsChip],
     music: bool, renew: int, renew-text: string, warn-sec: string, warn-hl: bool, gone-hl: bool, arcana: [OsChip], mate: [OsChip],
-    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool, ways: string, notices: [OsNotice], warn-at: string, warn-at-hint: string, jump: bool,
+    secs: string, who: int, mechanic: int, tones: [OsColor], none-shown: bool, count: bool, ways: string, notices: [OsNotice], warn-at: string, warn-at-hint: string, jump: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsBlock { id: string, title: string, summary: string, open: bool, main: bool, look: OsLook, items: [OsItem] }
@@ -111,7 +111,7 @@ export struct OsExport { open: bool, text: string, meta: string, warn: string, c
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsRegion { id: string, label: string, sub: string, take: bool, place: bool, has-position: bool }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
-export struct OsImport { open: bool, step: int, error: string, undone: bool, done: string, any: bool, rows: [OsRegion] }
+export struct OsImport { open: bool, reset: bool, step: int, error: string, undone: bool, done: string, any: bool, rows: [OsRegion] }
 
 export global OverlayPage {
     /// Where the thing a link led to stands in the window; the page scrolls there once.
@@ -654,6 +654,7 @@ component Item inherits Rectangle {
                 Value { text: "剩"; }
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
+                if root.it.mechanic == 2: VerticalLayout { alignment: center; Check { text: "每秒倒數"; checked: root.it.count; toggled(v) => { root.set(v ? "count=1" : "count=0"); } } }
             }
             if !root.cooldown && root.it.mechanic <= 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.notices.length >= 2: NoticeWays { n: root.it.notices[1]; item: root.it.key; } }
             if root.it.notices.length == 3 && (root.it.notices[1].text || root.it.notices[1].voice): Row {
@@ -673,7 +674,7 @@ component Item inherits Rectangle {
             if root.it.notices.length >= 2: Row { name: "出現提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
             if root.it.notices.length >= 2 && (root.it.notices[0].text || root.it.notices[0].voice): NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
             if root.it.notices.length == 3: Dim { text: "內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。只在副本內提醒，文字外觀在「文字提醒」頁設定。"; wrap: word-wrap; }
-            if root.it.mechanic == 2: Dim { text: "高亮：剛出現時亮 3 秒，快到時間時再亮到結束。提醒內容留空用灰字的預設句，可用 {秒}、{次數}（還要打幾下）。打完就不提醒，只在副本內，文字外觀在「文字提醒」頁設定。"; wrap: word-wrap; }
+            if root.it.mechanic == 2: Dim { text: "高亮：剛出現時亮 3 秒，快到時間時再亮到結束。每秒倒數：文字的秒數會跟著變，語音只有第一句念內容，之後只念數字。提醒內容留空用灰字的預設句，可用 {秒}、{次數}（還要打幾下）。打完就不提醒，只在副本內，文字外觀在「文字提醒」頁設定。"; wrap: word-wrap; }
             if root.faith: Row {
                 name: "顯示時機";
                 Check { text: "副本外也顯示"; checked: root.spoken.outside; toggled(v) => { Act.pair("ovset.check", "faith=outside", v ? "1" : "0"); } }
@@ -1233,10 +1234,10 @@ component AiVoice inherits VerticalLayout {
             name: "聲音";
             FilterSelect { width: 240px; options: root.v.speakers; index: root.v.speaker; picked(i) => { Act.int("ovset.speaker", i); } }
         }
-        Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 5; } }
+        Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 1; } }
         Row {
             name: "語速";
-            Slide { target: "rate"; value: root.rate; minimum: 6; maximum: 18; step: 1; shown: root.rate-text; }
+            Slide { target: "rate"; value: root.rate; minimum: 12; maximum: 36; step: 1; shown: root.rate-text; }
         }
         Row { Btn { small: true; text: root.v.making ? "準備中…" : "試聽"; enabled: !root.v.making && root.v.step != 1; clicked => { Act.run("ovset.tryVoice"); } } }
     }
@@ -1259,6 +1260,12 @@ component AiVoice inherits VerticalLayout {
             Rectangle { x: 0; width: parent.width * root.v.percent / 100; border-radius: 2px; background: root.v.complete ? Theme.ok : Theme.accent; }
         }
         if root.v.error != "": Dim { text: root.v.error; color: Theme.err; wrap: word-wrap; }
+        Row {
+            name: "玩家名字";
+            Switch { checked: root.v.names; toggled(v) => { Act.pair("ovset.check", "aiNames", v ? "1" : "0"); } }
+            Value { text: "組隊時自動用 AI 語音生成自己與隊友的名字"; }
+        }
+        Row { Value { text: "較耗電腦資源；打 BOSS 時暫停，但每次過圖後 30 秒內會補。關閉時隊友名字用備用聲音念"; } }
     }
 }
 
@@ -1368,7 +1375,7 @@ component ReminderRow inherits Rectangle {
             if root.r.sound-name == "": Row {
                 name: "語速";
                 Choice { options: ["跟隨共用", "自訂"]; index: root.r.own-rate ? 1 : 0; picked(i) => { root.set("ownRate=" + i); } }
-                if root.r.own-rate: Slider { width: 140px; value: root.r.rate; minimum: 6; maximum: 18; picked(v) => { root.set("rate=" + v); } }
+                if root.r.own-rate: Slider { width: 140px; value: root.r.rate; minimum: 12; maximum: 36; picked(v) => { root.set("rate=" + v); } }
                 if root.r.own-rate: Value { text: root.r.rate-text; color: Theme.text; }
                 if root.r.can-make: Btn { small: true; primary: true; text: "生成這一條"; clicked => { root.set("make"); } }
             }
@@ -1488,6 +1495,9 @@ component VoiceReminders inherits VerticalLayout {
             }
             if root.a.source == 2: AiVoice { v: root.a.ai; rate: root.a.rate; rate-text: root.a.rate-text; }
             if root.a.source == 2: Rectangle { height: 1px; background: Theme.line; }
+            if root.a.source == 2: Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
+            if root.a.source == 2: Row { Value { text: "AI 語音與備用聲音共用"; } }
+            if root.a.source == 2: Rectangle { height: 1px; background: Theme.line; }
             if root.a.source > 0: Row {
                 name: root.a.source == 2 ? "備用聲音" : "聲音";
                 FilterSelect {
@@ -1499,15 +1509,9 @@ component VoiceReminders inherits VerticalLayout {
                 }
                 if root.a.source == 1: Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } }
             }
-            if root.a.source == 2: Row { Value { text: "還沒生成或念不出的句子，用這個 Windows 聲音念"; } }
-            if root.a.source == 1: Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 6; maximum: 18; step: 1; shown: root.a.rate-text; } }
-            if root.a.source > 0: Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
-            if root.a.source == 2: Row {
-                name: "名字";
-                Switch { checked: root.a.ai.names; toggled(v) => { Act.pair("ovset.check", "aiNames", v ? "1" : "0"); } }
-                Value { text: "組隊時自動生成自己與隊友的名字"; }
-            }
-            if root.a.source == 2: Row { Value { text: "較耗電腦資源；關閉時用 Windows 語音念隊友名字"; } }
+            if root.a.source == 2: Row { Value { text: "只有還沒生成或 AI 念不出的句子，才用這個 Windows 聲音念"; } }
+            if root.a.source == 1: Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 12; maximum: 36; step: 1; shown: root.a.rate-text; } }
+            if root.a.source == 1: Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
             if root.a.source == 0: Dim { text: "不會念任何提醒，下面的設定會保留。"; wrap: word-wrap; }
         }
     }
@@ -1608,7 +1612,6 @@ component Status inherits HorizontalLayout {
 component LockBar inherits VerticalLayout {
     in property <length> room;
     property <bool> narrow: root.room < 760px;
-    property <bool> wide: root.room >= 940px;
     property <OsBar> b: OverlayPage.bar;
     padding: 8px;
     padding-left: 14px;
@@ -1629,7 +1632,7 @@ component LockBar inherits VerticalLayout {
             text: root.b.locked ? "解鎖以編輯版面" : "鎖定";
             clicked => { Act.flag("ovset.lock", !root.b.locked); }
         }
-        Dim { text: root.wide ? "overlay 只在視窗模式或無邊框視窗模式下看得到" : ""; horizontal-stretch: 1; horizontal-alignment: right; }
+        Rectangle { horizontal-stretch: 1; }
     }
     HorizontalLayout {
         spacing: 8px;
@@ -1647,10 +1650,10 @@ component LockBar inherits VerticalLayout {
             clicked => { Act.flag("ovset.hide", !root.b.hidden); }
         }
         Rectangle { horizontal-stretch: 1; }
+        Btn { glyph: Mdi.backup-restore; text: root.narrow ? "" : "重設設定"; tip: root.narrow ? "重設設定" : ""; clicked => { Act.run("ovset.resetOpen"); } }
         Btn { glyph: Mdi.export-variant; text: root.narrow ? "" : "匯出設定"; tip: root.narrow ? "匯出設定" : ""; clicked => { Act.run("ovset.exportOpen"); } }
         Btn { glyph: Mdi.import; text: root.narrow ? "" : "匯入設定"; tip: root.narrow ? "匯入設定" : ""; clicked => { Act.run("ovset.importOpen"); } }
     }
-    if !root.wide: Dim { text: "overlay 只在視窗模式或無邊框視窗模式下看得到"; }
     if root.b.invalid != "": Dim { text: root.b.invalid; color: Theme.err; }
     if root.b.hotkey-error != "": Dim { text: root.b.hotkey-error; color: Theme.err; wrap: word-wrap; }
     if root.b.visible-hotkey-error != "": Dim { text: root.b.visible-hotkey-error; color: Theme.err; wrap: word-wrap; }
@@ -1741,7 +1744,7 @@ component Link inherits Text {
 
 component ImportDialog inherits Dialog {
     property <OsImport> m: OverlayPage.import-box;
-    title: "匯入 overlay 設定";
+    title: root.m.reset ? "重設 overlay 設定" : "匯入 overlay 設定";
     box-width: root.m.step == 1 ? 646px : 600px;
     closed => { Act.run("ovset.importClose"); }
     if root.m.step == 2: Rectangle {
@@ -1757,22 +1760,22 @@ component ImportDialog inherits Dialog {
             Label { text: root.m.done; color: Theme.ok; horizontal-stretch: 1; }
         }
     }
-    if root.m.step == 2 && !root.m.undone: Dim { text: "不滿意的話可以按「復原」回到匯入前的樣子；關閉這個視窗後就不能復原了。"; wrap: word-wrap; }
-    if root.m.step == 1: Label { text: "讀取成功，選擇要套用哪些部分"; color: Theme.ok; }
+    if root.m.step == 2 && !root.m.undone: Dim { text: "不滿意的話可以按「復原」回到" + (root.m.reset ? "重設" : "匯入") + "前的樣子；關閉這個視窗後就不能復原了。"; wrap: word-wrap; }
+    if root.m.step == 1: Label { text: root.m.reset ? "選擇要恢復成預設值的部分" : "讀取成功，選擇要套用哪些部分"; color: root.m.reset ? Theme.text : Theme.ok; }
     if root.m.step == 1: HorizontalLayout {
         spacing: 8px;
-        Dim { text: "匯入："; }
+        Dim { text: root.m.reset ? "重設：" : "匯入："; }
         Link { text: "全選"; clicked => { Act.flag("ovset.importAll", true); } }
         Link { text: "全不選"; clicked => { Act.flag("ovset.importAll", false); } }
         Rectangle { horizontal-stretch: 1; }
-        Dim { text: "套用位置："; }
+        Dim { text: root.m.reset ? "重設位置：" : "套用位置："; }
         Link { text: "全選"; clicked => { Act.flag("ovset.positionAll", true); } }
         Link { text: "全不選"; clicked => { Act.flag("ovset.positionAll", false); } }
     }
     if root.m.step == 1: HorizontalLayout {
         Dim { text: "大區"; horizontal-stretch: 1; }
-        Dim { width: 97px; text: "匯入"; horizontal-alignment: center; }
-        Dim { width: 97px; text: "套用位置"; horizontal-alignment: center; }
+        Dim { width: 97px; text: root.m.reset ? "重設" : "匯入"; horizontal-alignment: center; }
+        Dim { width: 97px; text: root.m.reset ? "重設位置" : "套用位置"; horizontal-alignment: center; }
     }
     if root.m.step == 1: Rectangle {
         height: min(rows.preferred-height, max(92px, root.height - 381px));
@@ -1806,7 +1809,8 @@ component ImportDialog inherits Dialog {
         }
     }
     if root.m.step == 1: Dim {
-        text: "勾了「匯入」的大區會整區換成對方的設定（圖示、外觀、排列順序、開關）。勾了「套用位置」才會連螢幕上的位置和大小一起換。";
+        text: root.m.reset ? "勾了「重設」的大區會整區恢復預設（圖示、外觀、提醒、開關）。勾了「重設位置」才會連螢幕上的位置和大小一起恢復。不會動到快捷鍵、隊員顯示設定，以及 AI 語音的模型與音檔。"
+            : "勾了「匯入」的大區會整區換成對方的設定（圖示、外觀、排列順序、開關）。勾了「套用位置」才會連螢幕上的位置和大小一起換。";
         wrap: word-wrap;
     }
     if root.m.step == 0: CodeBox { placeholder: "把別人分享的文字貼在這裡（以 mogugi-overlay: 開頭）"; edited(t) => { Act.text("ovset.importText", t); } }
@@ -1820,10 +1824,10 @@ component ImportDialog inherits Dialog {
     HorizontalLayout {
         spacing: 8px;
         if root.m.step == 2 && !root.m.undone: Btn { glyph: Mdi.undo; text: "復原"; clicked => { Act.run("ovset.undo"); } }
-        if root.m.step == 1: Btn { text: "重新貼上"; clicked => { Act.run("ovset.repaste"); } }
+        if root.m.step == 1 && !root.m.reset: Btn { text: "重新貼上"; clicked => { Act.run("ovset.repaste"); } }
         Rectangle { horizontal-stretch: 1; }
         if root.m.step < 2: Btn { text: "取消"; clicked => { Act.run("ovset.importClose"); } }
-        if root.m.step == 1: Btn { primary: true; text: "套用"; enabled: root.m.any; clicked => { Act.run("ovset.apply"); } }
+        if root.m.step == 1: Btn { primary: true; text: root.m.reset ? "重設" : "套用"; enabled: root.m.any; clicked => { Act.run("ovset.apply"); } }
         if root.m.step == 2: Btn { primary: true; text: "完成"; clicked => { Act.run("ovset.importClose"); } }
     }
 }

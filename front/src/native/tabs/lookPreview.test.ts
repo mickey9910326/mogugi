@@ -80,7 +80,8 @@ describe('look preview', () => {
             s.burst.items.find(i => i.id === 803)!.dims = { none: 30 };
         });
         expect(p.layer.tiles.map(t => t.alpha)).toEqual([0.8, 0.3, 0.8]);
-        expect(words(p)).toEqual(expect.arrayContaining(['倒數', '沒有', '生效中']));
+        expect(words(p)).toEqual(expect.arrayContaining(['施放中', '沒有', '生效中']));
+        expect(words(show('burst', '900207'))).toContain('演奏中');
     });
     it('names the frames of a page when there are several', () => {
         const s = defaultOverlaySettings();

@@ -30,12 +30,12 @@ import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import type { MemberKey } from '@/lib/memberFilter';
 import { ownerCharacterName, condNameMap, skillNameMap } from '@/store';
 import { ruleSentence } from '@/lib/alertRules';
-import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey, sampleValues } from '@/lib/ccNotices';
+import { heardParts, noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey, sampleValues } from '@/lib/ccNotices';
 import { readySentence, readyTemplate } from '@/lib/cooldownReady';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
 import {
-    BALL_ITEM, FAITH_ITEM, emptyNotice, NOTICE_KINDS, noticeKindsOf, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, dimOf, toneKeysOf, toneOf, TONES,
+    BALL_ITEM, FAITH_ITEM, emptyNotice, NOTICE_KINDS, noticeKindsOf, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, dimOf, toneKeysOf, toneName, toneOf, TONES,
     type CcItem, type CcLook, type CcNotice, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type OrbColor, type SizePresets, type ToneKey,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
@@ -66,7 +66,8 @@ const PICKER_VIEWS = ['圖示', '清單'];
 const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : id === FAITH_ITEM ? 3 : 0);
 const ORB_COLOR_NAMES: Record<OrbColor, string> = { text: '文字顏色', clock: '鐘點顏色', bar: '血條顏色' };
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
-const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
+/** The sliders count whole steps: 0.05 each. */
+const RATE_STEPS = 20;
 const TOKEN_NAMES: Record<Token, string> = { 名字: '玩家名稱', CC: 'CC 名稱', 技能: '技能名稱', 秒: '剩餘秒數', 次數: '剩餘次數' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
@@ -224,11 +225,13 @@ export const overlay: TabSetup = active => {
         };
     };
     /** What a reminder of a CC item says, with made-up values. */
-    const noticeParts = (way: Way, n: CcNotice, kind: NoticeKind, it: CcItem, section: string) => noticeSentence(way, n, kind, section === 'ccParty', {
+    const noticeParts = (way: Way, n: CcNotice, kind: NoticeKind, it: CcItem, section: string) => (way === 'voice' ? heardParts(n, kind, section === 'ccParty', valuesOf(it, kind, section))
+        : noticeSentence(way, n, kind, section === 'ccParty', valuesOf(it, kind, section)));
+    const valuesOf = (it: CcItem, kind: NoticeKind, section: string) => ({
         name: section === 'ccBoss' ? SAMPLE_BOSS : SAMPLE_NAMES[0], cc: ctx.value.cc?.nameOf(it) ?? '', label: it.label, ...sampleValues(it, kind),
     });
     const noticeViews = (it: CcItem, section: CcSectionId) => noticeKindsOf(it.id).map(k => {
-        const party = section === 'ccParty', ball = it.id === BALL_ITEM;
+        const party = section === 'ccParty', ball = it.id === BALL_ITEM && (it.count ? 'count' : 'once');
         const n = { ...emptyNotice(), ...it.notices?.[k] };
         return noticeView(k, noticeKey(section, it.id, k), n, noticeTemplate('text', k, party, ball), noticeTemplate('voice', k, party, ball), way => noticeParts(way, n, k, it, section));
     });
@@ -270,7 +273,7 @@ export const overlay: TabSetup = active => {
                         music: cc.isMusic(it), renew: it.renew, renewText: it.renew ? `身上有${cc.cc(it.renew)}` : '',
                         notices: noticeViews(it, section as CcSectionId),
                         warnAt: it.warnAt?.join(', ') ?? '', warnAtHint: `${it.warnSec}`,
-                        warnSec: `${it.warnSec}`, warnHl: it.warnHl, goneHl: it.goneHl,
+                        warnSec: `${it.warnSec}`, warnHl: it.warnHl, goneHl: it.goneHl, count: !!it.count,
                         arcana: chips(it.arcana), mate: section === 'ccParty' ? chips(it.mateArcana) : [],
                     };
                 });
@@ -299,7 +302,7 @@ export const overlay: TabSetup = active => {
             faith: solo ? { voice: faith.voice, outside: faith.outside, lead: `${faith.lead}`, ...soundView(FAITH, faith.sound) } : undefined,
             burst: section !== 'burst' ? [] : cc!.sec.value.items.map(it => ({
                 ...ccView(it), name: BURST_NAMES[it.id], enabled: it.enabled, open: cc!.openId.value === it.id, noneShown: !it.noneOff,
-                tones: toneKeysOf(it.id).map(k => ({ key: k, label: TONE_NAMES[k], color: rgb(toneOf(it, k)), hex: toneOf(it, k), alpha: dimOf(it, k, cc!.sec.value.look) })),
+                tones: toneKeysOf(it.id).map(k => ({ key: k, label: toneName(it.id, k), color: rgb(toneOf(it, k)), hex: toneOf(it, k), alpha: dimOf(it, k, cc!.sec.value.look) })),
             })),
             blocks: blocks.map(f => ({
                 id: f.id, title: f.title, summary: f.summary, open: f.open, main: f.kind === 'section',
@@ -419,6 +422,7 @@ export const overlay: TabSetup = active => {
                 break;
             case 'warnAt': cc.setItem(n, x => { const t = parseTimes(value); if (t.length) x.warnAt = t; else delete x.warnAt; }); break;
             case 'warnHl': cc.setItem(n, x => { x.warnHl = on; }); break;
+            case 'count': cc.setItem(n, x => { if (on) x.count = true; else delete x.count; }); break;
             case 'noneShown': cc.setItem(n, x => { if (on) delete x.noneOff; else x.noneOff = true; }); break;
             case 'tone.cast': case 'tone.none': case 'tone.on': cc.setItem(n, x => {
                 const k = field.slice(5) as ToneKey;
@@ -528,7 +532,7 @@ export const overlay: TabSetup = active => {
         const rate = own.rate ?? voice.rate;
         const ai = ctx.value.ai;
         return {
-            ownRate: own.rate !== undefined, rate: Math.round(rate * 10), rateText: `${rate.toFixed(1)}x`,
+            ownRate: own.rate !== undefined, rate: Math.round(rate * RATE_STEPS), rateText: `${rate.toFixed(2)}x`,
             ownVolume: own.volume !== undefined, volume: Math.round(own.volume ?? voice.volume),
             canMake: voiceState(r).tone === 2 && !!ai?.modelReady.value && !ai.working.value,
         };
@@ -571,7 +575,7 @@ export const overlay: TabSetup = active => {
                 break;
             case 'try': ctx.value.alerts?.speak(r.key === ROOM_NAME ? ownerCharacterName.value || r.sample : r.sample, r.sound, { key }); break;
             case 'ownRate': setOwnVoice(key, { rate: value === '1' ? overlaySettings.value.voice.rate : undefined }); break;
-            case 'rate': setOwnVoice(key, { rate: Number(value) / 10 }); break;
+            case 'rate': setOwnVoice(key, { rate: Number(value) / RATE_STEPS }); break;
             case 'ownVolume': setOwnVoice(key, { volume: value === '1' ? overlaySettings.value.voice.volume : undefined }); break;
             case 'volume': setOwnVoice(key, { volume: Number(value) }); break;
             case 'make': void ctx.value.ai?.generateOne(key); break;
@@ -633,7 +637,7 @@ export const overlay: TabSetup = active => {
             // The first entry is the default voice: the list shows it as the empty choice.
             voices: c.voiceItems.value.slice(1).map(v => v.title),
             voice: c.voiceItems.value.findIndex(v => v.value === s.voice.voiceName) - 1,
-            rate: Math.round(s.voice.rate * 10), rateText: `${s.voice.rate.toFixed(1)}x`, volume: s.voice.volume,
+            rate: Math.round(s.voice.rate * RATE_STEPS), rateText: `${s.voice.rate.toFixed(2)}x`, volume: s.voice.volume,
             // The windows take no null for a part of a view.
             ai: a ? {
                 space: a.space.value, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
@@ -711,13 +715,14 @@ export const overlay: TabSetup = active => {
         const p = imp.payload.value;
         const a = imp.applied.value;
         const step = a ? 2 : p ? 1 : 0;
+        const reset = imp.resetting.value;
         return {
             open: true, step, error: imp.error.value ? SHARE_ERROR_TEXT[imp.error.value] : '', undone: imp.undone.value,
-            done: !a ? '' : imp.undone.value ? '已復原成匯入前的設定'
-                : `已套用 ${a.regions} 個大區${a.withPos ? `，其中 ${a.withPos} 個連同位置` : ''}`,
+            reset, done: !a ? '' : imp.undone.value ? `已復原成${reset ? '重設' : '匯入'}前的設定`
+                : `已${reset ? '重設' : '套用'} ${a.regions} 個大區${a.withPos ? `，其中 ${a.withPos} 個連同位置` : ''}`,
             any: imp.importCount.value > 0,
             rows: step !== 1 ? [] : REGIONS.map(r => ({
-                id: r.id, label: r.label, sub: regionSummary(p!, r.id) ?? '', take: imp.picks[r.id].import,
+                id: r.id, label: r.label, sub: !reset ? regionSummary(p!, r.id) : r.id === 'alerts' ? '進階提醒會全部清掉' : '', take: imp.picks[r.id].import,
                 place: imp.picks[r.id].position, hasPosition: r.hasPosition,
             })),
         };
@@ -772,7 +777,7 @@ export const overlay: TabSetup = active => {
             else if (target === 'alpha') setGeneral(g => { g.bg.alpha = n; });
             else if (target === 'pad') setGeneral(g => { g.bg.pad = n; });
             else if (target === 'opacity') setAlerts(a => { a.opacity = n; });
-            else if (target === 'rate') setVoice(x => { x.rate = n / 10; });
+            else if (target === 'rate') setVoice(x => { x.rate = n / RATE_STEPS; });
             else if (target === 'volume') setVoice(x => { x.volume = n; });
             else if (target === 'pitch') setAiVoice(a => { a.pitch = n; });
         },
@@ -895,6 +900,7 @@ export const overlay: TabSetup = active => {
         save: () => { file.value = { ...file.value, n: file.value.n + 1, save: true, name: shareFileName(new Date()), text: out.text.value }; },
 
         importOpen: () => { stopListening(); importOpen.value = true; },
+        resetOpen: () => { stopListening(); clearTimeout(debounce); imp.startReset(); importOpen.value = true; },
         importClose: () => { importOpen.value = false; resetImport(); },
         importText: (s: string) => {
             imp.text.value = s;

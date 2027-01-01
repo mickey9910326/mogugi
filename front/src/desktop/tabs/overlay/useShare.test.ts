@@ -43,6 +43,31 @@ describe('importing a share code', () => {
         expect(Object.values(p.picks)).toEqual(Array(9).fill({ import: true, position: false }));
     });
 
+    it('a reset takes back what is picked, keeps the AI voice and the members, and can be undone', async () => {
+        settings.value.scale = 130;
+        settings.value.general.tenths = true;
+        settings.value.ccSelf.items = [];
+        settings.value.dpsLook.fpx = 20;
+        settings.value.voice = { ...settings.value.voice, volume: 10, voiceName: 'Mei', own: { a: { rate: 1.5 } }, ai: { ...settings.value.voice.ai, on: true, model: 'matcha' } };
+        settings.value.mechanics.safeRoom.sound = 'C:/a.wav';
+        settings.value.members = [{ name: '甲', hide: ['all'] }] as never;
+        const before = JSON.parse(JSON.stringify(settings.value));
+        setLayouts({ dps: { enabled: false, anchor: 'tl', x: 5, y: 6, width: 300, maxRows: 4 } });
+        const p = use(useShareImport);
+        p.startReset();
+        expect(p.importCount.value).toBe(9);
+        p.picks.dps.import = false;
+        p.onImportToggle('dps');
+        p.apply();
+        const fresh = defaultOverlaySettings();
+        expect(settings.value).toMatchObject({ ...fresh, members: before.members, dpsLook: before.dpsLook, voice: { ...fresh.voice, ai: before.voice.ai } });
+        expect([settings.value.general.tenths, settings.value.voice.own]).toEqual([undefined, undefined]);
+        p.undo();
+        expect(settings.value).toEqual(before);
+        p.reset();
+        expect(p.resetting.value).toBe(false);
+    });
+
     it('a region left out loses its position; 通用 never gets one', async () => {
         const p = await read();
         p.setAll('position', true);

@@ -4,7 +4,7 @@ import { memberClassOf, type SectionLook } from '@/lib/overlayFrames';
 import type { Rect } from '@/lib/overlayLayout';
 import { alertPx, type OverlaySettings } from '@/lib/overlaySettings';
 import {
-    BALL_ITEM, DEFAULT_PAD, FAITH_ITEM, dpsFontPx, iconPx, itemKey, SAFE_ROOM_ITEM, textPx, dimOf, toneKeysOf, toneOf, WARCRY_PLAY_ITEM,
+    BALL_ITEM, DEFAULT_PAD, FAITH_ITEM, dpsFontPx, iconPx, itemKey, SAFE_ROOM_ITEM, textPx, dimOf, toneKeysOf, toneName, toneOf, WARCRY_PLAY_ITEM,
     type CcItem, type CcLook, type ToneKey, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
 import { addMechanicTiles, NO_MECHANICS, type Mechanics, type TileVM } from '@/lib/overlayTiles';
@@ -54,18 +54,18 @@ function varied(t: TileVM, item: CcItem | undefined, n: number): TileVM {
     return { ...t, sec: String(item.warnSec + 15) };
 }
 
-const BURST_STATES: Record<ToneKey, { caption: string; tile: Partial<TileVM> }> = {
-    cast: { caption: '倒數', tile: { sec: '8', state: 'casting' } },
-    none: { caption: '沒有', tile: { sec: '', state: 'gone', hl: true } },
-    on: { caption: '生效中', tile: { sec: '15' } },
+const BURST_STATES: Record<ToneKey, Partial<TileVM>> = {
+    cast: { sec: '8', state: 'casting' },
+    none: { sec: '', state: 'gone', hl: true },
+    on: { sec: '15' },
 };
 
 /** Each state of a 爆發提示 item, in its own colour and opacity. */
 function burstStates(t: TileVM, item: CcItem, look: CcLook): { tile: TileVM; caption: string }[] {
     const named = item.id === WARCRY_PLAY_ITEM ? { label: t.holderName, fixedLabel: true } : {};
     return toneKeysOf(item.id).filter(k => k !== 'none' || !item.noneOff).map(k => ({
-        caption: BURST_STATES[k].caption,
-        tile: { ...t, ...(k === 'none' ? {} : named), ...BURST_STATES[k].tile, faint: true, tone: toneOf(item, k), dim: dimOf(item, k, look) },
+        caption: toneName(item.id, k),
+        tile: { ...t, ...(k === 'none' ? {} : named), ...BURST_STATES[k], faint: true, tone: toneOf(item, k), dim: dimOf(item, k, look) },
     }));
 }
 

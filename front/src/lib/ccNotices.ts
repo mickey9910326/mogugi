@@ -17,31 +17,43 @@ const NO_EXPIRY_SEC = 1e12;
 
 const TEXT: Record<NoticeKind, string> = { appear: '{CC} 出現', warn: '{CC} 剩 {秒} 秒', gone: '{CC} 消失了' };
 const SPOKEN: Record<NoticeKind, string> = { appear: '{CC}', warn: '{CC} {秒} 秒', gone: '{CC}消失' };
+/** What the voice says as a countdown starts; the seconds after it are bare numbers. */
+const COUNT_START = '籠罩 {秒}';
+const DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+/** 1 to 99 as they are spoken: a voice of another language says a bare digit in its own. */
+export const spokenCount = (n: number): string =>
+    (n >= 20 ? DIGITS[Math.floor(n / 10)] : '') + (n >= 10 ? '十' : '') + DIGITS[n % 10];
 /** 籠罩之神的奇蹟 says the same both ways. */
 const BALL: Partial<Record<NoticeKind, string>> = { appear: '籠罩出現 {秒} 秒', warn: '籠罩剩 {秒} 秒' };
 
 /** The sentence used while the player has written none; a teammate's starts with the name. */
-export const noticeTemplate = (way: 'text' | 'voice', kind: NoticeKind, party: boolean, ball = false): string =>
-    (ball && BALL[kind]) || (party ? '{名字} ' : '') + (way === 'text' ? TEXT : SPOKEN)[kind];
+export const noticeTemplate = (way: 'text' | 'voice', kind: NoticeKind, party: boolean, ball: false | 'once' | 'count' = false): string =>
+    (ball === 'count' && way === 'voice' && kind === 'warn' ? COUNT_START : ball && BALL[kind]) || (party ? '{名字} ' : '') + (way === 'text' ? TEXT : SPOKEN)[kind];
 
-/** `hits`: still to take, only of 籠罩之神的奇蹟. */
-export interface NoticeValues { name: string; cc: string; label: string; sec: number; hits?: number }
+/** `hits`: still to take, only of 籠罩之神的奇蹟; `count`: it is counted down. */
+export interface NoticeValues { name: string; cc: string; label: string; sec: number; hits?: number; count?: true }
 /** Made-up values to show a reminder with. */
-export const sampleValues = (it: CcItem, kind: NoticeKind): Pick<NoticeValues, 'sec' | 'hits'> => {
+export const sampleValues = (it: CcItem, kind: NoticeKind): Pick<NoticeValues, 'sec' | 'hits' | 'count'> => {
     const sec = kind === 'warn' ? warnPoints(it)[0] : 0;
-    return it.id !== BALL_ITEM ? { sec } : kind === 'warn' ? { sec, hits: 3 } : { sec: BALL_MAX_SEC, hits: 10 };
+    return it.id !== BALL_ITEM ? { sec } : kind === 'warn' ? { sec, hits: 3, count: it.count } : { sec: BALL_MAX_SEC, hits: 10 };
 };
 /** What a notice says: the text names the CC in full, the voice by the short label of the item. */
 export function noticeSentence(way: 'text' | 'voice', n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues): Part[] {
     const own = way === 'text' ? n.textMessage : n.voiceMessage;
-    const ball = v.hits !== undefined;
+    const ball = v.hits !== undefined && (v.count ? 'count' : 'once');
     return sentenceParts(own || noticeTemplate(way, kind, party, ball), {
-        名字: v.name, CC: way === 'text' ? v.cc : v.label || v.cc, 秒: `${v.sec}`, ...(ball ? { 次數: `${v.hits}` } : {}),
+        名字: v.name, CC: way === 'text' ? v.cc : v.label || v.cc, 秒: v.count && way === 'voice' ? spokenCount(v.sec) : `${v.sec}`, ...(ball ? { 次數: `${v.hits}` } : {}),
     });
 }
 export const noticeWords = (n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues) => ({
     text: partsText(noticeSentence('text', n, kind, party, v)), voiceText: partsText(noticeSentence('voice', n, kind, party, v)),
 });
+
+/** How a reminder is heard: a countdown goes on to 一. */
+export const heardParts = (n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues): Part[] => [
+    ...noticeSentence('voice', n, kind, party, v),
+    ...(v.count && kind === 'warn' ? Array.from({ length: v.sec - 1 }, (_, i) => [{ text: '，', filled: false }, { text: spokenCount(v.sec - 1 - i), filled: true }]).flat() : []),
+];
 
 export const noticeRuleId = (section: CcSectionId, item: CcItem): string => `cc:${section}:${itemKey(item)}`;
 /** One reminder of an item, also its sound target; a rule id never has this form. */

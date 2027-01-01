@@ -181,6 +181,19 @@ describe('speechQueue', () => {
         expect(cancel).toHaveBeenCalledTimes(1);
     });
 
+    it('drops a second of a countdown that waited into the next one', () => {
+        const { synth, spoken } = fakeSynth();
+        let now = 0;
+        const q = createSpeechQueue(synth, () => now);
+        q.say('很長的一句', voice);
+        q.say('五', voice, { count: true, first: true });
+        now = 1000;
+        q.say('四', voice, { count: true, first: true });
+        now = 1500;
+        spoken[0].onend!();
+        expect(spoken.map(x => x.text)).toEqual(['很長的一句', '四']);
+    });
+
     it('does nothing without a synth', () => {
         const q = createSpeechQueue(null, () => 0);
         expect(() => { q.say('x', voice); q.cancel(); }).not.toThrow();

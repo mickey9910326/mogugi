@@ -1,6 +1,6 @@
 // Which sentences the overlay may speak, and the files made of them ahead of time.
 import { spokenWords } from '@/lib/alertRules';
-import { noticeKey, noticeWords, NOTICE_SECTIONS, readyKey } from '@/lib/ccNotices';
+import { noticeKey, noticeWords, NOTICE_SECTIONS, readyKey, spokenCount } from '@/lib/ccNotices';
 import { readyWords } from '@/lib/cooldownReady';
 import { ballSecs } from '@/lib/lightningBall';
 import { BALL_ITEM, FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
@@ -56,8 +56,9 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
             if (!x?.voice || x.sound) continue;
             key = noticeKey(sec, it.id, kind);
             if (it.id === BALL_ITEM) {
-                const at = kind === 'warn' ? HITS.map(hits => ({ sec: it.warnSec, hits })) : BALLS.map(hits => ({ sec: ballSecs(hits), hits }));
+                const at = kind === 'warn' ? HITS.map(hits => ({ sec: it.warnSec, hits, count: it.count })) : BALLS.map(hits => ({ sec: ballSecs(hits), hits }));
                 new Set(at.map(v => noticeWords(x, kind, false, { name: '', cc: n.itemNameOf(it), label: it.label, ...v }).voiceText)).forEach(t => put(t));
+                if (kind === 'warn' && it.count) for (let sec = it.warnSec - 1; sec > 0; sec--) put(spokenCount(sec));
                 continue;
             }
             for (const at of kind === 'warn' ? warnPoints(it) : [0]) {
