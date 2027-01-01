@@ -2,7 +2,9 @@
 # build.ps1 and release.ps1 dot-source this file; both run from the repo root.
 
 function Build-NativeUI {
-    param([switch]$Test)
+    # -Trial: the quicker cargo profile, see native/Cargo.toml. release.ps1 must not pass it.
+    param([switch]$Test, [switch]$Trial)
+    $cargoProfile = if ($Trial) { 'trial' } else { 'release' }
 
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
         if (-not $env:CARGO_HOME) { throw 'cargo not found: install Rust (https://rustup.rs)' }
@@ -26,17 +28,17 @@ function Build-NativeUI {
         Push-Location native
         try {
             if ($Test) {
-                cargo clippy --release --locked --all-targets -- -D warnings 2>&1 | Out-Host
+                cargo clippy --profile $cargoProfile --locked --all-targets -- -D warnings 2>&1 | Out-Host
                 if ($LASTEXITCODE) { throw 'cargo clippy failed' }
-                cargo test --release --locked 2>&1 | Out-Host
+                cargo test --profile $cargoProfile --locked 2>&1 | Out-Host
                 if ($LASTEXITCODE) { throw 'cargo test failed' }
             }
-            cargo build --release --locked 2>&1 | Out-Host
+            cargo build --profile $cargoProfile --locked 2>&1 | Out-Host
             if ($LASTEXITCODE) { throw 'cargo build failed' }
         } finally { Pop-Location }
     } finally { $ErrorActionPreference = $prevPref }
 
-    $exe = (Resolve-Path 'native/target/i686-pc-windows-msvc/release/mogugi-ui.exe').Path
+    $exe = (Resolve-Path "native/target/i686-pc-windows-msvc/$cargoProfile/mogugi-ui.exe").Path
     $packed = Join-Path $PSScriptRoot 'internal/shell/ui/mogugi-ui.exe.gz'
     $in = [IO.File]::OpenRead($exe)
     # Under another name first: a build that is cut short must not leave half a program to embed.
