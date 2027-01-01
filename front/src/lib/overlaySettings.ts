@@ -62,7 +62,10 @@ export type VoiceModel = (typeof VOICE_MODEL_IDS)[number];
 /** Files made by a downloaded model replace the Windows voice. `sid`: the voice of kokoro. `names`: also makes the teammates' names. `made`: the voice the player generated, the one reminders use; the others are only a choice so far. Local to this machine. */
 export interface AiVoice { on: boolean; model: VoiceModel; sid: number; pitch: number; names: boolean; made: VoicePick | null }
 export interface VoicePick { model: VoiceModel; sid: number; pitch: number; rate: number }
-export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean; ai: AiVoice }
+/** How one reminder is spoken where it differs from the rest. */
+export interface OwnVoice { rate?: number; volume?: number }
+/** `own`: by the key of the reminder; local to this machine. */
+export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean; ai: AiVoice; own?: Record<string, OwnVoice> }
 export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false, made: null });
 export const pickedVoice = (v: VoiceSettings): VoicePick => ({ model: v.ai.model, sid: v.ai.model === 'kokoro' ? v.ai.sid : 0, pitch: v.ai.pitch, rate: v.rate });
 export const sameVoice = (a: VoicePick | null, b: VoicePick) => !!a && a.model === b.model && a.sid === b.sid && a.pitch === b.pitch && a.rate === b.rate;
@@ -292,6 +295,16 @@ function normalizeAiVoice(v: unknown): AiVoice {
     };
 }
 
+function normalizeOwnVoices(v: unknown): Pick<VoiceSettings, 'own'> {
+    const own: Record<string, OwnVoice> = {};
+    for (const [key, x] of Object.entries(rec(v))) {
+        const { rate, volume } = rec(x);
+        const o = { ...(typeof rate === 'number' ? { rate: num(rate, 1.2, 0.6, 1.8) } : {}), ...(typeof volume === 'number' ? { volume: num(volume, 100, 0, 100) } : {}) };
+        if (Object.keys(o).length) own[key] = o;
+    }
+    return Object.keys(own).length ? { own } : {};
+}
+
 /** Fills missing or invalid fields from the defaults, clamps opacity, dedups lists. */
 export function normalizeOverlaySettings(v: unknown): OverlaySettings {
     const d = defaultOverlaySettings();
@@ -323,7 +336,7 @@ export function normalizeOverlaySettings(v: unknown): OverlaySettings {
             rate: num(vo.rate, d.voice.rate, 0.6, 1.8),
             volume: num(vo.volume, d.voice.volume, 0, 100),
             muted: bool(vo.muted, d.voice.muted),
-            ai: normalizeAiVoice(vo.ai),
+            ai: normalizeAiVoice(vo.ai), ...normalizeOwnVoices(vo.own),
         },
         mechanics: {
             safeRoom: normalizeSafeRoom(rec(rec(v).mechanics).safeRoom, d.mechanics.safeRoom),

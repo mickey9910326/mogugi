@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { condNameMap } from '@/store';
 import { ccName } from '@/lib/util';
 import { fillMessage } from '@/lib/alertRules';
-import { pickedVoice, type AlertKind, type AlertRule, type AlertsOverlaySettings, type VoicePick, type VoiceSettings } from '@/lib/overlaySettings';
+import { pickedVoice, type AlertKind, type AlertRule, type AlertsOverlaySettings, type OwnVoice, type VoicePick, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice } from '@/lib/voiceApi';
 import { createSpeechQueue } from '@/overlay/speechQueue';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
@@ -14,6 +14,13 @@ const CLIP_TRIES = 100;
 
 export const setAlerts = (mut: (a: AlertsOverlaySettings) => void) => updateOverlaySettings(s => mut(s.alerts));
 export const setVoice = (mut: (v: VoiceSettings) => void) => updateOverlaySettings(s => mut(s.voice));
+
+/** One reminder's own speed or volume; undefined follows the rest again. */
+export const setOwnVoice = (key: string, change: OwnVoice) => setVoice(v => {
+    const { [key]: old, ...rest } = v.own ?? {};
+    const next = { ...old, ...change };
+    v.own = next.rate === undefined && next.volume === undefined ? rest : { ...rest, [key]: next };
+});
 
 /** The rule list and the voice settings of the alerts page. */
 export function useAlertsSettings() {
@@ -59,37 +66,44 @@ export function useAlertsSettings() {
         asked++;
         queue.cancel();
     });
+    // Without a Chinese voice installed, all of them.
+    const offered = computed(() => {
+        const zh = voices.value.filter(v => v.lang.startsWith('zh'));
+        return zh.length ? zh : voices.value;
+    });
     const voiceItems = computed(() => [
-        { value: '', title: '預設（中文）' },
-        ...voices.value.map(v => ({ value: v.name, title: `${v.name} (${v.lang})` })),
+        { value: '', title: '自動（中文）' },
+        ...offered.value.map(v => ({ value: v.name, title: `${v.name} (${v.lang})` })),
     ]);
     /** A sentence is being made by the AI voice, to be played once it is there. */
     const making = ref(false);
     let asked = 0;
     async function clipOf(text: string, v: VoicePick, wanted: () => boolean): Promise<string> {
         for (let i = 0; i < CLIP_TRIES && wanted(); i++) {
-            const r = await prepareVoice('settings', v, [text]);
-            if (r.clips[text] || !r.left || !r.ready) return r.clips[text] ?? '';
+            const r = await prepareVoice('settings', v, [{ text }]);
+            if (r.clips[0]?.file || !r.left || !r.ready) return r.clips[0]?.file ?? '';
             await new Promise(done => { setTimeout(done, CLIP_WAIT_MS); });
         }
         return '';
     }
-    /** In the voice the reminders use; `choosing` in the one picked just now. */
-    const speak = (text: string, sound: string, choosing = false) => {
+    /** In the voice the reminders use; `choosing` in the one picked just now. `key`: as that reminder is heard. */
+    const speak = (text: string, sound: string, o: { choosing?: boolean; key?: string } = {}) => {
         queue.cancel();
         const mine = ++asked;
         const v = overlaySettings.value.voice;
-        const play = (file: string) => queue.say(text, v, file ? { sound: file } : {});
+        const own: OwnVoice | undefined = o.key ? v.own?.[o.key] : undefined;
+        const play = (file: string) => queue.say(text, v, { own, ...(file ? { sound: file } : {}) });
         making.value = !sound && v.ai.on;
         if (!making.value) { play(sound); return; }
-        void clipOf(text, (!choosing && v.ai.made) || pickedVoice(v), () => mine === asked).catch(() => '').then(file => {
+        const voice = (!o.choosing && v.ai.made) || pickedVoice(v);
+        void clipOf(text, own?.rate ? { ...voice, rate: own.rate } : voice, () => mine === asked).catch(() => '').then(file => {
             if (mine !== asked) return;
             making.value = false;
             play(file);
         });
     };
-    const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '', choosing = false) => {
-        speak(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), sound, choosing);
+    const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '', o: { choosing?: boolean; key?: string } = {}) => {
+        speak(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), sound, o);
     };
     return { nameOf, rules, editing, addRule, patchRule, removeRule, voiceItems, preview, speak, making };
 }

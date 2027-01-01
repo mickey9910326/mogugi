@@ -33,15 +33,24 @@ export function noticeWords(n: CcNotice, kind: NoticeKind, party: boolean, v: { 
 }
 
 export const noticeRuleId = (section: CcSectionId, item: CcItem): string => `cc:${section}:${itemKey(item)}`;
+/** One reminder of an item, also its sound target; a rule id never has this form. */
+export const noticeKey = (section: string, id: number, kind: NoticeKind): string => `cc/${section}/${id}/${kind}`;
+/** The same of a cooldown that ended, and its rule id. */
+export const readyKey = (skillId: number): string => `cd/${skillId}`;
+export const skillOfKey = (key: string): number | null => (key.startsWith('cd/') ? Number(key.slice(3)) : null);
 export const hasNotice = (item: CcItem): boolean => NOTICE_KINDS.some(k => item.notices?.[k]?.text || item.notices?.[k]?.voice);
 
 /** How the text box treats the texts of each item: one at a time, gone once they no longer hold. */
 export function noticeRules(s: OverlaySettings): AlertRule[] {
-    return NOTICE_SECTIONS.flatMap(sec => s[sec].items.filter(hasNotice).map((it): AlertRule => ({
-        id: noticeRuleId(sec, it), enabled: true, kind: 'countdown', target: 'self', ccId: it.id, times: [], every: 1, conds: [], join: 'and',
+    const ids = [
+        ...NOTICE_SECTIONS.flatMap(sec => s[sec].items.filter(hasNotice).map(it => ({ id: noticeRuleId(sec, it), ccId: it.id }))),
+        ...s.cooldown.items.filter(it => it.ready?.text).map(it => ({ id: readyKey(it.skillId), ccId: 0 })),
+    ];
+    return ids.map(({ id, ccId }): AlertRule => ({
+        id, enabled: true, kind: 'countdown', target: 'self', ccId, times: [], every: 1, conds: [], join: 'and',
         text: true, textMessage: '', voice: true, voiceMessage: '', textKeep: s.alerts.keep, loud: false,
         dismiss: { condFails: false, ccEnds: true, replaced: true }, dungeonOnly: true, sound: '',
-    })));
+    }));
 }
 
 interface Seen { on: boolean; left: number; offAt: number | null; held: Set<number> }
@@ -81,7 +90,7 @@ export function createCcNotices() {
                     const n = item.notices?.[kind];
                     if (!n?.text && !n?.voice) return;
                     fires.push({
-                        ruleId, actorId: h.id, sec: at, ...noticeWords(n, kind, section === 'ccParty', { name: h.name, cc: i.nameOf(item), label: item.label, sec: at }),
+                        ruleId, key: noticeKey(section, item.id, kind), actorId: h.id, sec: at, ...noticeWords(n, kind, section === 'ccParty', { name: h.name, cc: i.nameOf(item), label: item.label, sec: at }),
                         voice: n.voice, showText: n.text, loud: !!n.textLook?.loud, look: n.textLook, sound: n.sound, castKey,
                     });
                 };

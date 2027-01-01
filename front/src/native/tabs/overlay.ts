@@ -14,28 +14,29 @@ import { patchReminder, reminderRows, ROOM_NAME, type Reminder, type Way } from 
 import { DEFAULT_CC_ID, parseTimes, ruleSummary } from '@/desktop/tabs/overlay/ruleSummary';
 import type { FrameBlockView, MoveTo } from '@/desktop/tabs/overlay/sectionLayout';
 import { pickSize, sizeOptions, sizePx, typedSize, type SizeValue } from '@/desktop/tabs/overlay/sizeChoices';
-import { setAlerts, setVoice, useAlertsSettings } from '@/desktop/tabs/overlay/useAlertsSettings';
+import { setAlerts, setOwnVoice, setVoice, useAlertsSettings } from '@/desktop/tabs/overlay/useAlertsSettings';
 import { setAiVoice, SPEAKERS, useAiVoice, VOICE_MODELS } from '@/desktop/tabs/overlay/useAiVoice';
 import { useCcSettings } from '@/desktop/tabs/overlay/useCcSettings';
 import { FILTERS, useCooldownSettings, WHO } from '@/desktop/tabs/overlay/useCooldownSettings';
 import { COLUMNS, MAX_ROWS, MIN_ROWS, TOP, useDpsSettings } from '@/desktop/tabs/overlay/useDpsSettings';
 import { COLORS, resetBg, resetColors, set as setGeneral, setScale, setTenths, TENTHS_INFO } from '@/desktop/tabs/overlay/useGeneralSettings';
 import {
-    FAITH, FIELDS, isField, isSpoken, noticeSound, resetFieldLook, SAFE_ROOM, setFaith, setFieldLook, setLead, setOrbColor, setSafeRoom, setSound, soundName, useFrameSwitch,
+    FAITH, FIELDS, isField, isSpoken, resetFieldLook, SAFE_ROOM, setFaith, setFieldLook, setLead, setOrbColor, setSafeRoom, setSound, soundName, useFrameSwitch,
 } from '@/desktop/tabs/overlay/useMechanicsSettings';
 import { MEMBER_COLS, useMemberFilter } from '@/desktop/tabs/overlay/useMemberFilter';
 import { useShareExport } from '@/desktop/tabs/overlay/useShareExport';
 import { useShareImport } from '@/desktop/tabs/overlay/useShareImport';
 import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import type { MemberKey } from '@/lib/memberFilter';
-import { ownerCharacterName, condNameMap } from '@/store';
+import { ownerCharacterName, condNameMap, skillNameMap } from '@/store';
 import { spokenWords } from '@/lib/alertRules';
-import { NOTICE_SECTIONS, noticeTemplate, noticeWords } from '@/lib/ccNotices';
+import { noticeKey, NOTICE_SECTIONS, noticeTemplate, noticeWords, readyKey } from '@/lib/ccNotices';
+import { readyTemplate, readyWords } from '@/lib/cooldownReady';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
 import {
     BALL_ITEM, FAITH_ITEM, emptyNotice, NOTICE_KINDS, warnPoints, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, dimOf, toneKeysOf, toneOf, TONES,
-    type CcItem, type CcLook, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type OrbColor, type SizePresets, type ToneKey,
+    type CcItem, type CcLook, type CcNotice, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type OrbColor, type SizePresets, type ToneKey,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
 import { REGIONS, regionSummary, type RegionId } from '@/lib/overlayShareMerge';
@@ -43,7 +44,7 @@ import { ALERT_FONT_PX, alertPx, DEFAULT_BG, defaultAiVoice, type AlertRule } fr
 import { ccName } from '@/lib/util';
 import { itemName } from '@/overlay/sectionView';
 import { SAMPLE_NAMES } from '@/overlay/sampleData';
-import { voiceLines } from '@/overlay/voiceClips';
+import { clipKey, voiceLines } from '@/overlay/voiceClips';
 import { at } from '../menus';
 import { fontChanged } from '../overlayDraw';
 import { onHost } from '../prelude';
@@ -86,18 +87,19 @@ export const overlay: TabSetup = active => {
             ? useCcSettings(() => id as CcSectionId) : null,
         cd: id === 'cooldown' ? useCooldownSettings() : null,
         alerts: id === 'alertText' || id === 'alertVoice' || id === 'rules' ? useAlertsSettings() : null,
-        ai: id === 'alertVoice' ? useAiVoice(() => spokenLines.value.map(x => x.text)) : null,
-        // Only to try the voices of a CC page.
-        voice: NOTICE_SECTIONS.some(x => x === id) ? useAlertsSettings() : null,
+        ai: id === 'alertVoice' ? useAiVoice(() => spokenLines.value) : null,
+        // Only to try the voices of an item.
+        voice: id === 'cooldown' || NOTICE_SECTIONS.some(x => x === id) ? useAlertsSettings() : null,
     }));
     /** The reminder or item a link led to, scrolled into view. */
     const jump = ref('');
     const openRow = ref('');
     /** Rows turned off on this visit stay listed, to be turned on again. */
     const keptRows = ref<ReadonlySet<string>>(new Set());
+    const skillNameOf = (id: number) => skillNameMap.value[id] ?? `技能 ${id}`;
     /** What can be spoken, without the names only known in a party. */
     const spokenLines = computed(() => voiceLines(overlaySettings.value, {
-        own: ownerCharacterName.value, mates: [], ccNameOf: id => ccName(condNameMap.value, id), itemNameOf: it => itemName('ccSelf', String(it.id), it),
+        own: ownerCharacterName.value, mates: [], ccNameOf: id => ccName(condNameMap.value, id), itemNameOf: it => itemName('ccSelf', String(it.id), it), skillNameOf,
     }));
     let mounted = makePage('general');
     const ctx = shallowRef(mounted.value);
@@ -212,14 +214,16 @@ export const overlay: TabSetup = active => {
         ...ARCANA.map(a => ({ id: a.id, label: a.name, on: chosen.includes(a.id) }))];
     /** 文字＋語音 of one reminder; '' when it does neither. */
     const waysOf = (n?: { text: boolean; voice: boolean }) => [n?.text && '文字', n?.voice && '語音'].filter(Boolean).join('＋');
-    const noticeViews = (it: CcItem, section: CcSectionId) => NOTICE_KINDS.map(k => {
-        const n = it.notices?.[k] ?? emptyNotice();
-        const party = section === 'ccParty';
+    const noticeView = (key: string, target: string, saved: CcNotice | undefined, textHint: string, voiceHint: string) => {
+        const n = saved ?? emptyNotice();
         return {
-            key: k, text: n.text, voice: n.voice, textMessage: n.textMessage, voiceMessage: n.voiceMessage,
-            textHint: noticeTemplate('text', k, party), voiceHint: noticeTemplate('voice', k, party),
-            target: noticeSound(section, it.id, k), ...soundView(noticeSound(section, it.id, k), n.sound),
+            key, text: n.text, voice: n.voice, textMessage: n.textMessage, voiceMessage: n.voiceMessage, textHint, voiceHint,
+            target, ...soundView(target, n.sound),
         };
+    };
+    const noticeViews = (it: CcItem, section: CcSectionId) => NOTICE_KINDS.map(k => {
+        const party = section === 'ccParty';
+        return noticeView(k, noticeKey(section, it.id, k), it.notices?.[k], noticeTemplate('text', k, party), noticeTemplate('voice', k, party));
     });
     const ccView = (it: CcItem) => ({ key: itemKey(it), iconKind: it.icon.kind, icon: it.icon.id });
 
@@ -268,9 +272,13 @@ export const overlay: TabSetup = active => {
                 const open = cd!.openId.value === it.skillId;
                 const view = {
                     key: itemKey(it), block: f.id, iconKind: 'skill', icon: it.skillId,
-                    name: cd!.nameOf(it.skillId), enabled: it.enabled, open,
+                    name: cd!.nameOf(it.skillId), enabled: it.enabled, open, jump: jump.value === itemKey(it), ways: waysOf(it.ready).split('＋').filter(Boolean).join('、'),
                 };
-                return open ? { ...view, secs: `${it.cooldownSec}`, who: indexOf(WHO, it.who), arcana: chips(it.arcana) } : view;
+                const hint = readyTemplate(it.who !== 'self');
+                return open ? {
+                    ...view, secs: `${it.cooldownSec}`, who: indexOf(WHO, it.who), arcana: chips(it.arcana),
+                    notices: [noticeView('ready', readyKey(it.skillId), it.ready, hint, hint)],
+                } : view;
             });
         };
         return {
@@ -347,13 +355,27 @@ export const overlay: TabSetup = active => {
         const n = { ...emptyNotice(), ...it.notices?.[kind] };
         if (field === 'try') {
             const words = noticeWords(n, kind, id === 'ccParty', { name: '測試', cc: cc.nameOf(it), label: it.label, sec: warnPoints(it)[0] });
-            voice?.speak(words.voiceText, n.sound);
+            voice?.speak(words.voiceText, n.sound, { key: noticeKey(id, it.id, kind) });
             return;
         }
         const next = field === 'text' || field === 'voice' ? { ...n, [field]: value === '1' } : { ...n, [field]: value };
         cc.setItem(it.id, x => { x.notices = { ...x.notices, [kind]: next }; });
         // The text has nowhere to go while the frame of 提醒 is off.
         if (field === 'text' && next.text && !frameOn('alerts')) setFrame('alerts', true);
+    }
+    /** The same of a cooldown that ends. */
+    function readyPatch(skillId: number, field: string, value: string) {
+        const { cd, voice } = ctx.value;
+        const it = cd?.sec.value.items.find(i => i.skillId === skillId);
+        if (!cd || !it) return;
+        const n = { ...emptyNotice(), ...it.ready };
+        if (field === 'try') {
+            voice?.speak(readyWords(n, it.who !== 'self', '測試', cd.nameOf(skillId)).voiceText, n.sound, { key: readyKey(skillId) });
+            return;
+        }
+        const on = value === '1';
+        cd.setItem(skillId, x => { x.ready = { ...n, [field]: field === 'text' || field === 'voice' ? on : value }; });
+        if (field === 'text' && on && !frameOn('alerts')) setFrame('alerts', true);
     }
 
     function itemPatch(key: string, field: string, value: string) {
@@ -363,7 +385,8 @@ export const overlay: TabSetup = active => {
         if (cd) {
             const it = cd.sec.value.items.find(i => i.skillId === n);
             if (!it) return;
-            if (field === 'open') cd.openId.value = cd.openId.value === n ? null : n;
+            if (field.startsWith('notice.')) readyPatch(n, field.split('.')[2], value);
+            else if (field === 'open') cd.openId.value = cd.openId.value === n ? null : n;
             else if (field === 'reset') cd.reset(n);
             else if (field === 'remove') cd.remove(it);
             else if (field === 'secs') cd.setSecs(n, value);
@@ -473,7 +496,7 @@ export const overlay: TabSetup = active => {
         const way = wayOf(ctx.value.id);
         return way ? reminderRows(overlaySettings.value, way, {
             ccNameOf: id => ccName(condNameMap.value, id), player: SAMPLE_NAMES[0],
-            itemNameOf: (sec, it) => itemName(sec, itemKey(it), it) || ccName(condNameMap.value, it.id),
+            itemNameOf: (sec, it) => itemName(sec, itemKey(it), it) || ccName(condNameMap.value, it.id), skillNameOf,
         }, keptRows.value) : [];
     });
     /** What a row of 語音提醒 plays now: 0 nothing to tell, 1 the file made, 2 none made yet, 3 something else. */
@@ -485,9 +508,23 @@ export const overlay: TabSetup = active => {
         if (!voice.ai.on || !ai) return { state: 'Windows 語音', tone: 3 };
         const lines = spokenLines.value.filter(x => x.key === r.key);
         // Only the name of a boss or a teammate leaves a reminder without a sentence.
-        if (!lines.length) return { state: voice.ai.names && r.key.startsWith('cc/ccParty/') ? '組隊時生成' : 'Windows 語音', tone: 3 };
-        return lines.every(x => ai.made.value.has(x.text)) ? { state: '已生成', tone: 1 } : { state: '未生成', tone: 2 };
+        if (!lines.length) return { state: voice.ai.names && /^(cc\/ccParty|cd)\//.test(r.key) ? '組隊時生成' : 'Windows 語音', tone: 3 };
+        const there = lines.map(x => ai.made.value.get(clipKey(x.text, x.rate)));
+        if (there.every(x => x?.windows)) return { state: 'Windows 語音', tone: 3 };
+        return there.every(x => x?.file || x?.windows) ? { state: '已生成', tone: 1 } : { state: '未生成', tone: 2 };
     }
+    /** The speed and volume of one row; its file is made anew at another speed. */
+    const ownView = (r: Reminder) => {
+        const { voice } = overlaySettings.value;
+        const own = voice.own?.[r.key] ?? {};
+        const rate = own.rate ?? voice.rate;
+        const ai = ctx.value.ai;
+        return {
+            ownRate: own.rate !== undefined, rate: Math.round(rate * 10), rateText: `${rate.toFixed(1)}x`,
+            ownVolume: own.volume !== undefined, volume: Math.round(own.volume ?? voice.volume),
+            canMake: voiceState(r).tone === 2 && !!ai?.modelReady.value && !ai.working.value,
+        };
+    };
     const rowView = (r: Reminder, way: Way) => {
         const ink = r.look.color ?? overlaySettings.value.alerts.color;
         return {
@@ -495,7 +532,7 @@ export const overlay: TabSetup = active => {
             message: r.message, hint: r.hint, fixed: r.fixed, open: openRow.value === r.key, jump: jump.value === r.key, named: r.key === ROOM_NAME,
             px: r.look.px ? `${r.look.px}` : '', keep: r.look.keep ? `${r.look.keep}` : '', loud: !!r.look.loud,
             ownColor: !!r.look.color, color: rgb(ink), hex: ink,
-            ...soundView(r.key, r.sound), ...(way === 'voice' ? voiceState(r) : {}),
+            ...soundView(r.key, r.sound), ...(way === 'voice' ? { ...voiceState(r), ...ownView(r) } : {}),
         };
     };
     const textPreview = () => {
@@ -520,9 +557,15 @@ export const overlay: TabSetup = active => {
                 detail.value = true;
                 jump.value = r.item;
                 if (ctx.value.cc) ctx.value.cc.openId.value = Number(r.item);
+                else if (ctx.value.cd) ctx.value.cd.openId.value = Number(r.item);
                 else if (ctx.value.alerts) ctx.value.alerts.editing.value = r.item;
                 break;
-            case 'try': ctx.value.alerts?.speak(r.key === ROOM_NAME ? ownerCharacterName.value || r.sample : r.sample, r.sound); break;
+            case 'try': ctx.value.alerts?.speak(r.key === ROOM_NAME ? ownerCharacterName.value || r.sample : r.sample, r.sound, { key }); break;
+            case 'ownRate': setOwnVoice(key, { rate: value === '1' ? overlaySettings.value.voice.rate : undefined }); break;
+            case 'rate': setOwnVoice(key, { rate: Number(value) / 10 }); break;
+            case 'ownVolume': setOwnVoice(key, { volume: value === '1' ? overlaySettings.value.voice.volume : undefined }); break;
+            case 'volume': setOwnVoice(key, { volume: Number(value) }); break;
+            case 'make': void ctx.value.ai?.generateOne(key); break;
             case 'on':
                 keptRows.value = new Set([...keptRows.value, key]);
                 patch({ on: value === '1' });
@@ -564,7 +607,8 @@ export const overlay: TabSetup = active => {
             preview: way === 'text' ? textPreview() : undefined,
             panelSummary: `不透明度 ${s.alerts.opacity}%・文字 ${alertPx(s.alerts)} px・停留 ${s.alerts.keep} 秒`,
             source: s.voice.muted ? 0 : s.voice.ai.on ? 2 : 1,
-            voiceSummary: s.voice.muted ? '不使用語音' : s.voice.ai.on ? `AI 語音${a?.inUse.value ? `・${a.inUse.value}` : ''}` : 'Windows 語音',
+            voiceSummary: s.voice.muted ? '不念任何提醒' : s.voice.ai.on ? `AI 語音・${a?.told.value.text ?? ''}` : 'Windows 語音',
+            voiceTone: !s.voice.muted && s.voice.ai.on ? a?.told.value.tone ?? 0 : 0,
             opacity: s.alerts.opacity, bg: rgb(s.alerts.bg), hex: s.alerts.bg, swatches: SWATCHES.map(h => ({ color: rgb(h), hex: h })),
             size: sizeView({ size: s.alerts.fontSize, px: s.alerts.fpx }, ALERT_FONT_PX), ink: rgb(s.alerts.color), inkHex: s.alerts.color,
             keep: `${s.alerts.keep}`,
@@ -576,8 +620,8 @@ export const overlay: TabSetup = active => {
             ai: a ? {
                 space: a.space.value, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
                 speaker: s.voice.ai.model === 'kokoro' ? SPEAKERS.findIndex(x => x.sid === s.voice.ai.sid) : -1,
-                pitch: s.voice.ai.pitch, names: s.voice.ai.names, progress: a.progress.value, percent: a.percent.value,
-                complete: a.complete.value, other: a.other.value, inUse: a.inUse.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
+                pitch: s.voice.ai.pitch, names: s.voice.ai.names, percent: a.percent.value, step: a.step.value,
+                told: a.told.value.text, tone: a.told.value.tone, button: a.told.value.button, complete: a.complete.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
             } : undefined,
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({
@@ -600,7 +644,7 @@ export const overlay: TabSetup = active => {
             case 'enabled': patch({ enabled: on }); break;
             case 'edit': c.editing.value = c.editing.value === id ? null : id; ccPick.value = ''; break;
             case 'remove': c.removeRule(id); break;
-            case 'preview': c.speak(spokenWords(r, { sec: 15, name: '測試', cc: c.nameOf(r.ccId) }), r.sound); break;
+            case 'preview': c.speak(spokenWords(r, { sec: 15, name: '測試', cc: c.nameOf(r.ccId) }), r.sound, { key: r.id }); break;
             case 'kind': patch(kindPatch(r, KINDS[i].value)); break;
             case 'target': patch({ target: TARGETS[i].value }); break;
             case 'cc': ccPick.value = ccPick.value === `${id}/${i}` ? '' : `${id}/${i}`; ccQuery.value = ''; break;
@@ -803,13 +847,13 @@ export const overlay: TabSetup = active => {
             else a.pick(m.id);
         },
         voiceGenerate: () => { void ctx.value.ai?.generate(); },
-        tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID, 'countdown', '', true),
+        tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID, 'countdown', '', { choosing: true }),
         lead: ([id, v]: [string, string]) => { if (isSpoken(id)) setLead(id, v); },
-        tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', ''),
+        tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', '', { key: ROOM_NAME }),
         tryLead: (id: string) => {
             if (!isSpoken(id)) return;
             const { lead, sound } = overlaySettings.value.mechanics[id];
-            ctx.value.voice?.preview(`${id === FAITH ? '信念' : '安全屋'} ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound);
+            ctx.value.voice?.preview(`${id === FAITH ? '信念' : '安全屋'} ${lead} 秒`, DEFAULT_CC_ID, 'countdown', sound, { key: id });
         },
         // The window shows the dialog and answers with soundPicked or soundBig.
         soundPick: (target: string) => {

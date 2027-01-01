@@ -1,4 +1,5 @@
 // The frame switches, the 機制 box and the sounds that rules and mechanics play.
+import { skillOfKey } from '@/lib/ccNotices';
 import { layoutOf } from '@/lib/overlayComponents';
 import { defaultFieldLook, defaultOrbsLook, emptyNotice, type CcSectionId, type FieldLook, type NoticeKind, type OrbColor } from '@/lib/overlaySections';
 import type { FaithSettings, SafeRoomSettings } from '@/lib/overlaySettings';
@@ -13,15 +14,18 @@ export const isSpoken = (id: string): id is Spoken => id === SAFE_ROOM || id ===
 
 export const soundName = (path: string) => path.split(/[\\/]/).pop() ?? '';
 
-/** The sound target of a CC item's reminder; a rule id never has this form. */
-export const noticeSound = (section: string, id: number, kind: NoticeKind) => `cc/${section}/${id}/${kind}`;
-
-/** `path`: of the rule with id `target`, of a mechanic or of a CC item's reminder; '' speaks again. */
+/** `path`: of the rule with id `target`, of a mechanic or of an item's reminder; '' speaks again. */
 export const setSound = (target: string, path: string) => updateOverlaySettings(s => {
     const [cc, section, id, kind] = target.split('/');
     if (cc === 'cc' && kind) {
         const it = s[section as CcSectionId].items.find(x => x.id === Number(id));
         if (it) it.notices = { ...it.notices, [kind]: { ...emptyNotice(), ...it.notices?.[kind as NoticeKind], sound: path } };
+        return;
+    }
+    const skill = skillOfKey(target);
+    if (skill !== null) {
+        const it = s.cooldown.items.find(x => x.skillId === skill);
+        if (it) it.ready = { ...emptyNotice(), ...it.ready, sound: path };
         return;
     }
     const owner = isSpoken(target) ? s.mechanics[target] : s.rules.find(r => r.id === target);

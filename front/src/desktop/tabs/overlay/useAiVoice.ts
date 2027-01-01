@@ -1,12 +1,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { pickedVoice, sameVoice, type AiVoice, type VoiceModel } from '@/lib/overlaySettings';
-import { generateVoice, getVoiceStatus, postVoice, prepareVoice, type VoiceStatus } from '@/lib/voiceApi';
+import { generateVoice, getVoiceStatus, postVoice, prepareVoice, type VoiceClip, type VoiceStatus } from '@/lib/voiceApi';
+import { clipKey, type VoiceLine } from '@/overlay/voiceClips';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 
 export const VOICE_MODELS: { id: VoiceModel; name: string; note: string }[] = [
-    { id: 'kokoro', name: 'Kokoro', note: '聲音多、生成較慢' },
+    { id: 'kokoro', name: 'Kokoro', note: '一百多種聲音，生成較慢' },
     { id: 'melo', name: 'Melo', note: '一種聲音' },
-    { id: 'matcha', name: 'Matcha', note: '一種聲音，最快、最省資源' },
+    { id: 'matcha', name: 'Matcha', note: '一種聲音，最快，不念英文' },
 ];
 
 // The Chinese women of Kokoro from low to high, with how high each speaks.
@@ -27,8 +28,8 @@ const mb = (n: number) => Math.round(n / 1e6);
 const sizeText = (n: number) => (n === 0 ? '0 MB' : n < 1e7 ? `${Math.max(0.1, n / 1e6).toFixed(1)} MB` : `${mb(n)} MB`);
 const POLL_MS = 1000;
 
-/** The AI voice part of 語音提醒. `texts`: the sentences whose files the page asks about. */
-export function useAiVoice(texts: () => string[]) {
+/** The AI voice part of 語音提醒. `lines`: the sentences whose files the page asks about. */
+export function useAiVoice(lines: () => VoiceLine[]) {
     const status = ref<VoiceStatus | null>(null);
     const error = ref('');
     const ai = computed(() => overlaySettings.value.voice.ai);
@@ -42,12 +43,14 @@ export function useAiVoice(texts: () => string[]) {
         }
     }
     let timer: ReturnType<typeof setInterval> | undefined;
-    /** The sentences that have a file in the voice in use. */
-    const made = ref<ReadonlySet<string>>(new Set());
+    const asked = (list: VoiceLine[]) => list.slice(0, 500).map(x => ({ text: x.text, rate: x.rate }));
+    /** What there is of each sentence in the voice in use, by clipKey. */
+    const made = ref<ReadonlyMap<string, VoiceClip>>(new Map());
     async function look() {
         try {
-            const r = await prepareVoice('look', ai.value.made ?? picked.value, texts().slice(0, 500));
-            made.value = new Set(Object.keys(r.clips));
+            const list = asked(lines());
+            const r = await prepareVoice('look', ai.value.made ?? picked.value, list);
+            made.value = new Map(r.clips.map((c, i) => [clipKey(list[i].text, list[i].rate), c]));
         } catch { /* shown by the status */ }
     }
     const poll = () => { void take(getVoiceStatus()); if (ai.value.on) void look(); };
@@ -75,17 +78,24 @@ export function useAiVoice(texts: () => string[]) {
         const who = m.model === 'kokoro' ? ` ${SPEAKERS.find(x => x.sid === m.sid)?.title ?? ''}` : '';
         return `${name}${who}，音調 ${m.pitch}%，語速 ${m.rate.toFixed(1)}x`;
     });
-    /** How far the sentences are, or why none is made. */
-    const progress = computed(() => {
-        const s = status.value;
-        if (!s) return '';
-        if (s.total === 0) return '開啟 Overlay 後才能生成提醒語音';
-        const done = `已生成 ${s.ready}／${s.total} 句`;
-        if (s.ready === s.total) return done;
-        if (stateOf(ai.value.model)?.state !== 'ready') return `${done}，模型還沒下載，缺的先用 Windows 語音`;
-        return s.working ? `${done}，生成中…` : s.held ? `${done}，打王時暫停生成` : `${done}，其餘先用 Windows 語音`;
-    });
     const complete = computed(() => !other.value && !!status.value?.total && status.value.ready === status.value.total);
+    const modelReady = computed(() => stateOf(ai.value.model)?.state === 'ready');
+    /** What is left to do, as a colour (0 plain, 1 good, 2 to do) with its words and the button for it. */
+    const told = computed((): { tone: number; text: string; button: string } => {
+        const s = status.value;
+        if (!s) return { tone: 0, text: '', button: '生成' };
+        if (!modelReady.value) return { tone: 2, text: '先下載一個模型', button: '生成' };
+        if (!s.total) return { tone: 0, text: s.windows ? '句子都有念不出的字，用 Windows 語音念' : '開啟 Overlay 後才能生成', button: '生成' };
+        const rest = s.windows ? `；另有 ${s.windows} 句有念不出的字，用 Windows 語音念` : '';
+        if (other.value) return { tone: 2, text: `聲音改過了，生成後才會換。現在仍用 ${inUse.value}`, button: `用新聲音生成 ${s.total} 句` };
+        if (complete.value) return { tone: 1, text: `${s.total} 句都生成好了${rest}`, button: '重新生成' };
+        const button = `生成 ${s.total - s.ready} 句`;
+        if (s.held) return { tone: 2, text: `打王時暫停生成，已完成 ${s.ready}／${s.total} 句`, button };
+        if (s.working) return { tone: 2, text: `生成中，已完成 ${s.ready}／${s.total} 句`, button };
+        return { tone: 2, text: `${s.total - s.ready} 句還沒生成，先用 Windows 語音念${rest}`, button };
+    });
+    /** The step to take next; 0 when all is done. */
+    const step = computed(() => (!modelReady.value ? 1 : complete.value ? 0 : 3));
     const percent = computed(() => (status.value?.total ? Math.round(status.value.ready / status.value.total * 100) : 0));
     const space = computed(() => {
         const s = status.value?.space;
@@ -96,11 +106,12 @@ export function useAiVoice(texts: () => string[]) {
     });
     return {
         made, space, clear: () => take(postVoice('clear')),
-        models, progress, percent,
+        models, told, step, percent, modelReady,
         error: computed(() => error.value || (status.value?.error ? `生成失敗：${status.value.error}` : '')),
         /** All are there: the button makes them anew. */
         complete, other, inUse,
-        canGenerate: computed(() => !!status.value?.total && !status.value.working && stateOf(ai.value.model)?.state === 'ready'),
+        canGenerate: computed(() => !!status.value?.total && !status.value.working && modelReady.value),
+        working: computed(() => !!status.value?.working),
         pick: (id: VoiceModel) => setAiVoice(a => { a.model = id; }),
         download: (id: VoiceModel) => { setAiVoice(a => { a.model = id; }); void take(postVoice('download', id)); },
         remove: (id: VoiceModel) => take(postVoice('delete', id)),
@@ -108,7 +119,13 @@ export function useAiVoice(texts: () => string[]) {
             const v = picked.value;
             const again = complete.value;
             setAiVoice(a => { a.made = v; });
-            return take(generateVoice(v, again));
+            return take(generateVoice(v, asked(lines()), { all: true, again }));
+        },
+        /** Only the sentences of one reminder, in the voice in use. */
+        generateOne: (key: string) => {
+            const v = ai.value.made ?? picked.value;
+            setAiVoice(a => { a.made = v; });
+            return take(generateVoice(v, asked(lines().filter(x => x.key === key)), {}));
         },
     };
 }

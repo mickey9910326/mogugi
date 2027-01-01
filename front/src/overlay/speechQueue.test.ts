@@ -85,6 +85,16 @@ describe('speechQueue', () => {
         expect(spoken.map(u => u.text)).toEqual(['一', '二']);
     });
 
+    it('says a text with a speed or volume of its own apart from the rest', () => {
+        const { synth, spoken } = fakeSynth();
+        const q = createSpeechQueue(synth, () => 0, (text, rate) => (rate === 2 ? `${text}.wav` : undefined));
+        q.sayAll([{ text: '一' }, { text: '二', own: { volume: 10 } }, { text: '三' }, { text: '四', own: { rate: 2 } }], voice);
+        for (let i = 0; i < 3; i++) spoken[i].onend?.();
+        expect(spoken.map(x => [x.text, x.rate, x.volume, x.sound])).toEqual([
+            ['一，三', 1.5, 0.5, undefined], ['二', 1.5, 0.1, undefined], ['四', 2, 0.5, '四.wav'],
+        ]);
+    });
+
     it('leaves a Chinese text to a Chinese voice', () => {
         const { synth, spoken } = fakeSynth([{ name: 'A', lang: 'en-US' }, { name: 'B', lang: 'zh-TW' }]);
         const q = createSpeechQueue(synth, () => 0);

@@ -3,7 +3,7 @@ import { patchReminder, reminderRows, ROOM_NAME, type ReminderNames } from './re
 import { defaultOverlaySettings, normalizeOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
 import { emptyNotice, SAFE_ROOM_ITEM } from '@/lib/overlaySections';
 
-const names: ReminderNames = { ccNameOf: id => `狀態${id}`, itemNameOf: (_s, it) => `項目${it.id}`, player: '甲' };
+const names: ReminderNames = { ccNameOf: id => `狀態${id}`, itemNameOf: (_s, it) => `項目${it.id}`, skillNameOf: id => `技能${id}`, player: '甲' };
 const rule = (o: Partial<AlertRule> = {}): AlertRule => ({
     id: 'r', enabled: true, kind: 'countdown', target: 'boss', ccId: 9, times: [30], every: 1, conds: [], join: 'and', text: true, textMessage: '',
     voice: true, voiceMessage: '', textKeep: 5, loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false }, dungeonOnly: true, sound: '', ...o,
@@ -44,6 +44,17 @@ describe('reminderRows', () => {
 });
 
 describe('patchReminder', () => {
+    it('turns the end of a cooldown on and off', () => {
+        const s = quiet();
+        const { skillId } = s.cooldown.items[0];
+        const key = `cd/${skillId}`;
+        patchReminder(s, key, 'voice', { on: true });
+        const saved = normalizeOverlaySettings(JSON.parse(JSON.stringify(s)));
+        expect(reminderRows(saved, 'voice', names).filter(r => r.key === key)).toMatchObject([{ key, page: 'cooldown', sample: `甲 技能${skillId} 好了` }]);
+        patchReminder(s, key, 'voice', { on: false });
+        expect(normalizeOverlaySettings(s).cooldown.items[0].ready).toBeUndefined();
+    });
+
     it('writes words and looks where the reminder lives, and lets a look follow the panel again', () => {
         const s = quiet();
         const id = s.ccSelf.items[0].id;

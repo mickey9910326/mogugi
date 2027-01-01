@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -55,22 +56,38 @@ func idle(t *testing.T, s *Service) {
 	t.Fatal("still working")
 }
 
+func lines(texts ...string) (out []Line) {
+	for _, t := range texts {
+		out = append(out, Line{Text: t})
+	}
+	return out
+}
+
+func (c Clips) files() (n int) {
+	for _, x := range c.Clips {
+		if x.File != "" {
+			n++
+		}
+	}
+	return n
+}
+
 var melo = Voice{Model: "melo", Rate: 1}
 
 func TestPrepareMakesEachTextOnceAndFreesTheModel(t *testing.T) {
 	s, made, closed := testService(t, "bad")
-	r := Request{Voice: melo, Who: "overlay", Texts: []string{"一", "bad", "二", ""}}
+	r := Request{Voice: melo, Who: "overlay", Lines: lines("一", "bad", "二", "")}
 	c, err := s.Prepare(r)
-	if err != nil || c.Left != 3 || len(c.Clips) != 0 {
+	if err != nil || c.Left != 3 || c.files() != 0 || !c.Clips[3].Windows {
 		t.Fatal(c, err)
 	}
 	idle(t, s)
 	if made.Load() != 0 {
 		t.Fatal("made without being asked")
 	}
-	_ = s.Generate(melo, false)
+	_ = s.Generate(Order{Voice: melo, All: true, Again: false})
 	idle(t, s)
-	if c, _ = s.Prepare(r); c.Left != 0 || len(c.Clips) != 2 {
+	if c, _ = s.Prepare(r); c.Left != 0 || c.files() != 2 {
 		t.Fatal(c)
 	}
 	idle(t, s)
@@ -88,7 +105,7 @@ func TestPrepareMakesEachTextOnceAndFreesTheModel(t *testing.T) {
 	if made.Load() != 2 {
 		t.Fatal("another voice was made without being asked")
 	}
-	r.Auto = []string{"二"}
+	r.Lines[2].Auto = true
 	_, _ = s.Prepare(r)
 	idle(t, s)
 	if made.Load() != 3 {
@@ -98,20 +115,20 @@ func TestPrepareMakesEachTextOnceAndFreesTheModel(t *testing.T) {
 
 func TestGenerateAgainKeepsOtherVoices(t *testing.T) {
 	s, made, _ := testService(t, "")
-	r := Request{Voice: melo, Who: "overlay", Texts: []string{"一"}}
+	r := Request{Voice: melo, Who: "overlay", Lines: lines("一")}
 	low := Voice{Model: "melo", Rate: 1, Pitch: -10}
 	_, _ = s.Prepare(r)
-	_ = s.Generate(melo, false)
+	_ = s.Generate(Order{Voice: melo, All: true, Again: false})
 	idle(t, s)
-	_ = s.Generate(low, false)
+	_ = s.Generate(Order{Voice: low, All: true, Again: false})
 	idle(t, s)
-	_ = s.Generate(low, true)
+	_ = s.Generate(Order{Voice: low, All: true, Again: true})
 	idle(t, s)
-	if c, _ := s.Prepare(r); made.Load() != 3 || len(c.Clips) != 1 {
+	if c, _ := s.Prepare(r); made.Load() != 3 || c.files() != 1 {
 		t.Fatal(made.Load(), c)
 	}
 	// A reminder added later waits for the player.
-	r.Texts = []string{"一", "二"}
+	r.Lines = lines("一", "二")
 	_, _ = s.Prepare(r)
 	idle(t, s)
 	if made.Load() != 3 {
@@ -119,12 +136,50 @@ func TestGenerateAgainKeepsOtherVoices(t *testing.T) {
 	}
 }
 
+func TestGenerateOneLineAtItsOwnSpeed(t *testing.T) {
+	s, made, _ := testService(t, "")
+	fast := Line{Text: "一", Rate: 1.5}
+	r := Request{Voice: melo, Who: "overlay", Lines: append(lines("一", "二"), fast)}
+	_, _ = s.Prepare(r)
+	_ = s.Generate(Order{Voice: melo, Lines: []Line{fast}})
+	idle(t, s)
+	if c, _ := s.Prepare(r); made.Load() != 1 || c.Left != 2 || c.Clips[2].File == "" {
+		t.Fatal(made.Load(), c)
+	}
+	r.Lines[2].Rate = 9
+	if _, err := s.Prepare(r); err == nil {
+		t.Fatal("accepted")
+	}
+}
+
+func TestALineTheModelCannotReadIsLeftToWindows(t *testing.T) {
+	s, made, _ := testService(t, "")
+	if err := os.WriteFile(filepath.Join(s.modelDir("melo"), "lexicon.txt"), []byte("hello h\n剩 sh\n两 l\n八 b\n秒 m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := Request{Voice: melo, Who: "overlay", Lines: lines("Hello 剩 2 秒", "Mogu 剩 8 秒", "の 秒", "★ 8 秒", "龍")}
+	_, _ = s.Prepare(r)
+	_ = s.Generate(Order{Voice: melo, All: true})
+	idle(t, s)
+	c, _ := s.Prepare(r)
+	var left []bool
+	for _, x := range c.Clips {
+		left = append(left, x.Windows)
+	}
+	if want := []bool{false, true, true, false, true}; !slices.Equal(left, want) || c.Left != 0 || made.Load() != 2 {
+		t.Fatal(left, c)
+	}
+	if st := s.Status(); st.Total != 2 || st.Ready != 2 || st.Windows != 3 {
+		t.Fatal(st)
+	}
+}
+
 func TestPrepareWaitsInAFightAndWithoutTheModel(t *testing.T) {
 	s, made, _ := testService(t, "")
-	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Texts: []string{"一"}, Hold: true})
-	_ = s.Generate(melo, false)
+	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Lines: lines("一"), Hold: true})
+	_ = s.Generate(Order{Voice: melo, All: true, Again: false})
 	idle(t, s)
-	_, _ = s.Prepare(Request{Voice: Voice{Model: "kokoro", Rate: 1}, Who: "overlay", Texts: []string{"一"}})
+	_, _ = s.Prepare(Request{Voice: Voice{Model: "kokoro", Rate: 1}, Who: "overlay", Lines: lines("一")})
 	idle(t, s)
 	if made.Load() != 0 {
 		t.Fatal("made")
@@ -145,9 +200,9 @@ func (f slowSpeaker) make(v Voice, text, file string) error {
 
 func TestClearAndLook(t *testing.T) {
 	s, made, _ := testService(t, "")
-	r := Request{Voice: melo, Who: "overlay", Texts: []string{"一", "二"}}
+	r := Request{Voice: melo, Who: "overlay", Lines: lines("一", "二")}
 	_, _ = s.Prepare(r)
-	_ = s.Generate(melo, false)
+	_ = s.Generate(Order{Voice: melo, All: true, Again: false})
 	idle(t, s)
 	if sp := s.Status().Space; sp.Clips != 2 || sp.ClipBytes == 0 {
 		t.Fatal(sp)
@@ -155,7 +210,7 @@ func TestClearAndLook(t *testing.T) {
 	if err := s.Clear(); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := s.Prepare(Request{Voice: melo, Who: "look", Texts: []string{"一"}})
+	c, _ := s.Prepare(Request{Voice: melo, Who: "look", Lines: lines("一")})
 	idle(t, s)
 	if st := s.Status(); c.Left != 1 || st.Space.Clips != 0 || st.Total != 2 || made.Load() != 2 {
 		t.Fatal(c, st)
@@ -165,12 +220,12 @@ func TestClearAndLook(t *testing.T) {
 func TestASampleIsNotTheWorkOfTheOverlay(t *testing.T) {
 	s, made, closed := testService(t, "")
 	s.open = func(string, string) (speaker, error) { return slowSpeaker{fakeSpeaker{made, closed, ""}}, nil }
-	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Texts: []string{"一"}})
-	_, _ = s.Prepare(Request{Voice: Voice{Model: "melo", Rate: 1, Pitch: 10}, Who: "settings", Texts: []string{"試"}})
+	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Lines: lines("一")})
+	_, _ = s.Prepare(Request{Voice: Voice{Model: "melo", Rate: 1, Pitch: 10}, Who: "settings", Lines: lines("試")})
 	if st := s.Status(); st.Working || st.Total != 1 {
 		t.Fatal(st)
 	}
-	_ = s.Generate(melo, false)
+	_ = s.Generate(Order{Voice: melo, All: true, Again: false})
 	idle(t, s)
 	if st := s.Status(); made.Load() != 2 || st.Ready != 1 {
 		t.Fatal(made.Load(), st)
@@ -179,13 +234,13 @@ func TestASampleIsNotTheWorkOfTheOverlay(t *testing.T) {
 
 func TestDeleteKeepsTheClips(t *testing.T) {
 	s, _, _ := testService(t, "")
-	r := Request{Voice: melo, Who: "settings", Texts: []string{"一"}}
+	r := Request{Voice: melo, Who: "settings", Lines: lines("一")}
 	_, _ = s.Prepare(r)
 	idle(t, s)
 	if err := s.Delete("melo"); err != nil || isDir(s.modelDir("melo")) {
 		t.Fatal(err)
 	}
-	if c, _ := s.Prepare(r); len(c.Clips) != 1 {
+	if c, _ := s.Prepare(r); c.files() != 1 {
 		t.Fatal(c)
 	}
 }
@@ -252,13 +307,13 @@ func TestRealModels(t *testing.T) {
 			if err := s.Download(id); err != nil {
 				t.Fatal(err)
 			}
-			r := Request{Voice: Voice{Model: id, Sid: 0, Pitch: -10, Rate: 1.2}, Who: "overlay", Texts: []string{"戰場的序曲剩 30 秒", "安全屋 10 秒"}}
+			r := Request{Voice: Voice{Model: id, Sid: 0, Pitch: -10, Rate: 1.2}, Who: "overlay", Lines: lines("戰場的序曲剩 30 秒", "安全屋 10 秒")}
 			var c Clips
 			_, _ = s.Prepare(r)
-			if err := s.Generate(r.Voice, false); err != nil {
+			if err := s.Generate(Order{Voice: r.Voice, All: true, Again: false}); err != nil {
 				t.Fatal(err)
 			}
-			for end := time.Now().Add(90 * time.Second); len(c.Clips) < 2 && time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+			for end := time.Now().Add(90 * time.Second); c.files() < 2 && time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 				c, _ = s.Prepare(r)
 				for _, m := range s.Status().Models {
 					if m.Error != "" {
@@ -266,7 +321,7 @@ func TestRealModels(t *testing.T) {
 					}
 				}
 			}
-			if len(c.Clips) != 2 {
+			if c.files() != 2 {
 				t.Fatalf("%+v", s.Status())
 			}
 			idle(t, s)
@@ -274,7 +329,7 @@ func TestRealModels(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, f := range c.Clips {
-				st, _ := os.Stat(f)
+				st, _ := os.Stat(f.File)
 				t.Log(st.Size())
 			}
 		})

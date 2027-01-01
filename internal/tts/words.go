@@ -1,6 +1,10 @@
 package tts
 
 import (
+	"bufio"
+	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -76,4 +80,62 @@ func count(s string) string {
 		return strings.TrimPrefix(out, "一")
 	}
 	return out
+}
+
+var word = regexp.MustCompile(`[A-Za-z]+|[^\x00-\x7f]`)
+
+// words of a text, as the word lists of the models write them.
+func words(s string) []string {
+	var out []string
+	for _, w := range word.FindAllString(simplified(readable(s)), -1) {
+		if r, _ := utf8.DecodeRuneInString(w); unicode.IsLetter(r) {
+			out = append(out, strings.ToLower(w))
+		}
+	}
+	return out
+}
+
+// reads is whether the model can say the text; a word not in its lists is left out.
+func (s *Service) reads(model, text string) bool {
+	for _, w := range words(text) {
+		if ok, asked := s.known[model][w]; asked && !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// learn looks the new words of the lines up in the lists of the model.
+func (s *Service) learn(model string, lines []Line) {
+	known := s.known[model]
+	fresh := map[string]bool{}
+	for _, l := range lines {
+		for _, w := range words(l.Text) {
+			if _, asked := known[w]; !asked {
+				fresh[w] = false
+			}
+		}
+	}
+	lists, _ := filepath.Glob(filepath.Join(s.modelDir(model), "lexicon*.txt"))
+	if len(fresh) == 0 || len(lists) == 0 {
+		return
+	}
+	for _, name := range lists {
+		f, err := os.Open(name)
+		if err != nil {
+			return
+		}
+		for sc := bufio.NewScanner(f); sc.Scan(); {
+			w, _, _ := strings.Cut(sc.Text(), " ")
+			if _, asked := fresh[w]; asked {
+				fresh[w] = true
+			}
+		}
+		_ = f.Close()
+	}
+	if known == nil {
+		known = map[string]bool{}
+		s.known[model] = known
+	}
+	maps.Copy(known, fresh)
 }

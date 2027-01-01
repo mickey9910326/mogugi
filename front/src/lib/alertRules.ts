@@ -5,6 +5,8 @@ import { MUSIC_CC, TUAN_CC, type TextLook } from './overlaySections';
 
 export interface AlertFire {
     ruleId: string;
+    /** Of the reminder, where a rule id stands for several. */
+    key?: string;
     actorId: string;
     sec: number;
     text: string;

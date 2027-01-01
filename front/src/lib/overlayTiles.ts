@@ -1,7 +1,7 @@
 import type { EntityActor } from '@/eventActor';
 import type { Casting } from './castLive';
 import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
-import { BALL_ITEM, FAITH_ITEM, itemKey, SAFE_ROOM_ITEM, toneOf, WARCRY_PLAY_ITEM, type ToneKey, type CcItem, type CcSection, type CooldownSection, type IconRef } from './overlaySections';
+import { BALL_ITEM, FAITH_ITEM, itemKey, SAFE_ROOM_ITEM, toneOf, WARCRY_PLAY_ITEM, type ToneKey, type CcItem, type CcSection, type CooldownItem, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
 
@@ -178,6 +178,13 @@ function cooldownText(left: number, tenths = false): string {
     return tenths && t < TENTHS_BELOW_SEC ? t.toFixed(1) : String(Math.ceil(left));
 }
 
+/** Whether an item shows the cooldown of a player. */
+export function cooldownShown(item: CooldownItem, r: CooldownRowVM, i: { ownerId: string; partyIds: string[]; ownArcana: number | null }): boolean {
+    if (!item.enabled || arcanaHidden(item.arcana, i.ownArcana)) return false;
+    const self = !!r.isSelf || r.id === i.ownerId;
+    return item.who === 'all' || self || (item.who === 'party' && i.partyIds.includes(r.id));
+}
+
 export function buildCooldownTiles(sec: CooldownSection, rows: CooldownRowVM[], i: {
     ownerId: string; partyIds: string[]; ownArcana: number | null; tenths?: boolean;
 }): Map<string, TileVM[]> {
@@ -190,12 +197,7 @@ export function buildCooldownTiles(sec: CooldownSection, rows: CooldownRowVM[], 
     for (const item of sec.items) {
         if (!item.enabled || arcanaHidden(item.arcana, i.ownArcana)) continue;
         const key = itemKey(item);
-        const picked = rows.filter(r => {
-            if (!r.skills.some(s => s.skillId === item.skillId)) return false;
-            if (item.who === 'self') return isSelf(r);
-            if (item.who === 'party') return isSelf(r) || i.partyIds.includes(r.id);
-            return true;
-        }).sort((a, b) =>
+        const picked = rows.filter(r => r.skills.some(s => s.skillId === item.skillId) && cooldownShown(item, r, i)).sort((a, b) =>
             Number(isSelf(b)) - Number(isSelf(a)) || rank(a) - rank(b) || a.name.localeCompare(b.name));
         out.set(key, picked.map(r => {
             const s = r.skills.find(x => x.skillId === item.skillId)!;

@@ -10,6 +10,7 @@ import { emitDesktop, onDesktopEvent } from '@/lib/desktopBridge';
 import { createArcanaTracker } from '@/lib/arcana';
 import { awakeningGiven, castingNow } from '@/lib/castLive';
 import { createCcNotices, noticeRules, NOTICE_SECTIONS } from '@/lib/ccNotices';
+import { createCooldownReady } from '@/lib/cooldownReady';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
 import { createLightningBalls } from '@/lib/lightningBall';
 import { createRocksSoon, ROCK_BOSS } from '@/lib/rocksSoon';
@@ -22,12 +23,12 @@ import { loadOverlaySettings, normalizeOverlaySettings, type AlertRule, type Ove
 import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId, type TextLook } from '@/lib/overlaySections';
 import { addBurstTones, addCastingTiles, addMechanicTiles, buildCcTiles, buildCooldownTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
 import { wsUrl } from '@/lib/runtimeEnv';
-import { createCooldownTracker } from '@/lib/skillCooldown';
+import { createCooldownTracker, type CooldownRowVM } from '@/lib/skillCooldown';
 import { isKilled, titleBoss } from '@/lib/targets';
 import { warcryConditions, withConditions } from '@/lib/warcryLive';
 import { createFaithAlarm, gaugeNow, secondsToFull, TUAIRIM_CC, TUAIRIM_GAIN_CC, type Gauge } from '@/lib/tuairim';
 import { ccName, prettyEntityName, stripRaceSuffix } from '@/lib/util';
-import { actorManager, condNameMap, dcManager, isBossRace, ownerCharacterName, raceNameMap, tuairim } from '@/store';
+import { actorManager, condNameMap, dcManager, isBossRace, ownerCharacterName, raceNameMap, skillNameMap, tuairim } from '@/store';
 import { itemEnabled, itemName } from './sectionView';
 import { createSpeechQueue } from './speechQueue';
 import { createVoiceClips, voiceTexts } from './voiceClips';
@@ -136,9 +137,11 @@ export function useOverlayData(): OverlayData {
     const tracker = createAlertTracker();
     const notices = createCcNotices();
     const cooldowns = createCooldownTracker();
+    const ready = createCooldownReady();
+    let cooling: CooldownRowVM[] = [];
     const arcana = createArcanaTracker(ARCANA_BY_SKILL);
     const clips = createVoiceClips();
-    const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now, text => clips.of(text));
+    const speech = createSpeechQueue(globalThis.speechSynthesis ?? null, Date.now, clips.of);
     const field = ref<FieldView>(EMPTY_FIELD);
     const safeRoom = createSafeRoom();
     const faithAlarm = createFaithAlarm();
@@ -160,7 +163,7 @@ export function useOverlayData(): OverlayData {
         onBattleBoundary: (at, present) => { actorManager.value.evictBefore(at, present); dcManager.value.evictBefore(at); },
         onSourceReset: () => {
             skipAll(); // actor cast lists outlive clear(): the old source's must never be counted
-            tracker.reset(); notices.reset(); cooldowns.reset(); arcana.reset(); alerts.value = []; speech.cancel();
+            tracker.reset(); notices.reset(); cooldowns.reset(); ready.reset(); arcana.reset(); alerts.value = []; speech.cancel();
             safeRoom.reset(); faithAlarm.reset(); resetMarks();
         },
     });
@@ -294,8 +297,13 @@ export function useOverlayData(): OverlayData {
             now, actors, ownArcana: arcana.of(ownerId), arcanaOf: arcana.of, nameOf: it => itemName('ccSelf', String(it.id), it),
             sections: NOTICE_SECTIONS.filter(id => id === 'ccBoss' || dungeon).map(id => ({ id, sec: settings.value[id], holders: holders[id] })),
         });
-        const fires = [...dedupeFires(step.fires).filter(f => inPlay(f, bossDead)), ...(dungeon && bossDead ? [] : told.fires)];
-        announce(fires.filter(f => !hiddenIn(f.actorId, 'all')), { ...step, ccLive: new Set([...step.ccLive, ...told.ccLive]) });
+        const done = ready.step({
+            sec: settings.value.cooldown, rows: cooling, ownerId, partyIds: party, ownArcana: arcana.of(ownerId), nameOf: id => skillNameMap.value[id] ?? `技能 ${id}`,
+        });
+        const fires = [
+            ...dedupeFires(step.fires).filter(f => inPlay(f, bossDead)), ...(dungeon && bossDead ? [] : told.fires), ...(dungeon && !bossDead ? done.fires : []),
+        ];
+        announce(fires.filter(f => !hiddenIn(f.actorId, 'all')), { ...step, ccLive: new Set([...step.ccLive, ...told.ccLive, ...done.ccLive]) });
     }
 
     /** Whose CCs each section shows. */
@@ -310,6 +318,9 @@ export function useOverlayData(): OverlayData {
             misc: self,
         };
     }
+
+    /** The speed and volume of one reminder, where they are its own. */
+    const ownVoice = (key: string) => settings.value.voice.own?.[key];
 
     function setField(view: FieldView) {
         const sig = JSON.stringify(view);
@@ -370,7 +381,7 @@ export function useOverlayData(): OverlayData {
         if (gauge && !active) {
             const left = secondsToFull(gauge);
             const on = cfg.voice && !settings.value.voice.muted && itemEnabled(settings.value, 'misc', String(TUAIRIM_CC));
-            if (faithAlarm.step(left, cfg.lead, gaining) && on) speech.say(`信念 ${Math.ceil(left)} 秒`, settings.value.voice, { sound: cfg.sound });
+            if (faithAlarm.step(left, cfg.lead, gaining) && on) speech.say(`信念 ${Math.ceil(left)} 秒`, settings.value.voice, { sound: cfg.sound, own: ownVoice('faith') });
         }
         return { holder: { id, name: nameOf(id), isSelf: true }, gauge, active };
     }
@@ -394,7 +405,7 @@ export function useOverlayData(): OverlayData {
         const name = playerName(id);
         // Events replayed on connecting are old.
         if (!name || now - at > 3 || !session.inDungeon.value || !mechanics.safeRoom.sayName || voice.muted) return;
-        speech.say(name, voice, { first: true });
+        speech.say(name, voice, { first: true, own: ownVoice('roomName') });
     }
 
     /** Speaks by its own setting, whether or not the 雜項 item is on. */
@@ -409,7 +420,7 @@ export function useOverlayData(): OverlayData {
         const next = safeRoom.step(actors, now, cfg.lead);
         if (!next) return null;
         if (next.speak && cfg.voice && !settings.value.voice.muted) {
-            speech.say(`安全屋 ${Math.round(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound });
+            speech.say(`安全屋 ${Math.round(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound, own: ownVoice('safeRoom') });
         }
         const id = safeRoom.target(actors, now);
         const name = id ? playerName(id) : '';
@@ -467,8 +478,8 @@ export function useOverlayData(): OverlayData {
         addBurstTones(out.burst, s.burst.items, dungeon ? holders.burst[0] ?? null : null);
         const skills = s.cooldown.items.filter(i => i.enabled);
         cooldowns.observe(actorManager.value.entityMap, skills, nameOf);
-        const rows = cooldowns.rows(o.now, skills, o.ownerId).filter(r => !hiddenIn(r.id, 'cooldown'));
-        out.cooldown = buildCooldownTiles(s.cooldown, rows, { ownerId: o.ownerId, partyIds: o.party, ownArcana: own, tenths: s.general.tenths });
+        cooling = cooldowns.rows(o.now, skills, o.ownerId).filter(r => !hiddenIn(r.id, 'cooldown'));
+        out.cooldown = buildCooldownTiles(s.cooldown, cooling, { ownerId: o.ownerId, partyIds: o.party, ownArcana: own, tenths: s.general.tenths });
         return out;
     }
 
@@ -481,7 +492,7 @@ export function useOverlayData(): OverlayData {
             : alerts.value.length ? [] : alerts.value;
         if (next !== alerts.value) alerts.value = next;
         if (settings.value.voice.muted) return;
-        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound }));
+        const lines = fires.filter(f => f.voice).map(f => ({ text: f.voiceText, sound: f.sound, own: ownVoice(f.key ?? f.ruleId) }));
         if (lines.length) speech.sayAll(lines, settings.value.voice);
     }
 
@@ -493,6 +504,7 @@ export function useOverlayData(): OverlayData {
             own: playerName(ownerId),
             mates: partyIds().filter(id => id !== ownerId && !hiddenIn(id, 'all')).map(playerName).filter(x => x),
             ccNameOf: id => ccName(condNameMap.value, id), itemNameOf: it => itemName('ccSelf', String(it.id), it),
+            skillNameOf: id => skillNameMap.value[id] ?? `技能 ${id}`,
         }), bossAlive.value, Date.now());
     }
 

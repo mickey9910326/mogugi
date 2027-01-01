@@ -49,11 +49,11 @@ func registerVoiceRoutes(mux *http.ServeMux) {
 	post("/api/voice/delete", then(func(id string) error { return voiceService().Delete(id) }))
 	post("/api/voice/clear", then(func(string) error { return voiceService().Clear() }))
 	post("/api/voice/generate", func(w http.ResponseWriter, r *http.Request) error {
-		var v tts.Voice
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&v); err != nil {
+		var o tts.Order
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<18)).Decode(&o); err != nil {
 			return err
 		}
-		if err := voiceService().Generate(v, r.URL.Query().Get("again") == "1"); err != nil {
+		if err := voiceService().Generate(o); err != nil {
 			return err
 		}
 		return status(w)

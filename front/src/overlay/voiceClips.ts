@@ -1,26 +1,29 @@
 // Which sentences the overlay may speak, and the files made of them ahead of time.
 import { spokenWords } from '@/lib/alertRules';
-import { noticeWords, NOTICE_SECTIONS } from '@/lib/ccNotices';
+import { noticeKey, noticeWords, NOTICE_SECTIONS, readyKey } from '@/lib/ccNotices';
+import { readyWords } from '@/lib/cooldownReady';
 import { FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
 import { FIRST_SEC } from '@/lib/safeRoom';
 import { pickedVoice, type OverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
-import { prepareVoice } from '@/lib/voiceApi';
+import { prepareVoice, type VoiceText } from '@/lib/voiceApi';
 
 /** The most the backend takes in one request. */
-const MAX_TEXTS = 500;
+const MAX_LINES = 500;
 const CHECK_MS = 2000;
 const RETRY_MS = 10_000;
 
-export interface VoiceNames { own: string; mates: string[]; ccNameOf: (id: number) => string; itemNameOf: (item: CcItem) => string }
+export interface VoiceNames { own: string; mates: string[]; ccNameOf: (id: number) => string; itemNameOf: (item: CcItem) => string; skillNameOf: (id: number) => string }
 
 /** One sentence of a reminder; `key` as its sound target. `named`: it has a name that is made by itself. */
-export interface VoiceLine { key: string; text: string; named: boolean }
+export interface VoiceLine { key: string; text: string; rate?: number; named: boolean }
+/** One file: the same words at another speed are another. */
+export const clipKey = (text: string, rate?: number): string => `${rate ?? ''}|${text}`;
 
 /** Every sentence known beforehand, by reminder. */
 export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
     const out: VoiceLine[] = [];
     let key = '';
-    const put = (text: string, named = false) => { if (text.trim()) out.push({ key, text, named }); };
+    const put = (text: string, named = false) => { if (text.trim()) out.push({ key, text, named, rate: s.voice.own?.[key]?.rate }); };
     const own = n.own ? [n.own] : [];
     const mates = s.voice.ai.names ? n.mates : [];
     const add = (names: string[], say: (name: string) => string) => {
@@ -47,11 +50,19 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
         for (const kind of NOTICE_KINDS) {
             const x = it.notices?.[kind];
             if (!x?.voice || x.sound) continue;
-            key = `cc/${sec}/${it.id}/${kind}`;
+            key = noticeKey(sec, it.id, kind);
             for (const at of kind === 'warn' ? warnPoints(it) : [0]) {
                 add(names, name => noticeWords(x, kind, sec === 'ccParty', { name, cc: n.itemNameOf(it), label: it.label, sec: at }).voiceText);
             }
         }
+    }
+    for (const it of s.cooldown.items) {
+        const { ready } = it;
+        if (!it.enabled || !ready?.voice || ready.sound) continue;
+        key = readyKey(it.skillId);
+        const skill = n.skillNameOf(it.skillId);
+        for (const x of own) put(readyWords(ready, false, x, skill).voiceText);
+        if (it.who !== 'self') add(mates, name => readyWords(ready, true, name, skill).voiceText);
     }
     for (const r of s.rules) {
         if (!r.enabled || !r.voice || r.sound) continue;
@@ -65,12 +76,13 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
 }
 
 /** All of them once; those with a teammate's name come last, and only when wanted. */
-export function voiceTexts(s: OverlaySettings, n: VoiceNames): { texts: string[]; named: string[] } {
-    const lines = voiceLines(s, n);
-    const plain = new Set(lines.filter(x => !x.named).map(x => x.text));
-    const named = new Set(lines.filter(x => x.named && !plain.has(x.text)).map(x => x.text));
-    const texts = [...plain, ...named].slice(0, MAX_TEXTS);
-    return { texts, named: texts.filter(t => named.has(t)) };
+export function voiceTexts(s: OverlaySettings, n: VoiceNames): VoiceText[] {
+    const out = new Map<string, VoiceText>();
+    for (const x of voiceLines(s, n).sort((a, b) => Number(a.named) - Number(b.named))) {
+        const k = clipKey(x.text, x.rate);
+        if (!out.has(k)) out.set(k, { text: x.text, rate: x.rate, auto: x.named });
+    }
+    return [...out.values()].slice(0, MAX_LINES);
 }
 
 /** Keeps the files of the sentences at hand. Off, or without a file, a sentence goes to the Windows voice. */
@@ -83,25 +95,26 @@ export function createVoiceClips(prepare: typeof prepareVoice = prepareVoice) {
     let busy = false;
     let turn = 0;
 
-    async function update(v: VoiceSettings, texts: () => { texts: string[]; named: string[] }, hold: boolean, nowMs: number) {
+    async function update(v: VoiceSettings, lines: () => VoiceText[], hold: boolean, nowMs: number) {
         // Never used: the backend need not hear of it.
         const on = v.ai.on && !v.muted;
         if (!on && !sig) return;
         if (busy || (nowMs < nextAt && hold === held)) return;
         nextAt = nowMs + CHECK_MS;
-        const list = on ? texts() : { texts: [], named: [] };
         // The names of a new party follow by themselves, once the player has generated this voice.
-        const auto = v.ai.made ? list.named : [];
+        const list = on ? lines().map(x => ({ ...x, auto: !!x.auto && !!v.ai.made })) : [];
         const voice = v.ai.made ?? pickedVoice(v);
-        const next = JSON.stringify([on, voice, list.texts, auto]);
+        const next = JSON.stringify([on, voice, list]);
         if (next === sig && hold === held && (hold || left === 0)) return;
         if (next !== sig) clips = {};
         busy = true;
         const mine = turn;
         try {
-            const r = await prepare('overlay', voice, list.texts, hold, auto);
+            const r = await prepare('overlay', voice, list, hold);
             if (mine !== turn) return;
-            ({ clips, left } = r);
+            left = r.left;
+            clips = {};
+            r.clips.forEach((c, i) => { if (c.file) clips[clipKey(list[i].text, list[i].rate)] = c.file; });
             sig = on ? next : '';
             held = hold;
         } catch {
@@ -110,5 +123,5 @@ export function createVoiceClips(prepare: typeof prepareVoice = prepareVoice) {
             busy = false;
         }
     }
-    return { of: (text: string): string | undefined => clips[text], update, stop: () => { turn++; clips = {}; } };
+    return { of: (text: string, rate?: number): string | undefined => clips[clipKey(text, rate)], update, stop: () => { turn++; clips = {}; } };
 }

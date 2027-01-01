@@ -1,7 +1,7 @@
 // Decides what an imported share changes: new settings plus layout saves/removes.
 import { layoutOf, MIN_WIDTH, SECTION_ORDER } from './overlayComponents';
 import type { Anchor, OverlayLayout } from './overlayProtocol';
-import { withSounds, type CcSection } from './overlaySections';
+import { withReadySounds, withSounds, type CcSection } from './overlaySections';
 import type { OverlaySettings } from './overlaySettings';
 import type { SharePayload } from './overlayShareCodec';
 
@@ -102,9 +102,11 @@ function applySettings(next: OverlaySettings, own: OverlaySettings, from: Overla
             next.alerts = c(from.alerts);
             // Sound files stay each player's own.
             next.rules = from.rules.map(x => ({ ...c(x), sound: own.rules.find(o => o.id === x.id)?.sound ?? '' }));
-            next.voice = { ...c(from.voice), voiceName: own.voice.voiceName, ai: c(own.voice.ai) };
+            next.voice = { ...c(from.voice), voiceName: own.voice.voiceName, ai: c(own.voice.ai), own: c(own.voice.own) };
             break;
-        case 'cooldown': next.cooldown = c(from.cooldown); break;
+        case 'cooldown':
+            next.cooldown = withReadySounds(c(from.cooldown), id => own.cooldown.items.find(o => o.skillId === id)?.ready?.sound ?? '');
+            break;
         case 'misc':
             next.misc = mine(from.misc, own.misc);
             if (hasMechanics) {

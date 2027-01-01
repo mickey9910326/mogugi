@@ -82,6 +82,7 @@ export struct OsReminder {
     key: string, icon-kind: string, icon: int, name: string, when: string, on: bool, live: bool, message: string, hint: string, fixed: bool,
     open: bool, jump: bool, named: bool, px: string, keep: string, loud: bool, own-color: bool, color: int, hex: string,
     state: string, tone: int, sound-name: string, sound-error: string,
+    own-rate: bool, rate: int, rate-text: string, own-volume: bool, volume: int, can-make: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSpace { total: string, clips: string, clip-size: string, models: string, runtime: string, any: bool }
@@ -89,12 +90,12 @@ export struct OsSpace { total: string, clips: string, clip-size: string, models:
 export struct OsVoiceModel { id: string, name: string, note: string, state: int, picked: bool, size: string, busy: string, error: string }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAiVoice {
-    space: OsSpace, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, progress: string, percent: int,
-    complete: bool, other: bool, in-use: string, can-generate: bool, error: string, making: bool,
+    space: OsSpace, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, percent: int,
+    step: int, told: string, tone: int, button: string, complete: bool, can-generate: bool, error: string, making: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
-    frame-on: bool, ink: int, ink-hex: string, keep: string, rows: [OsReminder], preview: OsPreview, panel-summary: string, source: int, voice-summary: string,
+    frame-on: bool, ink: int, ink-hex: string, keep: string, rows: [OsReminder], preview: OsPreview, panel-summary: string, source: int, voice-summary: string, voice-tone: int,
     opacity: int, bg: int, hex: string, swatches: [OsColor], size: OsSize, voices: [string], voice: int, rate: int,
     rate-text: string, volume: int, ai: OsAiVoice, kinds: [string], targets: [string], modes: [string], joins: [string],
     rules: [OsRule], found: [OsFound], found-note: string,
@@ -546,12 +547,6 @@ component NoticeEdit inherits VerticalLayout {
     }
 }
 
-/// Reminders of a cooldown are not out yet: shown, never stored.
-component Soon inherits HorizontalLayout {
-    spacing: 16px;
-    for l in ["文字", "語音"]: Check { text: l; enabled: false; tip: "尚未開放"; }
-}
-
 component Item inherits Rectangle {
     in property <OsItem> it;
     in property <bool> cooldown;
@@ -604,7 +599,9 @@ component Item inherits Rectangle {
                 Value { text: "秒"; }
             }
             if root.cooldown: Row { name: "顯示對象"; Choice { options: root.who; index: root.it.who; picked(i) => { root.set("who=" + i); } } }
-            if root.cooldown: Row { name: "完成提醒"; Soon {} }
+            if root.cooldown && root.it.notices.length == 1: Row { name: "完成提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
+            if root.cooldown && root.it.notices.length == 1: NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
+            if root.cooldown: Dim { text: "冷卻好時提醒一次，只在副本內，BOSS 死後停止。內容留空用灰字的預設句，可用 {名字}、{技能}；自己的技能不念名字。"; wrap: word-wrap; }
             if !root.cooldown: Row {
                 name: "圖示";
                 Rectangle {
@@ -1114,77 +1111,125 @@ component Editor inherits Rectangle {
     }
 }
 
+/// One of a few large choices.
+component PickCard inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> on;
+    callback picked;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-width: root.on ? 2px : 1px;
+    border-color: root.on ? Theme.accent : Theme.line;
+    border-radius: 6px;
+    background: area.has-hover ? Theme.surface-2 : Theme.bg;
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-checked: root.on;
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+    VerticalLayout {
+        padding: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 2px;
+        alignment: start;
+        Label { text: root.title; font-weight: 600; color: root.on ? Theme.accent : Theme.text; }
+        Dim { text: root.note; wrap: word-wrap; }
+        @children
+    }
+}
+
 /// A model to choose, with its download. State: 0 missing, 1 on its way, 2 there.
-component VoiceModel inherits VerticalLayout {
+component VoiceModel inherits PickCard {
     in property <OsVoiceModel> m;
-    spacing: 2px;
+    title: root.m.name;
+    note: root.m.note;
+    on: root.m.picked;
+    picked => { Act.pair("ovset.voiceModel", root.m.id, "pick"); }
     HorizontalLayout {
-        spacing: 8px;
-        Rectangle {
-            height: 28px;
-            horizontal-stretch: 1;
-            accessible-role: radio-button;
-            accessible-label: root.m.name;
-            accessible-checked: root.m.picked;
-            HorizontalLayout {
-                spacing: 8px;
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 16px; height: 16px; border-radius: 8px; border-width: 2px;
-                        border-color: root.m.picked ? Theme.accent : Theme.dim;
-                        if root.m.picked: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
-                    }
-                }
-                Label { width: 60px; text: root.m.name; }
-                Dim { text: root.m.note; horizontal-stretch: 1; overflow: elide; }
-            }
-            TouchArea { mouse-cursor: pointer; clicked => { Act.pair("ovset.voiceModel", root.m.id, "pick"); } }
-        }
-        if root.m.state == 0: Btn { small: true; text: root.m.size; clicked => { Act.pair("ovset.voiceModel", root.m.id, "download"); } }
-        if root.m.state == 1: Value { text: root.m.busy; }
-        if root.m.state == 2: Value { text: "已下載"; }
+        height: 30px;
+        alignment: space-between;
+        if root.m.state == 0: VerticalLayout { alignment: center; Btn { small: true; text: root.m.size; clicked => { Act.pair("ovset.voiceModel", root.m.id, "download"); } } }
+        if root.m.state == 1: Value { text: root.m.busy; color: Theme.accent; }
+        if root.m.state == 2: Value { text: "已下載"; color: Theme.ok; }
         if root.m.state == 2: ArmButton { fire => { Act.pair("ovset.voiceModel", root.m.id, "remove"); } }
     }
     if root.m.error != "": Dim { text: root.m.error; color: Theme.err; wrap: word-wrap; }
 }
 
-component AiVoice inherits VerticalLayout {
-    in property <OsAiVoice> v;
-    spacing: 6px;
-    Dim { text: "先在你的電腦生成提醒的語音，戰鬥中只播放音檔。選好聲音後要按「生成」；換了聲音、音調、語速或提醒內容，也要再按一次。生成時會占用一些處理器與記憶體，打王時會暫停。模型從 GitHub 下載。"; wrap: word-wrap; }
-    for m in root.v.models: VoiceModel { m: m; }
-    Row {
-        name: "聲音";
-        if root.v.speaker >= 0: FilterSelect { width: 300px; options: root.v.speakers; index: root.v.speaker; picked(i) => { Act.int("ovset.speaker", i); } }
-        Btn { small: true; text: root.v.making ? "生成中…" : "試聽"; enabled: !root.v.making; clicked => { Act.run("ovset.tryVoice"); } }
-    }
-    Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 5; } }
-    Row {
-        name: "隊友名字";
-        Switch { checked: root.v.names; toggled(v) => { Act.pair("ovset.check", "aiNames", v ? "1" : "0"); } }
-        Value { text: "組隊時先生成隊友的名字"; }
-    }
-    Dim { text: "開啟後每次組隊都會自動多生成許多句，會造成電腦負擔。關閉時，有隊友名字的句子用 Windows 語音。"; wrap: word-wrap; }
-    if root.v.in-use != "": Row { name: "使用中"; Value { text: root.v.in-use; color: Theme.text; } }
-    HorizontalLayout {
-        spacing: 8px;
-        Dim { text: root.v.progress; horizontal-stretch: 1; wrap: word-wrap; }
-        Btn {
-            small: true;
-            primary: !root.v.complete;
-            enabled: root.v.can-generate;
-            text: root.v.other ? "改用選的聲音生成" : root.v.complete ? "重新生成" : "生成";
-            clicked => { Act.run("ovset.voiceGenerate"); }
+/// A numbered step; a tick once nothing of it is left to do. `now` is the next one, 0 for none.
+component Step inherits HorizontalLayout {
+    in property <int> n;
+    in property <int> now;
+    in property <string> title;
+    property <bool> done: root.now == 0 || root.n < root.now;
+    spacing: 10px;
+    padding-top: 8px;
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            width: 22px; height: 22px; border-radius: 11px;
+            border-width: root.n == root.now ? 2px : 1px;
+            border-color: root.done ? Theme.ok : root.n == root.now ? Theme.accent : Theme.line;
+            if root.done: Icon { glyph: Mdi.check; font-size: 15px; color: Theme.ok; }
+            if !root.done: Text { text: root.n; font-size: Theme.sm; font-family: Theme.num-font; color: root.n == root.now ? Theme.accent : Theme.dim; }
         }
     }
-    Rectangle {
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.line;
-        Rectangle { x: 0; width: parent.width * root.v.percent / 100; border-radius: 2px; background: Theme.accent; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        Label { height: 22px; text: root.title; font-weight: 600; }
+        @children
     }
-    if root.v.error != "": Dim { text: root.v.error; color: Theme.err; wrap: word-wrap; }
+}
+
+component AiVoice inherits VerticalLayout {
+    in property <OsAiVoice> v;
+    in property <int> rate;
+    in property <string> rate-text;
+    spacing: 6px;
+    Step {
+        n: 1;
+        now: root.v.step;
+        title: "下載模型";
+        HorizontalLayout { spacing: 8px; for m in root.v.models: VoiceModel { m: m; } }
+    }
+    Step {
+        n: 2;
+        now: root.v.step;
+        title: "調整聲音";
+        if root.v.speaker >= 0: Row {
+            name: "聲音";
+            FilterSelect { width: 240px; options: root.v.speakers; index: root.v.speaker; picked(i) => { Act.int("ovset.speaker", i); } }
+        }
+        Row { name: "音調"; Slide { target: "pitch"; value: root.v.pitch; minimum: -20; maximum: 40; step: 5; } }
+        Row {
+            name: "語速";
+            Slide { target: "rate"; value: root.rate; minimum: 6; maximum: 18; step: 1; shown: root.rate-text; }
+        }
+        Row { Btn { small: true; text: root.v.making ? "準備中…" : "試聽"; enabled: !root.v.making && root.v.step != 1; clicked => { Act.run("ovset.tryVoice"); } } }
+    }
+    Step {
+        n: 3;
+        now: root.v.step;
+        title: "生成";
+        HorizontalLayout {
+            spacing: 8px;
+            Dim { text: root.v.told; horizontal-stretch: 1; wrap: word-wrap; color: root.v.tone == 1 ? Theme.ok : root.v.tone == 2 ? Theme.accent : Theme.dim; }
+            VerticalLayout {
+                alignment: center;
+                Btn { small: true; primary: !root.v.complete; enabled: root.v.can-generate; text: root.v.button; clicked => { Act.run("ovset.voiceGenerate"); } }
+            }
+        }
+        if root.v.step != 1: Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.line;
+            Rectangle { x: 0; width: parent.width * root.v.percent / 100; border-radius: 2px; background: root.v.complete ? Theme.ok : Theme.accent; }
+        }
+        if root.v.error != "": Dim { text: root.v.error; color: Theme.err; wrap: word-wrap; }
+    }
 }
 
 /// The heading of a box that folds.
@@ -1192,6 +1237,8 @@ component FoldHead inherits Rectangle {
     in property <string> title;
     in property <string> summary;
     in property <bool> open;
+    /// 1 good, 2 something to do, 0 no dot; the summary then shows while open too.
+    in property <int> tone;
     callback toggled;
     height: 28px;
     Rectangle { x: -4px; width: parent.width + 8px; border-radius: Theme.radius; background: area.has-hover ? Theme.surface-2 : transparent; }
@@ -1200,7 +1247,8 @@ component FoldHead inherits Rectangle {
         spacing: 8px;
         Icon { width: 16px; glyph: root.open ? Mdi.menu-down : Mdi.chevron-right; color: Theme.dim; }
         Label { text: root.title; font-weight: 600; }
-        Dim { text: root.open ? "" : root.summary; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+        Dim { text: root.open && root.tone == 0 ? "" : root.summary; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+        if root.tone > 0: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.tone == 1 ? Theme.ok : Theme.accent; } }
     }
 }
 
@@ -1210,7 +1258,6 @@ component ReminderRow inherits Rectangle {
     in property <bool> voice;
     in property <string> panel-keep;
     function set(change: string) { Act.pair("ovset.remind", root.r.key, change); }
-    property <bool> more: !root.voice || !root.r.fixed || !root.r.named;
     Rectangle { y: 0; height: 1px; background: Theme.line; }
     Jump { x: 0; y: 0; on: root.r.jump; }
     VerticalLayout {
@@ -1220,7 +1267,7 @@ component ReminderRow inherits Rectangle {
         HorizontalLayout {
             height: 40px;
             spacing: 8px;
-            VerticalLayout { alignment: center; IconBtn { size: 17px; enabled: root.more; glyph: root.r.open ? Mdi.menu-down : Mdi.chevron-right; tip: root.r.open ? "收合" : "這一列的設定"; clicked => { root.set("open"); } } }
+            VerticalLayout { alignment: center; IconBtn { size: 17px; glyph: root.r.open ? Mdi.menu-down : Mdi.chevron-right; tip: root.r.open ? "收合" : "這一列的設定"; clicked => { root.set("open"); } } }
             VerticalLayout { alignment: center; Switch { checked: root.r.on; toggled(v) => { root.set(v ? "on=1" : "on=0"); } } }
             VerticalLayout { alignment: center; GameIcon { kind: root.r.icon-kind; id: root.r.icon; width: 26px; opacity: root.r.on && root.r.live ? 1 : 0.45; } }
             VerticalLayout {
@@ -1239,9 +1286,23 @@ component ReminderRow inherits Rectangle {
             if root.voice: VerticalLayout { alignment: center; IconBtn { size: 20px; glyph: Mdi.play-circle-outline; tip: "試聽"; clicked => { root.set("try"); } } }
             RowLink { text: "原設定 ›"; clicked => { root.set("back"); } }
         }
-        if root.r.open && root.voice && !root.r.named: HorizontalLayout {
+        if root.r.open && root.voice: VerticalLayout {
             padding-left: 72px;
-            SoundPick { target: root.r.key; file: root.r.sound-name; error: root.r.sound-error; }
+            spacing: 6px;
+            if root.r.sound-name == "": Row {
+                name: "語速";
+                Choice { options: ["跟隨共用", "自訂"]; index: root.r.own-rate ? 1 : 0; picked(i) => { root.set("ownRate=" + i); } }
+                if root.r.own-rate: Slider { width: 140px; value: root.r.rate; minimum: 6; maximum: 18; picked(v) => { root.set("rate=" + v); } }
+                if root.r.own-rate: Value { text: root.r.rate-text; color: Theme.text; }
+                if root.r.can-make: Btn { small: true; primary: true; text: "生成這一條"; clicked => { root.set("make"); } }
+            }
+            Row {
+                name: "音量";
+                Choice { options: ["跟隨共用", "自訂"]; index: root.r.own-volume ? 1 : 0; picked(i) => { root.set("ownVolume=" + i); } }
+                if root.r.own-volume: Slider { width: 140px; value: root.r.volume; picked(v) => { root.set("volume=" + v); } }
+                if root.r.own-volume: Amount { value: root.r.volume; picked(v) => { root.set("volume=" + v); } }
+            }
+            if !root.r.named: Row { name: "音檔"; SoundPick { target: root.r.key; file: root.r.sound-name; error: root.r.sound-error; } }
         }
         if root.r.open && !root.voice: VerticalLayout {
             padding-left: 72px;
@@ -1270,7 +1331,7 @@ component ReminderList inherits Box {
     in property <bool> voice;
     property <OsAlerts> a: OverlayPage.alerts;
     title: "提醒列表";
-    Dim { text: "在 CC、雜項或進階提醒裡勾選" + (root.voice ? "「語音」" : "「文字」") + "就會列在這裡。內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。"; wrap: word-wrap; }
+    Dim { text: "在 CC、雜項或進階提醒裡勾選" + (root.voice ? "「語音」" : "「文字」") + "就會列在這裡。內容留空用灰字的預設句，可用 {名字}、{CC}、{技能}、{秒}。"; wrap: word-wrap; }
     for r in root.a.rows: ReminderRow { r: r; voice: root.voice; panel-keep: root.a.keep; }
     if root.a.rows.length == 0: Dim { text: root.voice ? "還沒有語音提醒" : "還沒有文字提醒"; }
 }
@@ -1340,27 +1401,37 @@ component VoiceReminders inherits VerticalLayout {
     spacing: 10px;
     Label { text: "語音提醒"; font-size: Theme.lg; font-weight: 600; }
     Box {
-        FoldHead { title: "語音設定"; summary: root.a.voice-summary; open: OverlayPage.voice-open; toggled => { OverlayPage.voice-open = !OverlayPage.voice-open; } }
+        FoldHead { title: "語音設定"; summary: root.a.voice-summary; tone: root.a.voice-tone; open: OverlayPage.voice-open; toggled => { OverlayPage.voice-open = !OverlayPage.voice-open; } }
         if OverlayPage.voice-open: VerticalLayout {
             spacing: 6px;
-            Row {
-                name: "語音來源";
-                Choice { options: ["不使用語音", "Windows 語音", "AI 語音"]; index: root.a.source; picked(i) => { Act.int("ovset.voiceSource", i); } }
+            HorizontalLayout {
+                spacing: 8px;
+                for c[i] in [
+                    { title: "不使用", note: "完全不念" }, { title: "Windows 語音", note: "不用下載，馬上能用" }, { title: "AI 語音", note: "較自然，要先下載與生成" },
+                ]: PickCard { title: c.title; note: c.note; on: root.a.source == i; picked => { Act.int("ovset.voiceSource", i); } }
             }
-            if root.a.source == 2: AiVoice { v: root.a.ai; }
+            if root.a.source == 2: AiVoice { v: root.a.ai; rate: root.a.rate; rate-text: root.a.rate-text; }
+            if root.a.source == 2: Rectangle { height: 1px; background: Theme.line; }
             if root.a.source > 0: Row {
-                name: root.a.source == 2 ? "Windows 聲音" : "聲音";
+                name: root.a.source == 2 ? "備用聲音" : "聲音";
                 FilterSelect {
-                    width: 300px;
+                    width: 240px;
                     options: root.a.voices;
                     index: root.a.voice;
-                    placeholder: "預設（中文）";
+                    placeholder: "自動（中文）";
                     picked(i) => { Act.int("ovset.voiceName", i + 1); }
                 }
+                if root.a.source == 1: Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } }
             }
-            if root.a.source > 0: Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 6; maximum: 18; step: 1; shown: root.a.rate-text; } }
+            if root.a.source == 2: Row { Value { text: "還沒生成或念不出的句子，用這個 Windows 聲音念"; } }
+            if root.a.source == 1: Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 6; maximum: 18; step: 1; shown: root.a.rate-text; } }
             if root.a.source > 0: Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
-            if root.a.source == 1: Row { Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } } }
+            if root.a.source == 2: Row {
+                name: "名字";
+                Switch { checked: root.a.ai.names; toggled(v) => { Act.pair("ovset.check", "aiNames", v ? "1" : "0"); } }
+                Value { text: "組隊時自動生成自己與隊友的名字"; }
+            }
+            if root.a.source == 2: Row { Value { text: "較耗電腦資源；關閉時用 Windows 語音念隊友名字"; } }
             if root.a.source == 0: Dim { text: "不會念任何提醒，下面的設定會保留。"; wrap: word-wrap; }
         }
     }

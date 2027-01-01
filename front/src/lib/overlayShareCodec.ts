@@ -1,5 +1,5 @@
 import { defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
-import { itemsToShare, withSounds } from './overlaySections';
+import { itemsToShare, withReadySounds, withSounds } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
 import { deflateToBase64Url, inflateText } from './deflateText';
@@ -37,6 +37,7 @@ function shared(s: OverlaySettings) {
             ...Object.fromEntries((['rocks', 'orbs'] as const).filter(k => !plain(s.mechanics[k], d[k])).map(k => [k, s.mechanics[k]])),
         },
         ...Object.fromEntries((['ccBoss', 'ccSelf', 'ccParty'] as const).map(k => [k, withSounds(s[k], () => '')])),
+        cooldown: withReadySounds(s.cooldown, () => ''),
         burst: { ...s.burst, items: itemsToShare(s.burst, 'burst') },
         misc: { ...s.misc, items: itemsToShare(withSounds(s.misc, () => ''), 'misc') },
     };
@@ -61,6 +62,7 @@ export async function encodeShare(
     const voice: Partial<OverlaySettings['voice']> = { ...settings.voice };
     delete voice.voiceName;
     delete voice.ai;
+    delete voice.own;
     const outLayouts: Record<string, OverlayLayout> = {};
     for (const [id, l] of Object.entries(layouts ?? {})) {
         if (id !== 'cc' && l) outLayouts[id] = l;
@@ -92,8 +94,10 @@ async function decodeToken(token: string): Promise<Result> {
     const settings = isPlain(root.settings) ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
     settings.voice.voiceName = '';
     settings.voice.ai = defaultAiVoice();
+    delete settings.voice.own;
     for (const r of settings.rules) r.sound = '';
     for (const k of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) settings[k] = withSounds(settings[k], () => '');
+    settings.cooldown = withReadySounds(settings.cooldown, () => '');
     for (const k of ['safeRoom', 'faith'] as const) settings.mechanics[k].sound = '';
     return {
         ok: true,

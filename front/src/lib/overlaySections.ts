@@ -59,7 +59,7 @@ export const warnPoints = (it: CcItem): number[] => it.warnAt ?? [it.warnSec];
 export interface CcSection { look: CcLook; items: CcItem[] }
 
 export type CooldownWho = 'self' | 'party' | 'all';
-export interface CooldownItem { skillId: number; cooldownSec: number; ccId: number; enabled: boolean; who: CooldownWho; arcana: number[] }
+export interface CooldownItem { skillId: number; cooldownSec: number; ccId: number; enabled: boolean; who: CooldownWho; arcana: number[]; /** Reminds when the cooldown ends; absent while nothing is set. */ ready?: CcNotice }
 export interface CooldownLook {
     size: SizeChoice; px: number; text: SizeChoice; tpx: number; names: boolean; bg: PanelBg | null; title: boolean;
     titleText: string; arrange: Arrange; gap: GapMode;
@@ -254,16 +254,20 @@ export function cleanTextLook(v: unknown): { textLook?: TextLook } {
 }
 
 const message = (v: unknown): string => (typeof v === 'string' ? v : '');
+function cleanNotice(v: unknown): CcNotice | undefined {
+    const r = rec(v);
+    const n: CcNotice = {
+        text: bool(r.text, false), voice: bool(r.voice, false),
+        textMessage: message(r.textMessage), voiceMessage: message(r.voiceMessage), sound: message(r.sound), ...cleanTextLook(r.textLook),
+    };
+    return n.text || n.voice || n.textMessage || n.voiceMessage || n.sound || n.textLook ? n : undefined;
+}
 /** Keeps only what is set, so an item without reminders stays as it was before they existed. */
 export function cleanNotices(v: unknown): Pick<CcItem, 'notices'> {
     const out: Partial<Record<NoticeKind, CcNotice>> = {};
     for (const k of NOTICE_KINDS) {
-        const r = rec(rec(v)[k]);
-        const n: CcNotice = {
-            text: bool(r.text, false), voice: bool(r.voice, false),
-            textMessage: message(r.textMessage), voiceMessage: message(r.voiceMessage), sound: message(r.sound), ...cleanTextLook(r.textLook),
-        };
-        if (n.text || n.voice || n.textMessage || n.voiceMessage || n.sound || n.textLook) out[k] = n;
+        const n = cleanNotice(rec(v)[k]);
+        if (n) out[k] = n;
     }
     return Object.keys(out).length ? { notices: out } : {};
 }
@@ -278,6 +282,10 @@ export const withSounds = (sec: CcSection, soundOf: (item: CcItem, kind: NoticeK
     items: sec.items.map(it => (it.notices ? {
         ...it, notices: Object.fromEntries(Object.entries(it.notices).map(([k, n]) => [k, { ...n, sound: soundOf(it, k as NoticeKind) }])),
     } : it)),
+});
+/** The same for the cooldowns. */
+export const withReadySounds = (sec: CooldownSection, soundOf: (skillId: number) => string): CooldownSection => ({
+    ...sec, items: sec.items.map(it => (it.ready ? { ...it, ready: { ...it.ready, sound: soundOf(it.skillId) } } : it)),
 });
 
 function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
@@ -358,13 +366,14 @@ function normalizeCooldownItem(v: unknown): CooldownItem | null {
     const r = rec(v);
     const skillId = posInt(r.skillId);
     if (skillId === null) return null;
+    const ready = cleanNotice(r.ready);
     return {
         skillId,
         cooldownSec: tenth(r.cooldownSec, 60, 1, 3600),
         ccId: posInt(r.ccId) ?? 0,
         enabled: bool(r.enabled, true),
         who: r.who === 'self' || r.who === 'party' || r.who === 'all' ? r.who : 'party',
-        arcana: idArray(r.arcana, ARCANA_MAX),
+        arcana: idArray(r.arcana, ARCANA_MAX), ...(ready ? { ready } : {}),
     };
 }
 

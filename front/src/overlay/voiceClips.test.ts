@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createVoiceClips, voiceTexts, type VoiceNames } from './voiceClips';
 import { defaultOverlaySettings, pickedVoice, type AlertRule } from '@/lib/overlaySettings';
-import { emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
+import { defaultCooldownItem, emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
 
-const names: VoiceNames = { own: '我', mates: ['甲', '乙'], ccNameOf: id => `狀態${id}`, itemNameOf: it => `狀態${it.id}` };
+const names: VoiceNames = { own: '我', mates: ['甲', '乙'], ccNameOf: id => `狀態${id}`, itemNameOf: it => `狀態${it.id}`, skillNameOf: id => `技能${id}` };
+const textsOf = (s: ReturnType<typeof defaultOverlaySettings>) => voiceTexts(s, names).map(x => x.text);
 const quiet = () => {
     const s = defaultOverlaySettings();
     for (const sec of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) s[sec].items = [];
@@ -25,45 +26,61 @@ describe('voiceTexts', () => {
         const s = quiet();
         s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: true, lead: 2 };
         s.mechanics.faith.voice = true;
-        expect(voiceTexts(s, names).texts).toEqual(['安全屋 2 秒', '安全屋 1 秒']);
+        expect(textsOf(s)).toEqual(['安全屋 2 秒', '安全屋 1 秒']);
         s.misc.items = [spoken({ id: FAITH_ITEM, ids: [FAITH_ITEM], notices: undefined })];
-        expect(voiceTexts(s, names).texts).toContain('信念 10 秒');
+        expect(textsOf(s)).toContain('信念 10 秒');
     });
 
     it('has the seconds of the first safe room too when told earlier than it can be', () => {
         const s = quiet();
         s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: true, lead: 10 };
-        expect(voiceTexts(s, names).texts).toEqual(['安全屋 10 秒', '安全屋 9 秒', '安全屋 8 秒', '安全屋 7 秒']);
+        expect(textsOf(s)).toEqual(['安全屋 10 秒', '安全屋 9 秒', '安全屋 8 秒', '安全屋 7 秒']);
     });
 
     it('makes the own name by itself along with the others', () => {
         const s = quiet();
         s.mechanics.safeRoom.sayName = true;
-        expect(voiceTexts(s, names)).toEqual({ texts: ['我'], named: [] });
+        expect(voiceTexts(s, names)).toMatchObject([{ text: '我', auto: false }]);
         s.voice.ai.names = true;
-        expect(voiceTexts(s, names)).toEqual({ texts: ['我', '甲', '乙'], named: ['我', '甲', '乙'] });
+        expect(voiceTexts(s, names)).toMatchObject(['我', '甲', '乙'].map(text => ({ text, auto: true })));
+    });
+
+    it('tells each player whose cooldown is done, a mate by name', () => {
+        const s = quiet();
+        s.cooldown.items = [{ ...defaultCooldownItem(5), ready: { ...emptyNotice(), voice: true } }];
+        s.voice.ai.names = true;
+        expect(textsOf(s)).toEqual(['技能5 好了', '甲 技能5 好了', '乙 技能5 好了']);
+        s.cooldown.items[0].who = 'self';
+        expect(textsOf(s)).toEqual(['技能5 好了']);
+    });
+
+    it('makes the same words once for each speed', () => {
+        const s = quiet();
+        s.rules = [rule({ id: 'a', times: [5] }), rule({ id: 'b', times: [5] }), rule({ id: 'c', times: [5] })];
+        s.voice.own = { b: { rate: 1.5 }, c: { volume: 10 } };
+        expect(voiceTexts(s, names).map(x => x.rate)).toEqual([undefined, 1.5]);
     });
 
     it('makes the names of teammates last, and only when wanted', () => {
         const s = quiet();
         s.ccParty.items = [spoken()];
         s.ccSelf.items = [spoken({ id: 8, ids: [8] })];
-        expect(voiceTexts(s, names).texts).toEqual(['狀態8']);
+        expect(textsOf(s)).toEqual(['狀態8']);
         s.voice.ai.names = true;
-        expect(voiceTexts(s, names).texts).toEqual(['狀態8', '甲 狀態7', '乙 狀態7']);
+        expect(textsOf(s)).toEqual(['狀態8', '甲 狀態7', '乙 狀態7']);
     });
 
     it('leaves out what does not speak or plays a file of its own', () => {
         const s = quiet();
         s.ccSelf.items = [spoken({ enabled: false }), spoken({ notices: { appear: { ...emptyNotice(), voice: true, sound: 'a.wav' } } })];
         s.rules = [rule({ enabled: false }), rule({ voice: false }), rule({ sound: 'a.wav' })];
-        expect(voiceTexts(s, names).texts).toEqual([]);
+        expect(textsOf(s)).toEqual([]);
     });
 
     it('fills the rules with each time; a boss is 目標 unless the player asks for its name', () => {
         const s = quiet();
         s.rules = [rule({}), rule({ target: 'boss', times: [5] }), rule({ target: 'boss', voiceMessage: '{名字} {秒}' })];
-        expect(voiceTexts(s, names).texts).toEqual(['我 狀態9 剩 30 秒', '我 狀態9 剩 10 秒', '目標 狀態9 剩 5 秒']);
+        expect(textsOf(s)).toEqual(['我 狀態9 剩 30 秒', '我 狀態9 剩 10 秒', '目標 狀態9 剩 5 秒']);
     });
 });
 
@@ -71,58 +88,58 @@ describe('createVoiceClips', () => {
     const voice = (on: boolean) => { const v = defaultOverlaySettings().voice; v.ai.on = on; return v; };
 
     it('asks until every sentence has its file, then only after a change', async () => {
-        const prepare = vi.fn().mockResolvedValueOnce({ clips: { 一: 'a.wav' }, left: 1, ready: true })
-            .mockResolvedValue({ clips: { 一: 'a.wav', 二: 'b.wav' }, left: 0, ready: true });
+        const prepare = vi.fn().mockResolvedValueOnce({ clips: [{ file: 'a.wav' }], left: 1, ready: true })
+            .mockResolvedValue({ clips: [{ file: 'a.wav' }, { file: 'b.wav' }], left: 0, ready: true });
         const c = createVoiceClips(prepare);
-        await c.update(voice(true), () => ({ texts: ['一', '二'], named: ['二'] }), false, 0);
+        await c.update(voice(true), () => [{ text: '一' }, { text: '二', auto: true }], false, 0);
         expect([c.of('一'), c.of('二')]).toEqual(['a.wav', undefined]);
-        await c.update(voice(true), () => ({ texts: ['一', '二'], named: ['二'] }), false, 1000);
+        await c.update(voice(true), () => [{ text: '一' }, { text: '二', auto: true }], false, 1000);
         expect(prepare).toHaveBeenCalledTimes(1);
-        await c.update(voice(true), () => ({ texts: ['一', '二'], named: ['二'] }), false, 2000);
-        await c.update(voice(true), () => ({ texts: ['一', '二'], named: ['二'] }), false, 4000);
+        await c.update(voice(true), () => [{ text: '一' }, { text: '二', auto: true }], false, 2000);
+        await c.update(voice(true), () => [{ text: '一' }, { text: '二', auto: true }], false, 4000);
         expect(prepare).toHaveBeenCalledTimes(2);
         expect(c.of('二')).toBe('b.wav');
         // A fight is told at once.
-        await c.update(voice(true), () => ({ texts: ['一', '二'], named: ['二'] }), true, 4100);
+        await c.update(voice(true), () => [{ text: '一' }, { text: '二', auto: true }], true, 4100);
         expect(prepare.mock.lastCall?.[3]).toBe(true);
     });
 
     it('keeps to the voice the player generated, in which names are made by themselves', async () => {
-        const prepare = vi.fn().mockResolvedValue({ clips: {}, left: 1, ready: true });
+        const prepare = vi.fn().mockResolvedValue({ clips: [], left: 1, ready: true });
         const c = createVoiceClips(prepare);
         const v = voice(true);
-        const texts = () => ({ texts: ['一', '甲'], named: ['甲'] });
+        const texts = () => [{ text: '一' }, { text: '甲', auto: true }];
         await c.update(v, texts, false, 0);
-        expect(prepare.mock.lastCall?.[4]).toEqual([]);
+        expect(prepare.mock.lastCall?.[2]).toMatchObject([{ auto: false }, { auto: false }]);
         v.ai.made = pickedVoice(v);
         await c.update(v, texts, false, 2000);
-        expect(prepare.mock.lastCall?.[4]).toEqual(['甲']);
+        expect(prepare.mock.lastCall?.[2]).toMatchObject([{ auto: false }, { text: '甲', auto: true }]);
         v.ai.pitch = 10;
         await c.update(v, texts, false, 4000);
         expect(prepare.mock.lastCall?.[1].pitch).toBe(0);
     });
 
     it('never bothers the backend while off, and stops it once turned off', async () => {
-        const prepare = vi.fn().mockResolvedValue({ clips: { 一: 'a.wav' }, left: 0, ready: true });
+        const prepare = vi.fn().mockResolvedValue({ clips: [{ file: 'a.wav' }], left: 0, ready: true });
         const c = createVoiceClips(prepare);
-        await c.update(voice(false), () => ({ texts: ['一'], named: [] }), false, 0);
+        await c.update(voice(false), () => [{ text: '一' }], false, 0);
         expect(prepare).not.toHaveBeenCalled();
-        await c.update(voice(true), () => ({ texts: ['一'], named: [] }), false, 0);
-        prepare.mockResolvedValue({ clips: {}, left: 0, ready: true });
-        await c.update(voice(false), () => ({ texts: ['一'], named: [] }), false, 3000);
+        await c.update(voice(true), () => [{ text: '一' }], false, 0);
+        prepare.mockResolvedValue({ clips: [], left: 0, ready: true });
+        await c.update(voice(false), () => [{ text: '一' }], false, 3000);
         expect(prepare.mock.lastCall?.[2]).toEqual([]);
         expect(c.of('一')).toBeUndefined();
-        await c.update(voice(false), () => ({ texts: ['一'], named: [] }), false, 6000);
+        await c.update(voice(false), () => [{ text: '一' }], false, 6000);
         expect(prepare).toHaveBeenCalledTimes(2);
     });
 
     it('speaks with Windows after a failure and tries again later', async () => {
-        const prepare = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue({ clips: { 一: 'a.wav' }, left: 0, ready: true });
+        const prepare = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue({ clips: [{ file: 'a.wav' }], left: 0, ready: true });
         const c = createVoiceClips(prepare);
-        await c.update(voice(true), () => ({ texts: ['一'], named: [] }), false, 0);
-        await c.update(voice(true), () => ({ texts: ['一'], named: [] }), false, 5000);
+        await c.update(voice(true), () => [{ text: '一' }], false, 0);
+        await c.update(voice(true), () => [{ text: '一' }], false, 5000);
         expect([prepare.mock.calls.length, c.of('一')]).toEqual([1, undefined]);
-        await c.update(voice(true), () => ({ texts: ['一'], named: [] }), false, 10_000);
+        await c.update(voice(true), () => [{ text: '一' }], false, 10_000);
         expect(c.of('一')).toBe('a.wav');
     });
 });

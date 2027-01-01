@@ -13,7 +13,8 @@ import { setVoice, useAlertsSettings } from './useAlertsSettings';
 import { useCooldownSettings } from './useCooldownSettings';
 import { useDpsSettings } from './useDpsSettings';
 import { resetBg, resetColors, set, setScale, setTenths } from './useGeneralSettings';
-import { noticeSound, SAFE_ROOM, setLead, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
+import { noticeKey } from '@/lib/ccNotices';
+import { SAFE_ROOM, setLead, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
 import { useMemberFilter } from './useMemberFilter';
 import { ruleSummary } from './ruleSummary';
 
@@ -179,7 +180,7 @@ describe('機制與外框', () => {
         expect(soundName(settings.value.mechanics.safeRoom.sound)).toBe('c.wav');
         setSound('faith', 'D:/f.wav');
         expect(settings.value.mechanics.faith.sound).toBe('D:/f.wav');
-        setSound(noticeSound('ccBoss', 1164, 'gone'), 'D:/d.wav');
+        setSound(noticeKey('ccBoss', 1164, 'gone'), 'D:/d.wav');
         expect(settings.value.ccBoss.items[0].notices!.gone).toMatchObject({ voice: false, sound: 'D:/d.wav' });
         setSound('d-def', '');
         expect(settings.value.rules.find(r => r.id === 'd-def')!.sound).toBe('');
@@ -235,10 +236,10 @@ describe('提醒', () => {
         expect(p.editing.value).toBeNull();
     });
 
-    it('lists the Chinese voices first', () => {
+    it('lists the Chinese voices only', () => {
         setVoice(v => { v.muted = true; });
         expect(settings.value.voice.muted).toBe(true);
-        expect(page().voiceItems.value.map(v => v.value)).toEqual(['', 'Mei', 'Alpha']);
+        expect(page().voiceItems.value.map(v => v.value)).toEqual(['', 'Mei']);
     });
 
     it('試聽 fills the sentence with test values, or the default one', () => {

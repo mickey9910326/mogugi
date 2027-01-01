@@ -1,9 +1,10 @@
 // Every reminder as one row of 文字提醒 or 語音提醒, whatever page it is set up on.
 import { spokenWords, fillMessage } from '@/lib/alertRules';
-import { NOTICE_SECTIONS, noticeTemplate, noticeWords } from '@/lib/ccNotices';
+import { noticeKey, NOTICE_SECTIONS, noticeTemplate, noticeWords, readyKey, skillOfKey } from '@/lib/ccNotices';
+import { readyTemplate, readyWords } from '@/lib/cooldownReady';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
-    emptyNotice, FAITH_ITEM, NOTICE_KINDS, SAFE_ROOM_ITEM, warnPoints, type CcItem, type CcSectionId, type IconRef, type NoticeKind, type TextLook,
+    emptyNotice, FAITH_ITEM, NOTICE_KINDS, SAFE_ROOM_ITEM, warnPoints, type CcItem, type CcNotice, type CcSectionId, type IconRef, type NoticeKind, type TextLook,
 } from '@/lib/overlaySections';
 import type { OverlaySettings } from '@/lib/overlaySettings';
 import { defaultSentence } from './ruleEdit';
@@ -31,15 +32,14 @@ export interface Reminder {
     look: TextLook;
     sound: string;
     /** Where it is set up. */
-    page: CcSectionId | 'rules';
+    page: CcSectionId | 'cooldown' | 'rules';
     item: string;
 }
 
-export interface ReminderNames { ccNameOf: (id: number) => string; itemNameOf: (sec: CcSectionId, it: CcItem) => string; player: string }
+export interface ReminderNames { ccNameOf: (id: number) => string; itemNameOf: (sec: CcSectionId, it: CcItem) => string; skillNameOf: (id: number) => string; player: string }
 
 const KIND_NAMES: Record<NoticeKind, string> = { appear: '出現', warn: '到期', gone: '失效' };
 const secs = (list: number[]) => `剩 ${list.join('、')} 秒`;
-export const noticeKey = (section: string, id: number, kind: NoticeKind) => `cc/${section}/${id}/${kind}`;
 
 /** `kept`: rows to list although they are off, so that one just turned off can be turned on again. */
 export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kept: ReadonlySet<string> = new Set()): Reminder[] {
@@ -73,6 +73,17 @@ export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kep
             add({ ...own, key: ROOM_NAME, when: `${COMPONENT_NAMES.misc}・被指定的玩家`, on: s.mechanics.safeRoom.sayName, hint: '念出玩家名稱', sample: n.player, sound: '' });
         }
     }
+    for (const it of s.cooldown.items) {
+        const x = { ...emptyNotice(), ...it.ready };
+        const name = n.skillNameOf(it.skillId);
+        const mate = it.who !== 'self';
+        const words = readyWords(x, mate, n.player, name);
+        add({
+            key: readyKey(it.skillId), icon: { kind: 'skill', id: it.skillId }, name, when: '技能冷卻・好了', on: x[way], live: it.enabled,
+            message: spoken ? x.voiceMessage : x.textMessage, hint: readyTemplate(mate), fixed: false, sample: spoken ? words.voiceText : words.text,
+            look: x.textLook ?? {}, sound: x.sound, page: 'cooldown', item: String(it.skillId),
+        });
+    }
     for (const r of s.rules) {
         const v = { sec: r.times[0] ?? 0, name: n.player, cc: n.ccNameOf(r.ccId) };
         const text = r.textMessage || defaultSentence(r);
@@ -90,6 +101,14 @@ export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kep
 
 export type ReminderChange = { on: boolean } | { message: string } | { look: TextLook };
 
+/** One control of an item's reminder; the look keeps what it does not name. */
+function patched(old: CcNotice | undefined, way: Way, c: ReminderChange): CcNotice {
+    const n = { ...emptyNotice(), ...old };
+    if ('on' in c) return { ...n, [way]: c.on };
+    if ('message' in c) return { ...n, [way === 'voice' ? 'voiceMessage' : 'textMessage']: c.message };
+    return { ...n, textLook: { ...n.textLook, ...c.look } };
+}
+
 /** Changes one row where it is stored. A look of undefined values follows the panel again. */
 export function patchReminder(s: OverlaySettings, key: string, way: Way, c: ReminderChange): void {
     const { safeRoom, faith } = s.mechanics;
@@ -99,12 +118,13 @@ export function patchReminder(s: OverlaySettings, key: string, way: Way, c: Remi
     const words = way === 'voice' ? 'voiceMessage' : 'textMessage';
     if (cc === 'cc' && kind) {
         const it = s[section as CcSectionId].items.find(x => x.id === Number(id));
-        if (!it) return;
-        const n = { ...emptyNotice(), ...it.notices?.[kind as NoticeKind] };
-        if ('on' in c) n[way] = c.on;
-        else if ('message' in c) n[words] = c.message;
-        else n.textLook = { ...n.textLook, ...c.look };
-        it.notices = { ...it.notices, [kind]: n };
+        if (it) it.notices = { ...it.notices, [kind]: patched(it.notices?.[kind as NoticeKind], way, c) };
+        return;
+    }
+    const skill = skillOfKey(key);
+    if (skill !== null) {
+        const it = s.cooldown.items.find(x => x.skillId === skill);
+        if (it) it.ready = patched(it.ready, way, c);
         return;
     }
     const r = s.rules.find(x => x.id === key);

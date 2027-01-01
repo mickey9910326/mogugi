@@ -27,21 +27,35 @@ func (v Voice) valid() bool {
 	return ok && v.Sid >= 0 && v.Sid < 1000 && v.Pitch >= -30 && v.Pitch <= 60 && v.Rate >= 0.5 && v.Rate <= 2
 }
 
-// Request is every text one caller needs; the next request of it replaces this one.
+// Line is a text to speak.
+type Line struct {
+	Text string `json:"text"`
+	// Rate replaces that of the voice; 0 keeps it.
+	Rate float64 `json:"rate"`
+	// Auto is made without the player asking, as for a new party.
+	Auto bool `json:"auto"`
+}
+
+// Request is every line one caller needs; the next request of it replaces this one.
 type Request struct {
 	Voice
-	Who   string   `json:"who"`
-	Texts []string `json:"texts"`
-	// Auto are those of Texts made without the player asking, as for a new party.
-	Auto []string `json:"auto"`
+	Who   string `json:"who"`
+	Lines []Line `json:"lines"`
 	// Hold keeps the computer free, as in a fight: nothing new is made.
 	Hold bool `json:"hold"`
 }
 
-// Clips are the files that exist, by text. Left counts the texts still to make.
+// Clip is the file of a line, empty while there is none.
+type Clip struct {
+	File string `json:"file"`
+	// Windows has to speak it: the model cannot read a word of it.
+	Windows bool `json:"windows,omitempty"`
+}
+
+// Clips has one entry for each line, in order. Left counts the files still to make.
 type Clips struct {
-	Clips map[string]string `json:"clips"`
-	Left  int               `json:"left"`
+	Clips []Clip `json:"clips"`
+	Left  int    `json:"left"`
 	// Ready is whether the model is there to make them.
 	Ready bool `json:"ready"`
 }
@@ -57,9 +71,10 @@ type ModelStatus struct {
 
 type Status struct {
 	Models []ModelStatus `json:"models"`
-	// Ready of Total texts of the overlay exist.
-	Ready int `json:"ready"`
-	Total int `json:"total"`
+	// Ready of Total files of the overlay exist. Windows counts the lines left to it.
+	Ready   int `json:"ready"`
+	Total   int `json:"total"`
+	Windows int `json:"windows"`
 	// Working is whether one of them is being made.
 	Working bool   `json:"working"`
 	Held    bool   `json:"held"`
@@ -76,7 +91,7 @@ type Space struct {
 }
 
 const (
-	maxTexts = 500
+	maxLines = 500
 	maxRunes = 200
 	// Texts nobody asks for any more stay until the folder is larger than this.
 	cacheLimit = 200 << 20
@@ -88,19 +103,27 @@ type speaker interface {
 	Close()
 }
 
+// wanted is a request with the file of each line; empty is left to Windows.
+type wanted struct {
+	Request
+	files []string
+}
+
 type Service struct {
 	dir    string
 	client *http.Client
 	open   func(dir, model string) (speaker, error)
 
-	mu      sync.Mutex
-	state   map[string]*ModelStatus
-	want    map[string]Request
+	mu    sync.Mutex
+	state map[string]*ModelStatus
+	want  map[string]wanted
+	// known tells by model whether it can read a word.
+	known   map[string]map[string]bool
 	failed  map[string]bool
 	working bool
 	busy    string
-	// run is the voice the sentences of the overlay are being made in for the player; nil when done.
-	run *Voice
+	// asked are the files of the overlay the player has asked for.
+	asked map[string]bool
 	// sample: the file being made is one the player tries, not one of the overlay.
 	sample  bool
 	current speaker
@@ -110,7 +133,7 @@ type Service struct {
 }
 
 func New(dir string) *Service {
-	s := &Service{dir: dir, client: &http.Client{}, open: openWorker, state: map[string]*ModelStatus{}, want: map[string]Request{}, failed: map[string]bool{}}
+	s := &Service{dir: dir, client: &http.Client{}, open: openWorker, state: map[string]*ModelStatus{}, want: map[string]wanted{}, known: map[string]map[string]bool{}, asked: map[string]bool{}, failed: map[string]bool{}}
 	for id, src := range models {
 		m := &ModelStatus{ID: id, State: "missing", Size: sizeOf(src)}
 		if isDir(s.modelDir(id)) {
@@ -167,34 +190,58 @@ func (s *Service) prune() {
 
 // Prepare names the files that exist and has the missing ones made.
 func (s *Service) Prepare(r Request) (Clips, error) {
-	if !r.valid() || (r.Who != "overlay" && r.Who != "settings" && r.Who != "look") || len(r.Texts) > maxTexts {
+	if !r.valid() || (r.Who != "overlay" && r.Who != "settings" && r.Who != "look") || !goodLines(r.Voice, r.Lines) {
 		return Clips{}, fmt.Errorf("bad request")
 	}
-	out := Clips{Clips: map[string]string{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	kept := r.Texts[:0:0]
-	for _, t := range r.Texts {
-		if strings.TrimSpace(t) == "" || len([]rune(t)) > maxRunes {
-			continue
-		}
-		kept = append(kept, t)
-		f := s.file(r.Voice, t)
-		if exists(f) {
-			out.Clips[t] = f
-		} else if !s.failed[f] {
+	w := wanted{r, s.files(r.Voice, r.Lines)}
+	out := Clips{Clips: make([]Clip, len(r.Lines))}
+	for i, f := range w.files {
+		switch {
+		case f == "":
+			out.Clips[i].Windows = true
+		case exists(f):
+			out.Clips[i].File = f
+		case !s.failed[f]:
 			out.Left++
 		}
 	}
-	r.Texts = kept
 	out.Ready = s.state[r.Model].State == "ready"
 	// Only asks what there is.
 	if r.Who == "look" {
 		return out, nil
 	}
-	s.want[r.Who] = r
+	s.want[r.Who] = w
 	s.wake()
 	return out, nil
+}
+
+func (l Line) in(v Voice) Voice {
+	if l.Rate != 0 {
+		v.Rate = l.Rate
+	}
+	return v
+}
+
+func goodLines(v Voice, lines []Line) bool {
+	for _, l := range lines {
+		if !l.in(v).valid() {
+			return false
+		}
+	}
+	return len(lines) <= maxLines
+}
+
+func (s *Service) files(v Voice, lines []Line) []string {
+	s.learn(v.Model, lines)
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		if strings.TrimSpace(l.Text) != "" && len([]rune(l.Text)) <= maxRunes && s.reads(v.Model, l.Text) {
+			out[i] = s.file(l.in(v), l.Text)
+		}
+	}
+	return out
 }
 
 // next is a missing file that can be made now. The settings page waits for its sample, so it goes first.
@@ -204,18 +251,12 @@ func (s *Service) next() (v Voice, text, file string, sample, ok bool) {
 		if r.Hold || r.Model == "" || s.state[r.Model].State != "ready" {
 			continue
 		}
-		list := r.Texts
-		asked := s.run != nil && *s.run == r.Voice
-		if who == "overlay" && !asked {
-			list = r.Auto
-		}
-		for _, t := range list {
-			if f := s.file(r.Voice, t); !s.failed[f] && !exists(f) {
-				return r.Voice, t, f, who == "settings", true
+		for i, l := range r.Lines {
+			f := r.files[i]
+			if f == "" || (who == "overlay" && !l.Auto && !s.asked[f]) || s.failed[f] || exists(f) {
+				continue
 			}
-		}
-		if who == "overlay" && asked {
-			s.run = nil
+			return l.in(r.Voice), l.Text, f, who == "settings", true
 		}
 	}
 	return Voice{}, "", "", false, false
@@ -250,8 +291,8 @@ func (s *Service) work() {
 			if errs >= 3 {
 				// The same would happen again at once; a new start of mogugi tries again.
 				for _, r := range s.want {
-					for _, t := range r.Texts {
-						s.failed[s.file(r.Voice, t)] = true
+					for _, f := range r.files {
+						s.failed[f] = true
 					}
 				}
 			}
@@ -280,6 +321,7 @@ func (s *Service) work() {
 			}
 		}
 		s.mu.Lock()
+		delete(s.asked, file)
 		if err == nil {
 			errs, s.lastErr = 0, ""
 		} else if s.state[v.Model].State == "ready" {
@@ -318,7 +360,7 @@ func (s *Service) space() (sp Space) {
 func (s *Service) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.run = nil
+	clear(s.asked)
 	return os.RemoveAll(s.cacheDir())
 }
 
@@ -331,9 +373,14 @@ func (s *Service) Status() Status {
 		st.Models = append(st.Models, *s.state[id])
 	}
 	r := s.want["overlay"]
-	st.Total, st.Held = len(r.Texts), r.Hold
-	for _, t := range r.Texts {
-		if exists(s.file(r.Voice, t)) {
+	st.Held = r.Hold
+	for _, f := range r.files {
+		if f == "" {
+			st.Windows++
+			continue
+		}
+		st.Total++
+		if exists(f) {
 			st.Ready++
 		}
 	}
@@ -362,6 +409,7 @@ func (s *Service) Download(id string) error {
 		}
 		m.State, s.lastErr = "ready", ""
 		clear(s.failed)
+		delete(s.known, id)
 		s.wake()
 	}()
 	return nil
@@ -395,6 +443,7 @@ func (s *Service) Delete(id string) error {
 		return nil
 	}
 	m.State = "missing"
+	delete(s.known, id)
 	if s.busy == id && s.current != nil {
 		s.current.Close()
 	}
@@ -410,26 +459,43 @@ func (s *Service) Delete(id string) error {
 	return err
 }
 
-// Generate makes the missing sentences of the overlay in this voice; again makes all of them anew.
-func (s *Service) Generate(v Voice, again bool) error {
-	if !v.valid() {
+// Order is what the player has generated: these lines, and with All every line of the overlay.
+type Order struct {
+	Voice
+	Lines []Line `json:"lines"`
+	All   bool   `json:"all"`
+	// Again makes the files that exist anew.
+	Again bool `json:"again"`
+}
+
+// Generate makes the files of the overlay in this voice.
+func (s *Service) Generate(o Order) error {
+	if !o.valid() || !goodLines(o.Voice, o.Lines) {
 		return fmt.Errorf("bad request")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.want["overlay"]
-	r.Voice = v
+	r.Voice = o.Voice
+	r.files = s.files(o.Voice, r.Lines)
 	s.want["overlay"] = r
 	clear(s.failed)
 	s.lastErr = ""
-	if again {
-		for _, t := range r.Texts {
-			if err := os.Remove(s.file(v, t)); err != nil && !os.IsNotExist(err) {
+	list := s.files(o.Voice, o.Lines)
+	if o.All {
+		list = append(list, r.files...)
+	}
+	for _, f := range list {
+		if f == "" {
+			continue
+		}
+		if o.Again {
+			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 		}
+		s.asked[f] = true
 	}
-	s.run = &v
 	s.wake()
 	return nil
 }
