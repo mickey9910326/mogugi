@@ -200,12 +200,15 @@ func (f slowSpeaker) make(v Voice, text, file string) error {
 
 func TestClearAndLook(t *testing.T) {
 	s, made, _ := testService(t, "")
+	if err := os.WriteFile(filepath.Join(s.modelDir("melo"), "model.onnx"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r := Request{Voice: melo, Who: "overlay", Lines: lines("一", "二")}
 	_, _ = s.Prepare(r)
 	_ = s.Generate(Order{Voice: melo, All: true, Again: false})
 	idle(t, s)
-	if sp := s.Status().Space; sp.Clips != 2 || sp.ClipBytes == 0 {
-		t.Fatal(sp)
+	if st := s.Status(); st.Space.Clips != 2 || st.Space.ClipBytes == 0 || st.Models[1].ID != "melo" || st.Models[1].Disk == 0 || st.Models[1].Disk != st.Space.Models {
+		t.Fatal(st)
 	}
 	if err := s.Clear(); err != nil {
 		t.Fatal(err)

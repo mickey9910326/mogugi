@@ -63,7 +63,7 @@ export function useAiVoice(lines: () => VoiceLine[]) {
         const s = stateOf(m.id);
         return {
             ...m, state: !s || s.state === 'missing' ? 0 : s.state === 'ready' ? 2 : 1, picked: ai.value.model === m.id,
-            size: s ? `下載 ${mb(s.size)} MB` : '下載',
+            size: s?.state === 'ready' ? `已下載・占用 ${sizeText(s.disk)}` : s ? `下載 ${mb(s.size)} MB` : '下載',
             busy: s?.state === 'unpacking' ? '解壓縮中…' : s?.state === 'downloading' ? `下載中 ${Math.floor(s.got / s.size * 100)}%` : '',
             error: s?.error ? `下載失敗：${s.error}` : '',
         };

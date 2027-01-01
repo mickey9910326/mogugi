@@ -66,6 +66,8 @@ type ModelStatus struct {
 	State string `json:"state"`
 	Got   int64  `json:"got"`
 	Size  int64  `json:"size"`
+	// Disk is what it takes once unpacked.
+	Disk  int64  `json:"disk"`
 	Error string `json:"error,omitempty"`
 }
 
@@ -366,11 +368,17 @@ func (s *Service) Clear() error {
 
 func (s *Service) Status() Status {
 	sp := s.space()
+	disk := map[string]int64{}
+	for id := range models {
+		_, disk[id] = folder(s.modelDir(id))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := Status{Working: s.working && !s.sample, Error: s.lastErr, Space: sp}
 	for _, id := range []string{"kokoro", "melo", "matcha"} {
-		st.Models = append(st.Models, *s.state[id])
+		m := *s.state[id]
+		m.Disk = disk[id]
+		st.Models = append(st.Models, m)
 	}
 	r := s.want["overlay"]
 	st.Held = r.Hold

@@ -9,6 +9,8 @@ import { createSpeechQueue } from '@/overlay/speechQueue';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 import { DEFAULT_CC_ID } from './ruleSummary';
 
+/** The longest text to try a voice with; the backend makes no file of a longer one. */
+const TRY_MAX = 100;
 // The model takes a few seconds to load.
 const CLIP_WAIT_MS = 300;
 const CLIP_TRIES = 100;
@@ -78,23 +80,29 @@ export function useAlertsSettings() {
     ]);
     /** A sentence is being made by the AI voice, to be played once it is there. */
     const making = ref(false);
+    /** The AI voice cannot read the last one, so the Windows voice says it. */
+    const unread = ref(false);
     let asked = 0;
     async function clipOf(text: string, v: VoicePick, wanted: () => boolean): Promise<string> {
         for (let i = 0; i < CLIP_TRIES && wanted(); i++) {
             const r = await prepareVoice('settings', v, [{ text }]);
-            if (r.clips[0]?.file || !r.left || !r.ready) return r.clips[0]?.file ?? '';
+            if (r.clips[0]?.file || !r.left || !r.ready) {
+                if (wanted()) unread.value = !!r.clips[0]?.windows;
+                return r.clips[0]?.file ?? '';
+            }
             await new Promise(done => { setTimeout(done, CLIP_WAIT_MS); });
         }
         return '';
     }
-    /** In the voice the reminders use; `choosing` in the one picked just now. `key`: as that reminder is heard. */
-    const speak = (text: string, sound: string, o: { choosing?: boolean; key?: string } = {}) => {
+    /** In the voice the reminders use; `choosing` in the one picked just now, `windows` never in an AI voice. `key`: as that reminder is heard. */
+    const speak = (text: string, sound: string, o: { choosing?: boolean; windows?: boolean; key?: string } = {}) => {
         queue.cancel();
+        unread.value = false;
         const mine = ++asked;
         const v = overlaySettings.value.voice;
         const own: OwnVoice | undefined = o.key ? v.own?.[o.key] : undefined;
         const play = (file: string) => queue.say(text, v, { own, ...(file ? { sound: file } : {}) });
-        making.value = !sound && v.ai.on;
+        making.value = !sound && v.ai.on && !o.windows;
         if (!making.value) { play(sound); return; }
         const voice = (!o.choosing && v.ai.made) || pickedVoice(v);
         void clipOf(text, own?.rate ? { ...voice, rate: own.rate } : voice, () => mine === asked).catch(() => '').then(file => {
@@ -103,8 +111,12 @@ export function useAlertsSettings() {
             play(file);
         });
     };
+    const sampleOf = (message: string, ccId: number, kind: AlertKind = 'countdown') => fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind);
     const preview = (message: string, ccId: number, kind: AlertKind = 'countdown', sound = '', o: { choosing?: boolean; key?: string } = {}) => {
-        speak(fillMessage(message, { sec: 15, name: '測試', cc: nameOf(ccId) }, kind), sound, o);
+        speak(sampleOf(message, ccId, kind), sound, o);
     };
-    return { nameOf, rules, editing, addRule, patchRule, removeRule, voiceItems, preview, speak, making };
+    /** What the voice being chosen is tried with while nothing is typed. */
+    const tryHint = computed(() => sampleOf('', DEFAULT_CC_ID));
+    const tryVoice = (typed: string, windows = false) => speak([...typed.trim()].slice(0, TRY_MAX).join('') || tryHint.value, '', { choosing: true, windows });
+    return { nameOf, rules, editing, addRule, patchRule, removeRule, voiceItems, preview, speak, making, unread, tryHint, tryVoice };
 }

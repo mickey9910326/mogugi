@@ -60,7 +60,7 @@ export struct OsSpoken { voice: bool, say-name: bool, outside: bool, lead: strin
 export struct OsField { key: string, label: string, on: bool, open: bool, summary: string, font: OsSize, bg: OsBg, colors: [OsColor], preview: OsPreview }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsSection {
-    title: string, merge: int, faded: bool, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
+    title: string, merge: int, faded: bool, grouped: bool, cooldown: bool, look-only: bool, frame-on: bool, solo: bool, who: [string], blocks: [OsBlock], burst: [OsItem],
     preview: OsPreview, fields: [OsField], safe-room: OsSpoken, faith: OsSpoken,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -97,7 +97,7 @@ export struct OsVoiceModel { id: string, name: string, note: string, state: int,
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAiVoice {
     space: OsSpace, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, percent: int,
-    step: int, told: string, tone: int, button: string, complete: bool, can-generate: bool, error: string, making: bool,
+    step: int, told: string, tone: int, button: string, complete: bool, can-generate: bool, error: string, making: bool, try-hint: string, unread: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
@@ -116,6 +116,8 @@ export struct OsImport { open: bool, reset: bool, step: int, error: string, undo
 export global OverlayPage {
     /// Where the thing a link led to stands in the window; the page scrolls there once.
     in-out property <length> jump-to: -99999px;
+    /// What the player typed to try the voice with; kept until the window closes.
+    in-out property <string> try-text;
     in-out property <bool> panel-open;
     in-out property <bool> voice-open: true;
     in-out property <bool> space-open: true;
@@ -882,6 +884,7 @@ component Section inherits VerticalLayout {
             for it in root.s.burst: BurstItem { it: it; }
         }
         if !root.s.look-only && !root.s.solo: Label { text: "監測項目"; font-size: Theme.sm; font-weight: 600; height: 23px; }
+        if root.s.grouped && b.main: Dim { text: "多名隊友同時出現、到期或失效時只提醒一次，名字換成「全隊」或「兩人」。"; wrap: word-wrap; }
         if !root.s.look-only && b.items.length == 0: Dim { text: "還沒有監測項目"; }
         for it in b.items: Item { it: it; cooldown: root.s.cooldown; who: root.s.who; solo: root.s.solo; }
         if root.s.solo: Fold { owner: b.id; open: b.open; summary: b.summary; }
@@ -1197,7 +1200,7 @@ component VoiceModel inherits PickCard {
         alignment: space-between;
         if root.m.state == 0: VerticalLayout { alignment: center; Btn { small: true; text: root.m.size; clicked => { Act.pair("ovset.voiceModel", root.m.id, "download"); } } }
         if root.m.state == 1: Value { text: root.m.busy; color: Theme.accent; }
-        if root.m.state == 2: Value { text: "已下載"; color: Theme.ok; }
+        if root.m.state == 2: Value { text: root.m.size; color: Theme.ok; }
         if root.m.state == 2: ArmButton { fire => { Act.pair("ovset.voiceModel", root.m.id, "remove"); } }
     }
     if root.m.error != "": Dim { text: root.m.error; color: Theme.err; wrap: word-wrap; }
@@ -1229,6 +1232,26 @@ component Step inherits HorizontalLayout {
     }
 }
 
+/// Tries the voice being chosen, with a text of one's own.
+component TryRow inherits Row {
+    in property <OsAiVoice> v;
+    in property <bool> off;
+    function say() { if (!root.off && !root.v.making) { Act.text("ovset.tryVoice", OverlayPage.try-text); } }
+    name: "試聽";
+    Field {
+        width: 300px;
+        clearable: true;
+        value: OverlayPage.try-text;
+        placeholder: root.v.try-hint;
+        edited(t) => { OverlayPage.try-text = t; }
+        entered => { root.say(); }
+    }
+    VerticalLayout {
+        alignment: center;
+        Btn { small: true; text: root.v.making ? "準備中…" : "試聽"; enabled: !root.off && !root.v.making; clicked => { root.say(); } }
+    }
+}
+
 component AiVoice inherits VerticalLayout {
     in property <OsAiVoice> v;
     in property <int> rate;
@@ -1253,7 +1276,8 @@ component AiVoice inherits VerticalLayout {
             name: "語速";
             Slide { target: "rate"; value: root.rate; minimum: 12; maximum: 36; step: 1; shown: root.rate-text; }
         }
-        Row { Btn { small: true; text: root.v.making ? "準備中…" : "試聽"; enabled: !root.v.making && root.v.step != 1; clicked => { Act.run("ovset.tryVoice"); } } }
+        TryRow { v: root.v; off: root.v.step == 1; }
+        if root.v.unread: Row { Value { text: "這句有 AI 念不出的字，剛才用備用聲音念"; color: Theme.accent; } }
     }
     Step {
         n: 3;
@@ -1521,11 +1545,15 @@ component VoiceReminders inherits VerticalLayout {
                     placeholder: "自動（中文）";
                     picked(i) => { Act.int("ovset.voiceName", i + 1); }
                 }
-                if root.a.source == 1: Btn { small: true; text: "試聽"; clicked => { Act.run("ovset.tryVoice"); } }
+                if root.a.source == 2: VerticalLayout {
+                    alignment: center;
+                    Btn { small: true; text: "試聽"; clicked => { Act.text("ovset.tryBackup", OverlayPage.try-text); } }
+                }
             }
             if root.a.source == 2: Row { Value { text: "只有還沒生成或 AI 念不出的句子，才用這個 Windows 聲音念"; } }
             if root.a.source == 1: Row { name: "語速"; Slide { target: "rate"; value: root.a.rate; minimum: 12; maximum: 36; step: 1; shown: root.a.rate-text; } }
             if root.a.source == 1: Row { name: "音量"; Slide { target: "volume"; value: root.a.volume; step: 1; } }
+            if root.a.source == 1: TryRow { v: root.a.ai; }
             if root.a.source == 0: Dim { text: "不會念任何提醒，下面的設定會保留。"; wrap: word-wrap; }
         }
     }

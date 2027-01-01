@@ -296,7 +296,7 @@ export const overlay: TabSetup = active => {
             });
         };
         return {
-            title: COMPONENT_NAMES[section], merge: section !== 'ccSelf' && section !== 'ccParty' ? 0 : merged() ? 2 : 1, faded: section === 'ccSelf' && merged(), cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
+            title: COMPONENT_NAMES[section], merge: section !== 'ccSelf' && section !== 'ccParty' ? 0 : merged() ? 2 : 1, faded: section === 'ccSelf' && merged(), grouped: section === 'ccParty', cooldown: !cc, lookOnly: section === 'burst', who: labels(WHO),
             frameOn: section === 'burst' && frameOn('burst'), solo,
             fields: solo ? fieldViews() : [],
             preview: solo ? undefined : pagePreview(overlaySettings.value, section, blocks.map(f => previewFrame(f, COMPONENT_NAMES[section])), selfName()),
@@ -645,7 +645,7 @@ export const overlay: TabSetup = active => {
                 space: a.space.value, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
                 speaker: s.voice.ai.model === 'kokoro' ? SPEAKERS.findIndex(x => x.sid === s.voice.ai.sid) : -1,
                 pitch: s.voice.ai.pitch, names: s.voice.ai.names, percent: a.percent.value, step: a.step.value,
-                told: a.told.value.text, tone: a.told.value.tone, button: a.told.value.button, complete: a.complete.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
+                told: a.told.value.text, tone: a.told.value.tone, button: a.told.value.button, complete: a.complete.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value, tryHint: c.tryHint.value, unread: c.unread.value,
             } : undefined,
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({
@@ -873,7 +873,8 @@ export const overlay: TabSetup = active => {
             else a.pick(m.id);
         },
         voiceGenerate: () => { void ctx.value.ai?.generate(); },
-        tryVoice: () => ctx.value.alerts?.preview('', DEFAULT_CC_ID, 'countdown', '', { choosing: true }),
+        tryVoice: (text: string) => ctx.value.alerts?.tryVoice(text),
+        tryBackup: (text: string) => ctx.value.alerts?.tryVoice(text, true),
         lead: ([id, v]: [string, string]) => { if (isSpoken(id)) setLead(id, v); },
         tryRoomName: () => ctx.value.voice?.preview(ownerCharacterName.value || '玩家名稱', DEFAULT_CC_ID, 'countdown', '', { key: ROOM_NAME }),
         tryLead: (id: string) => {

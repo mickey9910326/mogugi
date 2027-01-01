@@ -249,6 +249,21 @@ describe('提醒', () => {
         expect(spoken).toEqual(['文15', '測試 戰場的序曲 剩 15 秒']);
     });
 
+    it('試聽 of the voice says what was typed, or the hint', () => {
+        const p = page();
+        p.tryVoice('  我自己的字 ');
+        p.tryVoice(' ');
+        p.tryVoice('長'.repeat(300));
+        expect(spoken).toEqual(['我自己的字', p.tryHint.value, '長'.repeat(100)]);
+    });
+
+    it('試聽 of the spare voice never waits for the AI', () => {
+        const p = page();
+        setVoice(v => { v.ai.on = true; });
+        p.tryVoice('備用', true);
+        expect([spoken, p.making.value]).toEqual([['備用'], false]);
+    });
+
     it('試聽 plays the sound of a rule', () => {
         const sounds: unknown[] = [];
         vi.stubGlobal('speechSynthesis', {

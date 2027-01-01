@@ -2,7 +2,8 @@
 import { LicenseRequiredError } from './configApi';
 import type { VoicePick } from './overlaySettings';
 
-export interface VoiceModelStatus { id: string; state: 'missing' | 'downloading' | 'unpacking' | 'ready'; got: number; size: number; error?: string }
+/** `size` of the download, `disk` once unpacked; in bytes. */
+export interface VoiceModelStatus { id: string; state: 'missing' | 'downloading' | 'unpacking' | 'ready'; got: number; size: number; disk: number; error?: string }
 /** `ready` of `total` files of the overlay exist; `windows` sentences have a word the model cannot read. */
 export interface VoiceStatus { models: VoiceModelStatus[]; ready: number; total: number; windows: number; working: boolean; held: boolean; error?: string; space: VoiceSpace }
 /** Bytes on disk, and the number of files made. */
