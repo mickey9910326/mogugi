@@ -132,6 +132,15 @@ function panelFirst(l: Layer, r: Rect, bg: string) {
 }
 
 /** Breaks a text into lines no wider than `max`; at least one letter each. */
+/**
+ * The widths of a name tag's texts in `room`: where it is short the note goes first, then the end of the name.
+ * `fixed` is all else in the tag, `gap` the space before the note.
+ */
+export function fitTag(room: number, fixed: number, name: number, note: number, gap: number, least: number): { name: number; note: number } {
+    if (fixed + name + gap + note <= room) return { name, note };
+    return { name: Math.min(name, Math.max(least, room - fixed)), note: 0 };
+}
+
 export function wrap(s: string, max: number, widthOf: (s: string) => number): string[] {
     const out: string[] = [];
     let line = '';

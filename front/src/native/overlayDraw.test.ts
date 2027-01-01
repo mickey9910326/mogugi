@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import type { TileVM } from '@/lib/overlayTiles';
-import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fontChanged, gridBox, orbsBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
+import { add, alertsBox, clusters, dpsBox, emptyLayer, fieldBox, fitTag, fontChanged, gridBox, orbsBox, panelColor, sweepPath, textWidth, tilesBox, wrap, type TileStyle } from './overlayDraw';
 
 // Every letter is half as wide as the text is high.
 beforeAll(() => { vi.stubGlobal('__host', { textWidth: (s: string) => s.length / 2, figureDrop: () => 0.1 }); });
@@ -14,6 +14,14 @@ const style: TileStyle = { px: 36, dim: 40, textPx: 12, highlight: { warn: '#ff0
 const opts = { title: '', textPx: 12, bg: 'rgba(1,2,3,0.5)', pad: 4, editing: false };
 const flow = (keys: string[], width: number, lifted: string[] = [], at: number | null = null) =>
     tilesBox(keys.map(k => ({ tile: tile(k), label: '' })), width, style, opts, lifted, at);
+
+it('shortens a name tag only where the next one is near', () => {
+    expect(fitTag(Infinity, 42, 60, 24, 6, 36)).toEqual({ name: 60, note: 24 });
+    expect(fitTag(110, 42, 60, 24, 6, 36)).toEqual({ name: 60, note: 0 });
+    expect(fitTag(93, 42, 60, 24, 6, 36)).toEqual({ name: 51, note: 0 });
+    expect(fitTag(20, 42, 60, 24, 6, 36)).toEqual({ name: 36, note: 0 });
+    expect(fitTag(20, 42, 24, 24, 6, 36)).toEqual({ name: 24, note: 0 });
+});
 
 describe('tiles', () => {
     it('wraps at the width of the frame', () => {
