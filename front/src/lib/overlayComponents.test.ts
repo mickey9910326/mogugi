@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { componentsOf, defaultLayoutOf, layoutOf } from './overlayComponents';
 import { defaultOverlaySettings } from './overlaySettings';
+import { miscLayouts } from './overlayFrames';
 import { dockedRect, rectOf, type Rect } from './overlayLayout';
 import type { OverlayLayout } from './overlayProtocol';
 
@@ -11,7 +12,7 @@ describe('layoutOf', () => {
         expect(layoutOf('cooldown', {})).toEqual({
             enabled: true, anchor: 'bl', x: 26, y: -38, width: 149, maxRows: 6, order: ['59005', '59143', '59123', '59163'],
         });
-        expect(layoutOf('alerts', undefined)).toEqual({ enabled: false, anchor: 'tr', x: -765, y: 33, width: 320, maxRows: 4 });
+        expect(layoutOf('alerts', undefined)).toEqual({ enabled: false, anchor: 'tr', x: -672, y: 301, width: 320, maxRows: 4 });
     });
     it('returns the stored layout when present', () => {
         const stored: OverlayLayout = { enabled: false, anchor: 'br', x: 5, y: 6, width: 100, maxRows: 2 };
@@ -41,10 +42,10 @@ describe('componentsOf', () => {
         ]);
         expect(COMPONENTS[1]).toMatchObject({ section: 'ccBoss' });
         expect(COMPONENTS[0].defaultLayout).toEqual({ enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 });
-        expect(COMPONENTS[1].defaultLayout).toEqual({ enabled: false, anchor: 'tl', x: 249, y: 107, width: 300, maxRows: 1 });
+        expect(COMPONENTS[1].defaultLayout).toEqual({ enabled: true, anchor: 'tl', x: 184, y: 116, width: 300, maxRows: 1 });
         expect(COMPONENTS[2].defaultLayout.dock).toBeUndefined();
         expect(COMPONENTS[4].defaultLayout).toMatchObject({ anchor: 'bl', x: 26, y: -38, width: 149 });
-        expect(COMPONENTS[5].defaultLayout).toMatchObject({ enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1 });
+        expect(COMPONENTS[5].defaultLayout).toMatchObject({ enabled: true, anchor: 'tr', x: -726, y: 185, width: 265, maxRows: 1 });
         expect(defaultLayoutOf('misc')).toEqual({ enabled: true, anchor: 'center', x: -128, y: -309, width: 120, maxRows: 1 });
     });
 
@@ -77,10 +78,10 @@ describe('componentsOf', () => {
     });
 
     // One-row panels are about 50px tall, an alert row 30px, the rest 200px.
-    it('enabled default layouts do not overlap in 1280x720', () => {
-        const H: Record<string, number> = { ccBoss: 50, ccSelf: 50, ccParty: 50, burst: 50, cooldown: 50, alerts: 30, rocks: 140, orbs: 140 };
+    it('enabled default layouts do not overlap on a full HD screen', () => {
+        const H: Record<string, number> = { ccBoss: 69, ccSelf: 69, ccParty: 400, burst: 66, cooldown: 50, alerts: 30, rocks: 140, orbs: 140 };
         const h = (id: string) => H[id] ?? 200;
-        const vp = { w: 1280, h: 720 };
+        const vp = { w: 1920, h: 1080 };
         const byId: Record<string, Rect> = {};
         // Disabled sections are hidden by default, so they may share a spot.
         const shown = COMPONENTS.filter(c => c.defaultLayout.enabled);
@@ -88,12 +89,17 @@ describe('componentsOf', () => {
             const l = c.defaultLayout;
             byId[c.id] = l.dock ? dockedRect(byId[l.dock], l, h(c.id), vp) : rectOf(l, h(c.id), vp);
         }
-        const rects = shown.map(c => byId[c.id]);
+        const misc = miscLayouts(S, {});
+        for (const [id, l] of Object.entries(misc)) byId[id] = rectOf(l, 70, vp);
+        // The row may reach into the wide frame of 自身 CC, whose icons end well before it.
+        byId.ccSelf.w = 300;
+        const ids = Object.keys(byId), rects = ids.map(id => byId[id]);
+        expect(ids).toEqual(expect.arrayContaining(['misc-428', 'misc-907622', 'misc-952407']));
         for (let i = 0; i < rects.length; i++) {
             for (let j = i + 1; j < rects.length; j++) {
                 const a = rects[i], b = rects[j];
                 const overlap = a.l < b.l + b.w && b.l < a.l + a.w && a.t < b.t + b.h && b.t < a.t + a.h;
-                expect(overlap, `${shown[i].id} vs ${shown[j].id}`).toBe(false);
+                expect(overlap, `${ids[i]} vs ${ids[j]}`).toBe(false);
             }
         }
     });

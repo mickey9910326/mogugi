@@ -82,7 +82,7 @@ describe('the CC picker', () => {
         p.openPicker({ mode: 'add' });
         expect([1164, 999].map(p.picker.value!.markOf)).toEqual(['added', '']);
         p.onPick(999);
-        expect(ids('ccBoss')).toEqual([1164, 1165, 1166, 323, 999]);
+        expect(ids('ccBoss')).toEqual([1164, 1165, 1166, 323, 1122, 1161, 999]);
         expect(item('ccBoss', 999)).toMatchObject({ label: '測試狀態', ids: [999] });
         expect(p.picker.value).toBeNull();
         expect(p.openId.value).toBe(999);
@@ -182,9 +182,9 @@ describe('frame blocks', () => {
         const [main, group] = p.blocks.value;
         p.onLook('ccParty-g1', { ...group.look, titleText: '輔助' });
         expect(lastFrame()).toMatchObject({ n: 1, name: '輔助', look: null });
-        expect(settings.value.ccParty.look.title).toBe(false);
-        p.onLook('ccParty', { ...main.look, title: true });
         expect(settings.value.ccParty.look.title).toBe(true);
+        p.onLook('ccParty', { ...main.look, title: false });
+        expect(settings.value.ccParty.look.title).toBe(false);
     });
 
     it('burst shows its pulled frames too', () => {

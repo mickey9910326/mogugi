@@ -142,11 +142,14 @@ const cc = (id: number, label: string, o: Partial<CcItem> = {}): CcItem => ({
 
 export function defaultCcSection(id: CcSectionId): CcSection {
     const look: CcLook = { size: 'm', px: 36, text: 'm', tpx: 12, names: 'label', dim: 40, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' };
+    const tell = (): CcNotice => ({ ...emptyNotice(), text: true, voice: true });
+    const song = { notices: { warn: tell() }, warnAt: [25] };
     switch (id) {
         case 'ccBoss':
-            return { look, items: [
+            return { look: { ...look, title: true }, items: [
                 cc(1164, '減物保'), cc(1165, '減魔保'), cc(1166, '增傷'),
                 cc(323, '憤衝', { icon: { kind: 'skill', id: 20018 }, arcana: [1] }),
+                cc(1122, '槍手之眼', { arcana: [7] }), cc(1161, '弦音編織', { arcana: [9] }),
             ] };
         case 'ccSelf':
             return { look: { ...look, title: true }, items: [
@@ -156,23 +159,27 @@ export function defaultCcSection(id: CcSectionId): CcSection {
                 cc(63, '攻水', { arcana: [1, 4, 5, 6, 7, 9, 10] }),
                 cc(1121, '魔法攻擊力強', { arcana: [3] }), cc(1150, '鍊金術傷害增', { arcana: [8] }),
                 cc(1225, '倉鼠'),
+                cc(1120, '賦予自然力', { arcana: [1] }), cc(1123, '鍊合轉換', { arcana: [7] }), cc(1145, '觸媒效應', { arcana: [8] }),
+                cc(1174, '絕對狂怒', { arcana: [10] }), cc(1221, '疾風貫穿', { arcana: [10] }),
             ] };
         case 'ccParty':
-            return { look: { ...look, names: 'member', arrange: 'byMember' }, items: [
-                cc(680, '戰場', { renew: TUAN_CC, mateArcana: [1, 4, 5, 6, 9, 10] }),
-                cc(192, '活潑', { renew: TUAN_CC, mateArcana: [2, 3, 8] }),
-                cc(193, '進行'),
+            return { look: { ...look, names: 'member', title: true, arrange: 'byMember' }, items: [
+                cc(680, '戰場', { renew: TUAN_CC, mateArcana: [1, 4, 5, 6, 7, 9, 10], ...song }),
+                cc(192, '活潑', { renew: TUAN_CC, mateArcana: [2, 3, 8], ...song }),
+                cc(193, '進行', { renew: TUAN_CC, ...song }),
                 cc(63, '攻水', { mateArcana: [1, 4, 5, 6, 7, 8, 9, 10] }),
                 cc(1121, '攻水', { mateArcana: [3] }), cc(1150, '攻水', { mateArcana: [8] }),
                 cc(476, '銳貫', { ids: [476, 511], icon: { kind: 'cc', id: 511 }, mateArcana: [1, 3, 4, 5, 6, 7, 8, 9, 10] }),
-                cc(1120, '自然力', { mateArcana: [1] }), cc(1122, '槍眼', { mateArcana: [7], warnSec: 10 }),
+                cc(1120, '自然力', { mateArcana: [1] }),
                 cc(1225, '倉鼠', { mateArcana: [1, 3, 4, 5, 6, 7, 8, 9, 10] }),
+                cc(1123, '鍊合轉換', { mateArcana: [7] }), cc(1145, '觸媒效應', { mateArcana: [7, 8] }),
+                cc(1174, '絕對狂怒'), cc(1221, '疾風貫穿'), cc(471, '娃娃同行獎勵', { icon: { kind: 'cc', id: 261 } }),
             ] };
         case 'misc':
             return { look: { ...look, size: 'l' }, items: [
                 cc(FAITH_ITEM, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
                 cc(SAFE_ROOM_ITEM, '安全屋', { icon: { kind: 'cc', id: 694 }, warnSec: 10, goneHl: false }),
-                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'cc', id: 16 }, warnSec: 5, goneHl: false }),
+                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'cc', id: 16 }, warnSec: 5, goneHl: false, notices: { warn: tell() } }),
             ] };
         case 'burst':
             return { look: { ...look, size: 'c', px: 52, dim: 100 }, items: [
@@ -187,7 +194,7 @@ export function defaultCooldownSection(): CooldownSection {
     const it = (skillId: number, cooldownSec: number, ccId: number): CooldownItem =>
         ({ ...defaultCooldownItem(skillId), cooldownSec, ccId });
     return {
-        look: { size: 'm', px: 36, text: 'm', tpx: 12, names: true, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' },
+        look: { size: 'm', px: 36, text: 'm', tpx: 12, names: true, bg: null, title: true, titleText: '', arrange: 'flow', gap: 'keep' },
         items: [it(59005, 180, 803), it(59143, 60, 0), it(59123, 30, 0), it(59163, 45, 0)],
     };
 }
@@ -414,7 +421,7 @@ export function normalizeCooldownLook(l: unknown, d: CooldownLook): CooldownLook
         tpx: int(r.tpx, d.tpx, 9, 24),
         names: bool(r.names, d.names),
         bg: bg(r.bg, null),
-        title: bool(r.title, false),
+        title: bool(r.title, d.title),
         titleText: cleanTitleText(r.titleText),
         arrange: arrange(r.arrange, d.arrange),
         gap: gapMode(r.gap),
@@ -424,8 +431,7 @@ export function normalizeCooldownLook(l: unknown, d: CooldownLook): CooldownLook
 /** The look of a mechanic drawn without icons. A null bg follows the general background. */
 export type FieldLook = Pick<DpsLook, 'font' | 'fpx' | 'bg'>;
 export const defaultFieldLook = (): FieldLook => ({ font: 'm', fpx: 14, bg: null });
-export function normalizeFieldLook(v: unknown): FieldLook {
-    const d = defaultFieldLook();
+export function normalizeFieldLook(v: unknown, d = defaultFieldLook()): FieldLook {
     const r = rec(v);
     return { font: size(r.font, d.font), fpx: int(r.fpx, d.fpx, 10, 40), bg: bg(r.bg, null) };
 }
@@ -434,11 +440,11 @@ export function normalizeFieldLook(v: unknown): FieldLook {
 export type OrbColor = 'text' | 'clock' | 'bar';
 export type OrbsLook = FieldLook & Record<OrbColor, string>;
 export const ORB_COLORS: Record<OrbColor, string> = { text: '#ffffff', clock: '#e0b040', bar: '#c0392b' };
-export const defaultOrbsLook = (): OrbsLook => ({ ...defaultFieldLook(), ...ORB_COLORS });
+export const defaultOrbsLook = (): OrbsLook => ({ ...defaultFieldLook(), font: 'l', ...ORB_COLORS });
 export function normalizeOrbsLook(v: unknown): OrbsLook {
     const r = rec(v);
     return {
-        ...normalizeFieldLook(v),
+        ...normalizeFieldLook(v, defaultOrbsLook()),
         text: color(r.text, ORB_COLORS.text), clock: color(r.clock, ORB_COLORS.clock), bar: color(r.bar, ORB_COLORS.bar),
     };
 }

@@ -66,7 +66,7 @@ export interface VoicePick { model: VoiceModel; sid: number; pitch: number; rate
 export interface OwnVoice { rate?: number; volume?: number }
 /** `own`: by the key of the reminder; local to this machine. */
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean; ai: AiVoice; own?: Record<string, OwnVoice> }
-export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false, made: null });
+export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'matcha', sid: 4, pitch: 0, names: true, made: null });
 export const pickedVoice = (v: VoiceSettings): VoicePick => ({ model: v.ai.model, sid: v.ai.model === 'kokoro' ? v.ai.sid : 0, pitch: v.ai.pitch, rate: v.rate });
 export const sameVoice = (a: VoicePick | null, b: VoicePick) => !!a && a.model === b.model && a.sid === b.sid && a.pitch === b.pitch && a.rate === b.rate;
 
@@ -140,8 +140,8 @@ export function defaultOverlaySettings(): OverlaySettings {
         dpsLook: defaultDpsLook(),
         alerts: { opacity: 60, bg: DEFAULT_BG, fontSize: 'm', fpx: 14, color: DEFAULT_ALERT_COLOR, keep: 5 },
         rules: [],
-        voice: { voiceName: '', rate: 1.2, volume: 100, muted: false, ai: defaultAiVoice() },
-        mechanics: { safeRoom: { voice: true, lead: 10, sound: '', sayName: false }, faith: { voice: true, lead: 10, sound: '', outside: true }, rocks: defaultFieldLook(), orbs: defaultOrbsLook() },
+        voice: { voiceName: '', rate: 1.2, volume: 100, muted: true, ai: defaultAiVoice() },
+        mechanics: { safeRoom: { voice: true, lead: 10, sound: '', sayName: false }, faith: { voice: true, lead: 10, sound: '', outside: false }, rocks: defaultFieldLook(), orbs: defaultOrbsLook() },
         members: [],
     };
 }

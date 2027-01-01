@@ -1,7 +1,7 @@
 import { groupIdsOf, groupMembers } from './overlayGroups';
 import type { ComponentId, OverlayLayout, OverlayState } from './overlayProtocol';
 import type { OverlaySettings } from './overlaySettings';
-import { itemKey, unitId, type CcItem, type CooldownItem, type SectionId } from './overlaySections';
+import { BALL_ITEM, defaultCcSection, FAITH_ITEM, itemKey, SAFE_ROOM_ITEM, unitId, type CcItem, type CcLook, type CooldownItem, type SectionId } from './overlaySections';
 
 export type ComponentKind = 'dps' | 'section' | 'unit' | 'group' | 'alerts' | 'rocks' | 'orbs';
 
@@ -35,22 +35,30 @@ export const COMPONENT_NAMES: Record<SectionId | FixedId, string> = {
 type FixedId = 'dps' | 'alerts' | 'rocks' | 'orbs';
 const FIXED: Record<FixedId, OverlayLayout> = {
     dps: { enabled: true, anchor: 'tr', x: -24, y: 24, width: 355, maxRows: 8 },
-    alerts: { enabled: false, anchor: 'tr', x: -765, y: 33, width: 320, maxRows: 4 },
-    rocks: { enabled: true, anchor: 'center', x: 330, y: -60, width: 200, maxRows: 1 },
-    orbs: { enabled: true, anchor: 'center', x: 330, y: 90, width: 220, maxRows: 1 },
+    alerts: { enabled: false, anchor: 'tr', x: -672, y: 301, width: 320, maxRows: 4 },
+    rocks: { enabled: false, anchor: 'center', x: 330, y: -60, width: 200, maxRows: 1 },
+    orbs: { enabled: true, anchor: 'center', x: 364, y: 90, width: 267, maxRows: 1 },
 };
 const isFixedId = (id: ComponentId): id is FixedId => Object.hasOwn(FIXED, id);
 
+/** A 雜項 frame in the row at the top; from the right, so the row keeps clear of the lists on the left of a narrow screen. */
+const misc = (n: number, x: number, width: number, names: CcLook['names']): OverlayLayout => ({
+    enabled: true, anchor: 'tr', x, y: 185, width, maxRows: 1,
+    frame: JSON.stringify({ n, name: '', titleOn: false, look: { ...defaultCcSection('misc').look, size: 'xl', names } }),
+});
 const PRESET: Record<string, OverlayLayout> = {
-    ccBoss: { enabled: false, anchor: 'tl', x: 249, y: 107, width: 300, maxRows: 1 },
-    ccSelf: { enabled: true, anchor: 'tl', x: 249, y: 232, width: 300, maxRows: 1 },
+    ccBoss: { enabled: true, anchor: 'tl', x: 184, y: 116, width: 300, maxRows: 1 },
+    ccSelf: { enabled: true, anchor: 'tl', x: 184, y: 234, width: 583, maxRows: 1 },
     ccParty: {
-        enabled: true, anchor: 'bl', x: 26, y: -175, width: 300, maxRows: 8,
-        order: ['680', '192', '193', '1225', '1150', '1121', '63', '476', '1120', '1122'],
+        enabled: true, anchor: 'tl', x: 184, y: 387, width: 582, maxRows: 8,
+        order: ['680', '192', '193', '63', '1121', '1150', '476', '471', '1225', '1120', '1123', '1145', '1174', '1221'],
     },
-    burst: { enabled: false, anchor: 'tr', x: -966, y: 122, width: 120, maxRows: 1, order: ['900206', '900207', '516', '803'] },
+    burst: { enabled: true, anchor: 'tr', x: -726, y: 185, width: 265, maxRows: 1, order: ['900206', '900207', '516', '803'] },
     cooldown: { enabled: true, anchor: 'bl', x: 26, y: -38, width: 149, maxRows: 6, order: ['59005', '59143', '59123', '59163'] },
     misc: { enabled: true, anchor: 'center', x: -128, y: -309, width: 120, maxRows: 1 },
+    [unitId('misc', `${FAITH_ITEM}`)]: misc(1, -1383, 48, 'label'),
+    [unitId('misc', `${SAFE_ROOM_ITEM}`)]: misc(2, -1244, 56, 'none'),
+    [unitId('misc', `${BALL_ITEM}`)]: misc(3, -1139, 56, 'label'),
 };
 const UNIT: OverlayLayout = { enabled: true, anchor: 'tl', x: 0, y: 0, width: 120, maxRows: 1 };
 /** An id with no preset starts in the middle of the screen, where it is easy to find. */

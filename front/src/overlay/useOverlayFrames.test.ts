@@ -29,7 +29,7 @@ vi.mock('@/lib/iconFallback', () => ({ installIconFallback: () => () => {} }));
 import { actorManager, condNameMap, dcManager } from '@/store';
 import type { eventBase } from '@/protocols';
 import { stageSize, TestStage } from './testStage';
-import { appear, hit, cc, party as partyOf, BOSS_RACE } from './testSupport';
+import { appear, hit, cc, party as partyOf, testSettings, BOSS_RACE } from './testSupport';
 import { defaultCcSection } from '@/lib/overlaySections';
 
 const fire = (name: string, data: unknown) => {
@@ -41,7 +41,7 @@ const L = (anchor: string, x: number, y: number, width: number, maxRows: number,
 const BASE_LAYOUT: Record<string, unknown> = {
     dps: L('tr', -24, 24, 260, 8), ccBoss: L('tl', 24, 24, 300, 1), ccSelf: L('tl', 0, 0, 300, 1, 'ccBoss'),
     ccParty: L('tl', 0, 0, 300, 1, 'ccSelf'), cooldown: L('tl', 340, 24, 140, 3), burst: L('center', 0, -70, 120, 1),
-    misc: L('center', 0, 100, 120, 1), alerts: L('center', 0, -170, 320, 4),
+    rocks: L('center', 330, -60, 200, 1), misc: L('center', 0, 100, 120, 1), alerts: L('center', 0, -170, 320, 4),
 };
 const state = (locked: boolean, layout: Record<string, unknown> = {}) => ({ locked, hotkey: 'Ctrl+Alt+L', hotkeyError: '', licensed: true, elevated: true, elevateError: '', hidden: false, visibleHotkey: 'Ctrl+Alt+O', visibleHotkeyError: '', layout: { ...BASE_LAYOUT, ...layout }, gameFound: true });
 let w: VueWrapper | null = null;
@@ -62,7 +62,7 @@ const ptr = (x: number, y: number, extra: Record<string, unknown> = {}) => ({ cl
 async function mountStage() {
     w = mount(TestStage, { attachTo: document.body });
     await flushPromises();
-    fire('overlay:settings', {});
+    fire('overlay:settings', testSettings());
 }
 const tick = async (ms = 500) => { await vi.advanceTimersByTimeAsync(ms); await nextTick(); };
 
@@ -338,7 +338,7 @@ describe('useOverlayFrames', () => {
         it('the section title shows only when the look turns it on, on groups too', async () => {
             await mountStage();
             fire('overlay:state', state(false, { 'ccBoss-g1': { ...UNIT, order: ['1164', '1165'] }, 'ccBoss-1166': UNIT }));
-            fire('overlay:settings', { ccSelf: { look: { title: false } } });
+            fire('overlay:settings', { ccBoss: { look: { title: false } }, ccSelf: { look: { title: false } } });
             await nextTick();
             expect(['ccBoss', 'ccSelf', 'ccBoss-g1'].map(title)).toEqual(['', '', '']);
             fire('overlay:settings', { ccBoss: { look: { title: true } }, ccSelf: { look: { title: false } } });
@@ -783,7 +783,7 @@ describe('useOverlayFrames', () => {
         const s = sets();
         expect(s.map(x => x.id)).toEqual(['dps', 'ccBoss', 'ccSelf', 'ccParty', 'cooldown', 'burst', 'alerts', 'rocks', 'orbs', 'misc-428', 'misc-907622', 'misc-952407']);
         expect(removes()).toEqual(['cooldown-59005']);
-        expect(s[1].layout).toEqual({ enabled: false, anchor: 'tl', x: 249, y: 107, width: 300, maxRows: 1 });
+        expect(s[1].layout).toEqual({ enabled: false, anchor: 'tl', x: 184, y: 116, width: 300, maxRows: 1 });
         expect(s[2].layout.dock ?? '').toBe('');
         expect(s[0].layout).toMatchObject({ enabled: true, anchor: 'tr' });
     });

@@ -34,9 +34,9 @@ vi.mock('@/lib/iconFallback', () => ({ installIconFallback: () => () => {} }));
 import { actorManager, dcManager, ownerCharacterName, tuairim } from '@/store';
 import { applyAlerts, useOverlayData, type AlertItem, type OverlayData } from './useOverlayData';
 import type { AlertFire } from '@/lib/alertRules';
-import { defaultOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
+import type { AlertRule } from '@/lib/overlaySettings';
 import { OV } from '@/lib/overlayProtocol';
-import { appear, hit, cc, party, BOSS_RACE } from './testSupport';
+import { appear, hit, cc, party, testSettings, BOSS_RACE } from './testSupport';
 import { overlayWants } from '@/lib/overlayEvents';
 import { BALL_ITEM, emptyNotice, type SectionId } from '@/lib/overlaySections';
 import { eventIdEntityDown, type eventBase } from '@/protocols';
@@ -50,7 +50,9 @@ const prepareMock = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => ({ clips:
 vi.mock('@/lib/voiceApi', async real => ({ ...await real<object>(), prepareVoice: prepareMock }));
 vi.mock('./speechQueue', () => ({ createSpeechQueue: () => speechMock }));
 
-const fire = (name: string, data: unknown) => (bridge.handlers.get(name) ?? []).forEach(h => h(data));
+// mogugi ships muted; here the voice is heard unless a test says otherwise.
+const heard = (d: { voice?: object }) => ({ ...d, voice: { muted: false, ...d.voice } });
+const fire = (name: string, data: unknown) => (bridge.handlers.get(name) ?? []).forEach(h => h(name === OV.settings ? heard(data as object) : data));
 let w: VueWrapper | null = null;
 let data: OverlayData;
 const tilesOf = (sec: SectionId, key: string) => data.tiles.value[sec]?.get(key) ?? [];
@@ -59,6 +61,7 @@ const tilesJson = () => JSON.parse(JSON.stringify(Object.entries(data.tiles.valu
 async function mountHook() {
     w = mount(defineComponent({ setup() { data = useOverlayData(); return () => h('div'); } }));
     await flushPromises();
+    fire(OV.settings, testSettings());
 }
 const tick = async (ms = 500) => { await vi.advanceTimersByTimeAsync(ms); await nextTick(); };
 
@@ -98,13 +101,13 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
         const spy = vi.spyOn(Date, 'now');
         const runs = async (ms: number) => { spy.mockClear(); await tick(ms); return spy.mock.calls.length; };
         const slow = await runs(1000);
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         s.general.tenths = true;
         fire(OV.settings, s);
         await nextTick();
         const fast = await runs(1000);
         expect(fast / slow).toBeCloseTo(2.5, 5);
-        fire(OV.settings, defaultOverlaySettings());
+        fire(OV.settings, testSettings());
         await nextTick();
         expect(await runs(1000)).toBe(slow);
         spy.mockRestore();
@@ -662,7 +665,7 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
 
         it('演奏中 follows its own flag, not 整體', async () => {
             const now = await setup();
-            const s = defaultOverlaySettings();
+            const s = testSettings();
             s.members = [member('n:p1', { all: false }), member('n:p2', { playing: false })];
             fire(OV.settings, s);
             for (const Id of ['p1', 'p2']) {
@@ -888,7 +891,7 @@ describe('useOverlayData, casts and mechanics', () => {
     const room = () => tilesOf('misc', '907622');
     const me = (At: number) => ev({ EventId: 14, At, Id: 'me', Name: 'Me' });
     const burstOn = () => {
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         for (const i of s.burst.items) i.enabled = true;
         fire(OV.settings, s);
     };
@@ -926,7 +929,7 @@ describe('useOverlayData, casts and mechanics', () => {
         sessionMock.inDungeon.value = true;
         await tick(250);
         for (const id of ['516', '900206', '803', '900207']) expect(tilesOf('burst', id)).toMatchObject([{ state: 'gone', tone: '#8a93a0' }]);
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         Object.assign(s.burst.items.find(i => i.id === 900207)!, { tones: { cast: '#112233' } });
         s.burst.items.find(i => i.id === 516)!.noneOff = true;
         fire(OV.settings, s);
@@ -968,7 +971,7 @@ describe('useOverlayData, casts and mechanics', () => {
 
     it.each([true, false])('lights 安全屋 up as it comes to a player, without the name (voice: %s)', async sayName => {
         await mountHook();
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: false, sayName };
         fire(OV.settings, s);
         sessionMock.inDungeon.value = true;
@@ -1011,7 +1014,7 @@ describe('useOverlayData, casts and mechanics', () => {
         cc('me', 428, now + 4, now + 34);
         await tick(250);
         expect(faith()).toMatchObject([{ sec: '', label: '觸發中', hl: true }]);
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         s.mechanics.faith.outside = false;
         fire(OV.settings, s);
         await tick(250);
@@ -1025,7 +1028,7 @@ describe('useOverlayData, casts and mechanics', () => {
 
     it('speaks 安全屋 with its 雜項 item off', async () => {
         await mountHook();
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         s.misc.items.find(i => i.id === 907622)!.enabled = false;
         fire(OV.settings, s);
         sessionMock.inDungeon.value = true;
@@ -1079,7 +1082,7 @@ describe('useOverlayData, casts and mechanics', () => {
 
     it('tells a ball as it comes and as its time runs out, until it bursts', async () => {
         await mountHook();
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         const both = { ...emptyNotice(), text: true, voice: true };
         s.misc.items.find(i => i.id === BALL_ITEM)!.notices = { appear: both, warn: { ...both, voiceMessage: '剩 {次數} 下' } };
         fire(OV.settings, s);
@@ -1106,7 +1109,7 @@ describe('useOverlayData, casts and mechanics', () => {
 
     it('makes sentences in the first 30 s of a room, also with its boss there', async () => {
         await mountHook();
-        const s = defaultOverlaySettings();
+        const s = testSettings();
         s.voice.ai.on = true;
         fire(OV.settings, s);
         sessionMock.inDungeon.value = true;

@@ -79,7 +79,7 @@ describe('new settings', () => {
         expect(d.scale).toBe(100);
         expect(d.alerts).toEqual({ opacity: 60, bg: '#0e1013', fontSize: 'm', fpx: 14, color: '#ffffff', keep: 5 });
         expect(d.rules).toEqual([]);
-        expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: false, ai: defaultAiVoice() });
+        expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: true, ai: defaultAiVoice() });
     });
     it('ignores a legacy cc.cooldown', () => {
         const n = normalizeOverlaySettings({ cc: { cooldown: false } });
@@ -251,18 +251,18 @@ describe('alert rule extras', () => {
 describe('mechanics', () => {
     it('rocks and orbs keep a valid look and drop the rest', () => {
         const n = (orbs: object) => normalizeOverlaySettings({ mechanics: { orbs } }).mechanics;
-        expect(n({}).orbs).toEqual({ font: 'm', fpx: 14, bg: null, ...ORB_COLORS });
+        expect(n({}).orbs).toEqual({ font: 'l', fpx: 14, bg: null, ...ORB_COLORS });
         expect(n({ text: '#AABBCC', bar: 'red' }).orbs).toMatchObject({ text: '#aabbcc', bar: ORB_COLORS.bar });
         const look = { font: 'c', fpx: 18, bg: { color: '#112233', alpha: 60 } };
         expect(n(look).orbs).toMatchObject(look);
         expect(n(look).rocks.bg).toBeNull();
-        expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'm', fpx: 40, bg: null, ...ORB_COLORS });
+        expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'l', fpx: 40, bg: null, ...ORB_COLORS });
     });
 
     it('信念 defaults and bounds', () => {
         const n = (faith: object) => normalizeOverlaySettings({ mechanics: { faith } }).mechanics.faith;
-        expect(n({})).toEqual({ voice: true, lead: 10, sound: '', outside: true });
-        expect(n({ voice: false, lead: 99, sound: 'C:/a.wav', outside: false })).toEqual({ voice: false, lead: 60, sound: 'C:/a.wav', outside: false });
+        expect(n({})).toEqual({ voice: true, lead: 10, sound: '', outside: false });
+        expect(n({ voice: false, lead: 99, sound: 'C:/a.wav', outside: true })).toEqual({ voice: false, lead: 60, sound: 'C:/a.wav', outside: true });
     });
 
     const d = { voice: true, lead: 10, sound: '', sayName: false };

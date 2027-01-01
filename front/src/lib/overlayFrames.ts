@@ -64,6 +64,8 @@ export function miscLayouts(s: OverlaySettings, layouts: Layouts): Record<Compon
         const id = unitId('misc', itemKey(it));
         if (layouts[id]) continue;
         const home = layouts[frameOfKey('misc', itemKey(it), layouts)];
+        const preset = defaultLayoutOf(id);
+        if (!home && preset.frame) { out[id] = { ...preset }; taken.push(out[id]); continue; }
         const { anchor, x: left, y } = home && !home.dock ? home : defaultLayoutOf('misc');
         const step = anchor === 'tr' || anchor === 'br' ? -MISC_STEP : MISC_STEP;
         let x = left;

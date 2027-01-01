@@ -1,20 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createVoiceClips, voiceTexts, type VoiceNames } from './voiceClips';
 import { GROUP_NAMES } from '@/lib/partyNotices';
-import { defaultOverlaySettings, pickedVoice, type AlertRule } from '@/lib/overlaySettings';
+import { pickedVoice, type AlertRule } from '@/lib/overlaySettings';
+import { testSettings } from './testSupport';
 import { defaultCooldownItem, BALL_ITEM, emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
 
 const names: VoiceNames = { own: '我', mates: ['甲', '乙'], ccNameOf: id => `狀態${id}`, itemNameOf: it => `狀態${it.id}`, skillNameOf: id => `技能${id}` };
-const textsOf = (s: ReturnType<typeof defaultOverlaySettings>) => voiceTexts(s, names).map(x => x.text);
+const textsOf = (s: ReturnType<typeof testSettings>) => voiceTexts(s, names).map(x => x.text);
 const quiet = () => {
-    const s = defaultOverlaySettings();
+    const s = testSettings();
     for (const sec of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) s[sec].items = [];
     s.mechanics.safeRoom.voice = false;
     s.mechanics.faith.voice = false;
     return s;
 };
 const spoken = (o: Partial<CcItem> = {}): CcItem => ({
-    ...defaultOverlaySettings().ccSelf.items[0], id: 7, ids: [7], enabled: true, label: '',
+    ...testSettings().ccSelf.items[0], id: 7, ids: [7], enabled: true, label: '',
     notices: { appear: { ...emptyNotice(), voice: true } }, ...o,
 });
 const rule = (o: Partial<AlertRule>): AlertRule => ({
@@ -115,7 +116,7 @@ describe('voiceTexts', () => {
 });
 
 describe('createVoiceClips', () => {
-    const voice = (on: boolean) => { const v = defaultOverlaySettings().voice; v.ai.on = on; return v; };
+    const voice = (on: boolean) => { const v = testSettings().voice; v.ai.on = on; return v; };
 
     it('asks until every sentence has its file, then only after a change', async () => {
         const prepare = vi.fn().mockResolvedValueOnce({ clips: [{ file: 'a.wav' }], left: 1, ready: true })

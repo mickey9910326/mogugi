@@ -8,20 +8,20 @@ import {
 describe('defaults', () => {
     it('ccBoss items', () => {
         const s = defaultCcSection('ccBoss');
-        expect(s.items.map(i => [i.id, i.label])).toEqual([[1164, '減物保'], [1165, '減魔保'], [1166, '增傷'], [323, '憤衝']]);
+        expect(s.items.map(i => [i.id, i.label])).toEqual([[1164, '減物保'], [1165, '減魔保'], [1166, '增傷'], [323, '憤衝'], [1122, '槍手之眼'], [1161, '弦音編織']]);
         expect(s.items[3].icon).toEqual({ kind: 'skill', id: 20018 });
-        expect(s.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: 'label', dim: 40, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
+        expect(s.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: 'label', dim: 40, bg: null, title: true, titleText: '', arrange: 'flow', gap: 'keep' });
     });
     it('ccSelf and ccParty', () => {
         const s = defaultCcSection('ccSelf');
-        expect(s.items.map(i => i.id)).toEqual([680, 192, 193, 476, 63, 1121, 1150, 1225]);
+        expect(s.items.map(i => i.id)).toEqual([680, 192, 193, 476, 63, 1121, 1150, 1225, 1120, 1123, 1145, 1174, 1221]);
         expect(s.look.title).toBe(true);
         const g = s.items[3];
         expect(g.ids).toEqual([476, 511]);
         expect(g.warnSec).toBe(15);
         expect(s.items[0].renew).toBe(1124);
         expect(defaultCcSection('ccParty').look.names).toBe('member');
-        expect(defaultCcSection('ccParty').items.map(i => i.id)).toEqual([680, 192, 193, 63, 1121, 1150, 476, 1120, 1122, 1225]);
+        expect(defaultCcSection('ccParty').items.map(i => i.id)).toEqual([680, 192, 193, 63, 1121, 1150, 476, 1120, 1225, 1123, 1145, 1174, 1221, 471]);
     });
     it('burst', () => {
         const s = defaultCcSection('burst');
@@ -32,7 +32,7 @@ describe('defaults', () => {
         const c = defaultCooldownSection();
         expect(c.items.map(i => [i.skillId, i.cooldownSec, i.ccId, i.who])).toEqual([
             [59005, 180, 803, 'party'], [59143, 60, 0, 'party'], [59123, 30, 0, 'party'], [59163, 45, 0, 'party']]);
-        expect(c.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: true, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
+        expect(c.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: true, bg: null, title: true, titleText: '', arrange: 'flow', gap: 'keep' });
         expect(defaultDpsLook().top).toEqual({ boss: true, hpPct: true, hpLeft: false, time: true, partyDps: true });
         expect(defaultDpsLook().bg).toEqual({ color: '#0e1013', alpha: 25 });
         expect(defaultGeneral()).toEqual({ bg: { color: '#0e1013', alpha: 0 }, warn: '#e8a33d', gone: '#e5534b', ok: '#5cc26a' });
