@@ -30,12 +30,12 @@ import { useContextMenu } from '@/desktop/ui/useContextMenu';
 import type { MemberKey } from '@/lib/memberFilter';
 import { ownerCharacterName, condNameMap, skillNameMap } from '@/store';
 import { ruleSentence } from '@/lib/alertRules';
-import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey } from '@/lib/ccNotices';
+import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey, sampleValues } from '@/lib/ccNotices';
 import { readySentence, readyTemplate } from '@/lib/cooldownReady';
 import { availableCCs } from '@/lib/ccTracking';
 import { COMPONENT_NAMES, layoutOf } from '@/lib/overlayComponents';
 import {
-    BALL_ITEM, FAITH_ITEM, emptyNotice, NOTICE_KINDS, warnPoints, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, dimOf, toneKeysOf, toneOf, TONES,
+    BALL_ITEM, FAITH_ITEM, emptyNotice, NOTICE_KINDS, noticeKindsOf, DPS_FONT_PX, DEFAULT_PAD, ICON_SIZE_PX, itemKey, SAFE_ROOM_ITEM, TEXT_PX, dimOf, toneKeysOf, toneOf, TONES,
     type CcItem, type CcLook, type CcNotice, type CcSectionId, type NoticeKind, type CooldownLook, type PanelBg, type SectionId, type OrbColor, type SizePresets, type ToneKey,
 } from '@/lib/overlaySections';
 import { MAX_TEXT, SHARE_ERROR_TEXT, shareFileName } from '@/lib/overlayShareCodec';
@@ -67,7 +67,7 @@ const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM
 const ORB_COLOR_NAMES: Record<OrbColor, string> = { text: '文字顏色', clock: '鐘點顏色', bar: '血條顏色' };
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const TONE_NAMES: Record<ToneKey, string> = { cast: '倒數', none: '沒有', on: '生效中' };
-const TOKEN_NAMES: Record<Token, string> = { 名字: '玩家名稱', CC: 'CC 名稱', 技能: '技能名稱', 秒: '剩餘秒數' };
+const TOKEN_NAMES: Record<Token, string> = { 名字: '玩家名稱', CC: 'CC 名稱', 技能: '技能名稱', 秒: '剩餘秒數', 次數: '剩餘次數' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];
 const labels = (list: readonly { label: string }[]) => list.map(o => o.label);
 const indexOf = (list: readonly { value: unknown }[], v: unknown) => list.findIndex(o => o.value === v);
@@ -225,12 +225,12 @@ export const overlay: TabSetup = active => {
     };
     /** What a reminder of a CC item says, with made-up values. */
     const noticeParts = (way: Way, n: CcNotice, kind: NoticeKind, it: CcItem, section: string) => noticeSentence(way, n, kind, section === 'ccParty', {
-        name: section === 'ccBoss' ? SAMPLE_BOSS : SAMPLE_NAMES[0], cc: ctx.value.cc?.nameOf(it) ?? '', label: it.label, sec: warnPoints(it)[0],
+        name: section === 'ccBoss' ? SAMPLE_BOSS : SAMPLE_NAMES[0], cc: ctx.value.cc?.nameOf(it) ?? '', label: it.label, ...sampleValues(it, kind),
     });
-    const noticeViews = (it: CcItem, section: CcSectionId) => NOTICE_KINDS.map(k => {
-        const party = section === 'ccParty';
+    const noticeViews = (it: CcItem, section: CcSectionId) => noticeKindsOf(it.id).map(k => {
+        const party = section === 'ccParty', ball = it.id === BALL_ITEM;
         const n = { ...emptyNotice(), ...it.notices?.[k] };
-        return noticeView(k, noticeKey(section, it.id, k), n, noticeTemplate('text', k, party), noticeTemplate('voice', k, party), way => noticeParts(way, n, k, it, section));
+        return noticeView(k, noticeKey(section, it.id, k), n, noticeTemplate('text', k, party, ball), noticeTemplate('voice', k, party, ball), way => noticeParts(way, n, k, it, section));
     });
     const ccView = (it: CcItem) => ({ key: itemKey(it), iconKind: it.icon.kind, icon: it.icon.id });
 
@@ -268,7 +268,7 @@ export const overlay: TabSetup = active => {
                         ...view, label: it.label,
                         watch: it.ids.map(w => ({ id: w, label: cc.cc(w), on: it.ids.length > 1 && w !== it.id })),
                         music: cc.isMusic(it), renew: it.renew, renewText: it.renew ? `身上有${cc.cc(it.renew)}` : '',
-                        notices: mechanicOf(it.id) ? [] : noticeViews(it, section as CcSectionId),
+                        notices: noticeViews(it, section as CcSectionId),
                         warnAt: it.warnAt?.join(', ') ?? '', warnAtHint: `${it.warnSec}`,
                         warnSec: `${it.warnSec}`, warnHl: it.warnHl, goneHl: it.goneHl,
                         arcana: chips(it.arcana), mate: section === 'ccParty' ? chips(it.mateArcana) : [],

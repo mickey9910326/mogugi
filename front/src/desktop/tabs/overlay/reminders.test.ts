@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { patchReminder, reminderRows, ROOM_NAME, type ReminderNames } from './reminders';
 import { defaultOverlaySettings, normalizeOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
-import { emptyNotice, SAFE_ROOM_ITEM } from '@/lib/overlaySections';
+import { BALL_ITEM, defaultCcItem, emptyNotice, SAFE_ROOM_ITEM } from '@/lib/overlaySections';
 
 const names: ReminderNames = { ccNameOf: id => `狀態${id}`, itemNameOf: (_s, it) => `項目${it.id}`, skillNameOf: id => `技能${id}`, player: '甲', bossName: '王' };
 const rule = (o: Partial<AlertRule> = {}): AlertRule => ({
@@ -31,6 +31,16 @@ describe('reminderRows', () => {
         const voice = reminderRows(s, 'voice', names);
         expect(voice.map(r => [r.key, r.sample])).toEqual([[`${key}/warn`, '快 30'], ['safeRoom', '安全屋 10 秒'], ['r', '目標 狀態9 剩 30 秒']]);
         expect(voice[0].when).toBe('自身 CC・剩 30、10 秒');
+    });
+
+    it('lists 籠罩之神的奇蹟 as it comes and near its end, never as gone', () => {
+        const s = quiet();
+        const on = { ...emptyNotice(), voice: true };
+        s.misc.items.push({ ...defaultCcItem('misc', BALL_ITEM, ''), notices: { appear: on, warn: on, gone: on } });
+        expect(reminderRows(s, 'voice', names).map(r => [r.key, r.when, r.sample, r.tokens])).toEqual([
+            ['cc/misc/952407/appear', '雜項・出現', '籠罩出現 20 秒', ['秒', '次數']],
+            ['cc/misc/952407/warn', '雜項・剩 5 秒', '籠罩剩 5 秒', ['秒', '次數']],
+        ]);
     });
 
     it('keeps a row that was just turned off', () => {

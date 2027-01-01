@@ -88,6 +88,11 @@ export const SAFE_ROOM_ITEM = 907622;
 export const BALL_ITEM = 952407;
 export const FAITH_ITEM = 428;
 export const MECHANIC_NAMES: Record<number, string> = { [FAITH_ITEM]: '信念', [SAFE_ROOM_ITEM]: '四王安全屋（安樂的碎片）', [BALL_ITEM]: '三四王紅球（籠罩之神的奇蹟）' };
+/** The longest 籠罩之神的奇蹟 stays up. */
+export const BALL_MAX_SEC = 20;
+/** What an item can remind of; 信念 and 安全屋 speak by settings of their own. */
+export const noticeKindsOf = (id: number): readonly NoticeKind[] =>
+    id === BALL_ITEM ? ['appear', 'warn'] : id in MECHANIC_NAMES ? [] : NOTICE_KINDS;
 
 const DEFAULT_PANEL = '#0e1013';
 export const DEFAULT_ALERT_COLOR = '#ffffff';
@@ -161,7 +166,7 @@ export function defaultCcSection(id: CcSectionId): CcSection {
             return { look: { ...look, size: 'l' }, items: [
                 cc(FAITH_ITEM, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
                 cc(SAFE_ROOM_ITEM, '安全屋', { icon: { kind: 'cc', id: 694 }, warnSec: 10, goneHl: false }),
-                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'skill', id: 30106 }, warnHl: false, goneHl: false }),
+                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'skill', id: 30106 }, warnSec: 5, goneHl: false }),
             ] };
         case 'burst':
             return { look: { ...look, size: 'c', px: 52, dim: 100 }, items: [
@@ -296,19 +301,22 @@ function normalizeCcItem(v: unknown, section: CcSectionId): CcItem | null {
     const ic = rec(r.icon);
     const iconId = posInt(ic.id);
     const label = typeof r.label === 'string' ? Array.from(r.label).slice(0, LABEL_MAX).join('') : d.label;
+    const warnSec = int(r.warnSec, d.warnSec, 1, 600);
+    // Saved before the ball had a highlight: with the 30 s and the 'off' every item started from.
+    const old = id === BALL_ITEM && warnSec > BALL_MAX_SEC;
     return {
         id,
         ids: [id, ...idArray(r.ids).filter(x => x !== id)],
         enabled: bool(r.enabled, true),
         label,
         icon: (ic.kind === 'cc' || ic.kind === 'skill') && iconId !== null ? { kind: ic.kind, id: iconId } : d.icon,
-        warnSec: int(r.warnSec, d.warnSec, 1, 600),
-        warnHl: bool(r.warnHl, d.warnHl),
+        warnSec: old ? d.warnSec : warnSec,
+        warnHl: old ? d.warnHl : bool(r.warnHl, d.warnHl),
         goneHl: bool(r.goneHl, d.goneHl),
         renew: posInt(r.renew) ?? 0,
         arcana: idArray(r.arcana, ARCANA_MAX),
         mateArcana: idArray(r.mateArcana, ARCANA_MAX),
-        ...(section === 'burst' ? burstFields(r, id) : id in MECHANIC_NAMES ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
+        ...(section === 'burst' ? burstFields(r, id) : id === BALL_ITEM ? cleanNotices(r.notices) : id in MECHANIC_NAMES ? {} : { ...cleanNotices(r.notices), ...cleanWarnAt(r.warnAt) }),
     };
 }
 

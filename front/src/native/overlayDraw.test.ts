@@ -39,16 +39,6 @@ describe('tiles', () => {
         expect(at({ state: 'ready' }).border).toBe(0x0000ff);
         expect(at({ faint: true }).alpha).toBe(0.4);
     });
-    it('shows a wide label whole, the icon staying in place', () => {
-        const at = (o: Partial<TileVM>) => tilesBox([{ tile: tile('a', o), label: '很長很長的玩家名稱' }], 99, style, opts, [], null);
-        const cut = at({}), whole = at({ wide: true });
-        expect(whole.layer.tiles[0].x).toBe(cut.layer.tiles[0].x);
-        const t = whole.layer.texts[0];
-        expect(t.w).toBeGreaterThan(cut.layer.texts[0].w);
-        expect(t.center).toBe(true);
-        expect(whole.ink.l).toBeLessThanOrEqual(t.x);
-        expect(whole.ink.l + whole.ink.w).toBeGreaterThanOrEqual(t.x + t.w);
-    });
     it('keeps a column for an item only some members have', () => {
         const rows = [{ id: '1', name: '甲', cells: [tile('a'), null] }, { id: '2', name: '乙', cells: [null, tile('b')] }];
         const b = gridBox(rows as never, () => '', style, opts, [], null);

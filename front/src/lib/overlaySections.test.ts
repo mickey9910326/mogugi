@@ -131,6 +131,14 @@ describe('normalize', () => {
         expect(ids([{ id: 680 }])).toEqual([[680, true], [428, false], [907622, true], [952407, true]]);
         expect(ids([{ id: 952407, enabled: false }])).toEqual([[952407, false], [428, false], [907622, true]]);
     });
+    it('a ball saved before its highlight starts from the new defaults, and keeps its two reminders', () => {
+        const ball = (o: object) => normalizeCcSection({ items: [{ id: 952407, ...o }] }, 'misc').items[0];
+        expect(ball({ warnSec: 30, warnHl: false })).toMatchObject({ warnSec: 5, warnHl: true });
+        expect(ball({ warnSec: 8, warnHl: false })).toMatchObject({ warnSec: 8, warnHl: false });
+        const on = { text: true, voice: false, textMessage: '', voiceMessage: '', sound: '' };
+        expect(ball({ notices: { appear: on, warn: on }, warnAt: [9] })).toMatchObject({ notices: { appear: on, warn: on } });
+        expect(ball({ warnAt: [9] }).warnAt).toBeUndefined();
+    });
     it('round-trips defaults', () => {
         for (const id of ['ccBoss', 'ccSelf', 'ccParty', 'burst', 'misc'] as const) {
             expect(normalizeCcSection(JSON.parse(JSON.stringify(defaultCcSection(id))), id)).toEqual(defaultCcSection(id));

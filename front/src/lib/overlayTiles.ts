@@ -1,6 +1,7 @@
 import type { EntityActor } from '@/eventActor';
 import type { Casting } from './castLive';
 import { activeCondition, formatRemaining, outlasts, TENTHS_BELOW_SEC } from './overlayModel';
+import { ballSecs } from './lightningBall';
 import { BALL_ITEM, FAITH_ITEM, itemKey, SAFE_ROOM_ITEM, toneOf, WARCRY_PLAY_ITEM, type ToneKey, type CcItem, type CcSection, type CooldownItem, type CooldownSection, type IconRef } from './overlaySections';
 import type { CooldownRowVM } from './skillCooldown';
 import { clockText, gaugePct, secondsToFull, TUAIRIM_CC, type Gauge } from './tuairim';
@@ -16,8 +17,6 @@ export interface TileVM {
     /** Cooldown left as a 0..1 fraction for the sweep mask; 0 = none. */
     mask: number;
     isSelf: boolean;
-    /** The label is shown whole, also past the edges of the icon. */
-    wide?: true;
     /** Opacity in percent when faint; absent follows the look. */
     dim?: number;
     /** Colour of its state, lit at all times; absent follows the highlight options. */
@@ -128,12 +127,14 @@ export function addBurstTones(map: Map<string, TileVM[]>, items: CcItem[], owner
 
 /** What the mechanic items of 雜項 show; `left` is in seconds. */
 export interface Mechanics {
-    /** `target`: the player it comes to, while that is known. */
-    safeRoom: { bossId: string; left: number; target?: Holder } | null;
+    /** `target`: it has come to a player, maybe to oneself. */
+    safeRoom: { bossId: string; left: number; target?: { isSelf: boolean } } | null;
     /** `active`: it has fired and its effect still runs. */
     faith: { holder: Holder; gauge: Gauge | null; active: boolean } | null;
     balls: { id: string; left: number; /** Still to take, of `total`. */ hits: number; total: number }[];
 }
+/** A new ball is lit this long. */
+const BALL_NEW_SEC = 3;
 export const NO_MECHANICS: Mechanics = { safeRoom: null, faith: null, balls: [] };
 
 /** 信念 shows the time until it fires, never what is left of its effect. 安全屋 counts down through the whole fight; 籠罩之神的奇蹟 shows its time on the icon and the hits left below. */
@@ -151,22 +152,17 @@ export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m:
             else map.set(key, gauge ? [{ ...tile, ...gaugeView(gauge) }] : []);
         } else if (item.id === SAFE_ROOM_ITEM && m.safeRoom) {
             const { bossId, left, target } = m.safeRoom;
-            if (target) {
-                map.set(key, [{
-                    ...base, holderId: target.id, holderName: target.name, isSelf: target.isSelf, label: target.name, fixedLabel: true, wide: true,
-                    sec: cooldownText(left, tenths), state: 'warn', hl: true, mask: 0, ...(target.isSelf && selfTone ? { tone: selfTone } : {}),
-                }]);
-                continue;
-            }
-            const warn = left <= item.warnSec;
+            const warn = !!target || left <= item.warnSec;
             map.set(key, [{
-                ...base, holderId: bossId, holderName: nameOf(bossId), label: item.label, fixedLabel: false,
-                sec: cooldownText(left, tenths), state: warn ? 'warn' : 'ok', hl: warn && item.warnHl, mask: 0,
+                ...base, holderId: bossId, holderName: nameOf(bossId), label: item.label, fixedLabel: false, isSelf: !!target?.isSelf,
+                sec: cooldownText(left, tenths), state: warn ? 'warn' : 'ok', hl: !!target || (warn && item.warnHl), mask: 0,
+                ...(target?.isSelf && selfTone ? { tone: selfTone } : {}),
             }]);
         } else if (item.id === BALL_ITEM) {
             map.set(key, m.balls.map(b => ({
                 ...base, holderId: b.id, holderName: nameOf(b.id), label: `${b.hits}/${b.total}`, fixedLabel: true,
-                sec: cooldownText(b.left, tenths), state: 'cooling', hl: false, mask: 1 - b.hits / b.total,
+                sec: cooldownText(b.left, tenths), state: 'cooling', mask: 1 - b.hits / b.total,
+                hl: item.warnHl && (b.left <= item.warnSec || b.left > ballSecs(b.total) - BALL_NEW_SEC),
             })));
         }
     }

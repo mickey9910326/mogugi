@@ -1,5 +1,5 @@
 // The sentence of a reminder: the player's words, with {…} that are filled in as it is told.
-export const TOKENS = ['名字', 'CC', '技能', '秒'] as const;
+export const TOKENS = ['名字', 'CC', '技能', '秒', '次數'] as const;
 export type Token = typeof TOKENS[number];
 /** What to put for each; one that is not named here stays as it was typed. */
 export type Fill = Partial<Record<Token, string>>;

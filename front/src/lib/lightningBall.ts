@@ -2,6 +2,9 @@
 import type { eventLightningBall } from '@/protocols';
 import type { Mechanics } from '@/lib/overlayTiles';
 
+/** How long a ball stays up: the one of fewer hits is the shorter. */
+export const ballSecs = (total: number): number => (total > 8 ? 20 : 15);
+
 export function createLightningBalls() {
     const balls = new Map<string, { endMs: number; hits: number; total: number }>();
 

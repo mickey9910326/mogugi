@@ -12,6 +12,7 @@ import { awakeningGiven, castingNow } from '@/lib/castLive';
 import { createCcNotices, noticeRules, NOTICE_SECTIONS } from '@/lib/ccNotices';
 import { createCooldownReady } from '@/lib/cooldownReady';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
+import { createBallNotices } from '@/lib/ballNotices';
 import { createLightningBalls } from '@/lib/lightningBall';
 import { createRocksSoon, ROCK_BOSS } from '@/lib/rocksSoon';
 import { createSafeRoom, SAFE_ROOM_BOSS, SAFE_ROOM_RACE, type SafeRoomActor } from '@/lib/safeRoom';
@@ -20,7 +21,7 @@ import { activeCondition, buildDpsOverlay, resolveOverlayTarget, type DpsOverlay
 import { layoutOf } from '@/lib/overlayComponents';
 import { isOverlayState, OV, type OverlayState } from '@/lib/overlayProtocol';
 import { loadOverlaySettings, normalizeOverlaySettings, type AlertRule, type OverlaySettings } from '@/lib/overlaySettings';
-import { CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId, type TextLook } from '@/lib/overlaySections';
+import { BALL_ITEM, CC_SECTION_IDS, type CcItem, type CcSectionId, type SectionId, type TextLook } from '@/lib/overlaySections';
 import { addBurstTones, addCastingTiles, addMechanicTiles, buildCcTiles, buildCooldownTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
 import { wsUrl } from '@/lib/runtimeEnv';
 import { createCooldownTracker, type CooldownRowVM } from '@/lib/skillCooldown';
@@ -148,6 +149,7 @@ export function useOverlayData(): OverlayData {
     const fieldMarks = createFieldMarks();
     const rocksSoon = createRocksSoon();
     const balls = createLightningBalls();
+    const ballNotices = createBallNotices();
     let fieldSig = JSON.stringify(EMPTY_FIELD);
     let wasInDungeon = false;
     /** When a dungeon was last left: a boss from before that is over. */
@@ -300,10 +302,12 @@ export function useOverlayData(): OverlayData {
         const done = ready.step({
             sec: settings.value.cooldown, rows: cooling, ownerId, partyIds: party, ownArcana: arcana.of(ownerId), nameOf: id => skillNameMap.value[id] ?? `技能 ${id}`,
         });
+        const ballItem = settings.value.misc.items.find(i => i.id === BALL_ITEM);
+        const ball = ballNotices.step({ item: ballItem, balls: mechanics.balls, nameOf, ccName: ballItem ? itemName('misc', String(BALL_ITEM), ballItem) : '' });
         const fires = [
-            ...dedupeFires(step.fires).filter(f => inPlay(f, bossDead)), ...(dungeon && bossDead ? [] : told.fires), ...(dungeon && !bossDead ? done.fires : []),
+            ...dedupeFires(step.fires).filter(f => inPlay(f, bossDead)), ...(dungeon && bossDead ? [] : told.fires), ...(dungeon && !bossDead ? [...done.fires, ...ball.fires] : []),
         ];
-        announce(fires.filter(f => !hiddenIn(f.actorId, 'all')), { ...step, ccLive: new Set([...step.ccLive, ...told.ccLive, ...done.ccLive]) });
+        announce(fires.filter(f => !hiddenIn(f.actorId, 'all')), { ...step, ccLive: new Set([...step.ccLive, ...told.ccLive, ...done.ccLive, ...ball.ccLive]) });
     }
 
     /** Whose CCs each section shows. */
@@ -423,10 +427,9 @@ export function useOverlayData(): OverlayData {
             speech.say(`安全屋 ${Math.round(next.remaining)} 秒`, settings.value.voice, { first: true, sound: cfg.sound, own: ownVoice('safeRoom') });
         }
         const id = safeRoom.target(actors, now);
-        const name = id ? playerName(id) : '';
         return {
             bossId: next.bossId, left: Math.max(0, next.remaining),
-            ...(id && name ? { target: { id, name, isSelf: id === am.ownerEntityId } } : {}),
+            ...(id ? { target: { isSelf: id === am.ownerEntityId } } : {}),
         };
     }
 

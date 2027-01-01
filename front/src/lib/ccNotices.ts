@@ -5,7 +5,7 @@ import { activeCondition, outlasts } from './overlayModel';
 import { partsText, sentenceParts, type Part } from './sentence';
 import type { AlertRule, OverlaySettings } from './overlaySettings';
 import {
-    itemKey, NOTICE_KINDS, warnPoints, type CcItem, type CcNotice, type CcSection, type CcSectionId, type NoticeKind,
+    BALL_ITEM, BALL_MAX_SEC, itemKey, NOTICE_KINDS, warnPoints, type CcItem, type CcNotice, type CcSection, type CcSectionId, type NoticeKind,
 } from './overlaySections';
 
 /** The sections whose items can speak; 爆發提示 only draws. */
@@ -17,16 +17,27 @@ const NO_EXPIRY_SEC = 1e12;
 
 const TEXT: Record<NoticeKind, string> = { appear: '{CC} 出現', warn: '{CC} 剩 {秒} 秒', gone: '{CC} 消失了' };
 const SPOKEN: Record<NoticeKind, string> = { appear: '{CC}', warn: '{CC} {秒} 秒', gone: '{CC}消失' };
+/** 籠罩之神的奇蹟 says the same both ways. */
+const BALL: Partial<Record<NoticeKind, string>> = { appear: '籠罩出現 {秒} 秒', warn: '籠罩剩 {秒} 秒' };
 
 /** The sentence used while the player has written none; a teammate's starts with the name. */
-export const noticeTemplate = (way: 'text' | 'voice', kind: NoticeKind, party: boolean): string =>
-    (party ? '{名字} ' : '') + (way === 'text' ? TEXT : SPOKEN)[kind];
+export const noticeTemplate = (way: 'text' | 'voice', kind: NoticeKind, party: boolean, ball = false): string =>
+    (ball && BALL[kind]) || (party ? '{名字} ' : '') + (way === 'text' ? TEXT : SPOKEN)[kind];
 
-export interface NoticeValues { name: string; cc: string; label: string; sec: number }
+/** `hits`: still to take, only of 籠罩之神的奇蹟. */
+export interface NoticeValues { name: string; cc: string; label: string; sec: number; hits?: number }
+/** Made-up values to show a reminder with. */
+export const sampleValues = (it: CcItem, kind: NoticeKind): Pick<NoticeValues, 'sec' | 'hits'> => {
+    const sec = kind === 'warn' ? warnPoints(it)[0] : 0;
+    return it.id !== BALL_ITEM ? { sec } : kind === 'warn' ? { sec, hits: 3 } : { sec: BALL_MAX_SEC, hits: 10 };
+};
 /** What a notice says: the text names the CC in full, the voice by the short label of the item. */
 export function noticeSentence(way: 'text' | 'voice', n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues): Part[] {
     const own = way === 'text' ? n.textMessage : n.voiceMessage;
-    return sentenceParts(own || noticeTemplate(way, kind, party), { 名字: v.name, CC: way === 'text' ? v.cc : v.label || v.cc, 秒: `${v.sec}` });
+    const ball = v.hits !== undefined;
+    return sentenceParts(own || noticeTemplate(way, kind, party, ball), {
+        名字: v.name, CC: way === 'text' ? v.cc : v.label || v.cc, 秒: `${v.sec}`, ...(ball ? { 次數: `${v.hits}` } : {}),
+    });
 }
 export const noticeWords = (n: CcNotice, kind: NoticeKind, party: boolean, v: NoticeValues) => ({
     text: partsText(noticeSentence('text', n, kind, party, v)), voiceText: partsText(noticeSentence('voice', n, kind, party, v)),

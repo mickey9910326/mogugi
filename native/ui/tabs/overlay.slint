@@ -649,19 +649,19 @@ component Item inherits Rectangle {
                     Btn { small: true; text: "＋"; tip: "加入另一個要監測的 CC"; clicked => { root.set("alt"); } }
                 }
             }
-            if !root.cooldown && root.it.mechanic < 2: Row {
+            if !root.cooldown && root.it.mechanic <= 2: Row {
                 name: "到期提醒";
                 Value { text: "剩"; }
                 Field { width: 65px; number: true; value: root.it.warn-sec; edited(t) => { root.set("warnSec=" + t); } }
                 Value { text: "秒內"; }
             }
-            if !root.cooldown && root.it.mechanic < 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.notices.length == 3: NoticeWays { n: root.it.notices[1]; item: root.it.key; } }
+            if !root.cooldown && root.it.mechanic <= 2: Row { Check { text: "高亮"; checked: root.it.warn-hl; toggled(v) => { root.set(v ? "warnHl=1" : "warnHl=0"); } } Rectangle { width: 0; } if root.it.notices.length >= 2: NoticeWays { n: root.it.notices[1]; item: root.it.key; } }
             if root.it.notices.length == 3 && (root.it.notices[1].text || root.it.notices[1].voice): Row {
                 Value { text: "在剩"; }
                 Field { width: 115px; value: root.it.warn-at; placeholder: root.it.warn-at-hint; edited(t) => { root.set("warnAt=" + t); } }
                 Value { text: "秒時提醒，可填多個，例如 30, 10"; }
             }
-            if root.it.notices.length == 3 && (root.it.notices[1].text || root.it.notices[1].voice): NoticeEdit { n: root.it.notices[1]; item: root.it.key; }
+            if root.it.notices.length >= 2 && (root.it.notices[1].text || root.it.notices[1].voice): NoticeEdit { n: root.it.notices[1]; item: root.it.key; }
             if !root.cooldown && root.it.music: Row {
                 name: "不提醒條件";
                 if root.it.renew > 0: CcChip { icon: root.it.renew; text: root.it.renew-text; removable: true; removed => { root.set("renewDel"); } }
@@ -670,9 +670,10 @@ component Item inherits Rectangle {
             }
             if !root.cooldown && root.it.mechanic == 0: Row { name: "失效提醒"; Check { text: "高亮"; checked: root.it.gone-hl; toggled(v) => { root.set(v ? "goneHl=1" : "goneHl=0"); } } Rectangle { width: 0; } if root.it.notices.length == 3: NoticeWays { n: root.it.notices[2]; item: root.it.key; } }
             if root.it.notices.length == 3 && (root.it.notices[2].text || root.it.notices[2].voice): NoticeEdit { n: root.it.notices[2]; item: root.it.key; }
-            if root.it.notices.length == 3: Row { name: "出現提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
-            if root.it.notices.length == 3 && (root.it.notices[0].text || root.it.notices[0].voice): NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
+            if root.it.notices.length >= 2: Row { name: "出現提醒"; NoticeWays { n: root.it.notices[0]; item: root.it.key; } }
+            if root.it.notices.length >= 2 && (root.it.notices[0].text || root.it.notices[0].voice): NoticeEdit { n: root.it.notices[0]; item: root.it.key; }
             if root.it.notices.length == 3: Dim { text: "內容留空用灰字的預設句，可用 {名字}、{CC}、{秒}。只在副本內提醒，文字外觀在「文字提醒」頁設定。"; wrap: word-wrap; }
+            if root.it.mechanic == 2: Dim { text: "高亮：剛出現時亮 3 秒，快到時間時再亮到結束。提醒內容留空用灰字的預設句，可用 {秒}、{次數}（還要打幾下）。打完就不提醒，只在副本內，文字外觀在「文字提醒」頁設定。"; wrap: word-wrap; }
             if root.faith: Row {
                 name: "顯示時機";
                 Check { text: "副本外也顯示"; checked: root.spoken.outside; toggled(v) => { Act.pair("ovset.check", "faith=outside", v ? "1" : "0"); } }

@@ -54,9 +54,16 @@ describe('look preview', () => {
     });
     it('names every state of 安全屋, one in the colour of oneself', () => {
         const p = show('misc', '907622');
-        expect(words(p)).toEqual(expect.arrayContaining(['平常', '快到了', '指定隊友', '指定自己', '蘑菇雞', '我']));
+        expect(words(p)).toEqual(expect.arrayContaining(['平常', '快到了', '指定隊友', '指定自己', '安全屋']));
+        expect(words(p)).not.toContain('我');
         expect(p.layer.tiles.map(t => t.sec)).toEqual(['40', '10', '2', '2']);
         expect(new Set(p.layer.tiles.slice(1).map(t => t.border)).size).toBe(2);
+    });
+    it('lights 籠罩之神的奇蹟 up as it comes and near its end', () => {
+        const p = show('misc', '952407');
+        expect(p.layer.tiles.map(t => [t.sec, t.border >= 0])).toEqual([['20', true], ['12', false], ['5', true]]);
+        expect(words(p)).toEqual(expect.arrayContaining(['剛出現', '出現中', '快到時間', '3/10']));
+        expect(show('misc', '952407', s => { s.misc.items[2].warnHl = false; }).layer.tiles.every(t => t.border < 0)).toBe(true);
     });
     it('shows an item that is switched off, and follows the look', () => {
         const p = show('misc', '428', s => { s.misc.items[0].enabled = false; s.misc.look.size = 's'; });

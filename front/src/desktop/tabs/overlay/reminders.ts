@@ -1,10 +1,10 @@
 // Every reminder as one row of 文字提醒 or 語音提醒, whatever page it is set up on.
 import { ruleSentence } from '@/lib/alertRules';
-import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey, skillOfKey } from '@/lib/ccNotices';
+import { noticeKey, NOTICE_SECTIONS, noticeSentence, noticeTemplate, readyKey, sampleValues, skillOfKey } from '@/lib/ccNotices';
 import { readySentence, readyTemplate } from '@/lib/cooldownReady';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
-    emptyNotice, FAITH_ITEM, NOTICE_KINDS, SAFE_ROOM_ITEM, warnPoints, type CcItem, type CcNotice, type CcSectionId, type IconRef, type NoticeKind, type TextLook,
+    BALL_ITEM, emptyNotice, FAITH_ITEM, noticeKindsOf, SAFE_ROOM_ITEM, warnPoints, type CcItem, type CcNotice, type CcSectionId, type IconRef, type NoticeKind, type TextLook,
 } from '@/lib/overlaySections';
 import type { OverlaySettings } from '@/lib/overlaySettings';
 import { partsText, type Part, type Token } from '@/lib/sentence';
@@ -59,14 +59,13 @@ export function reminderRows(s: OverlaySettings, way: Way, n: ReminderNames, kep
         const party = sec === 'ccParty';
         const boss = sec === 'ccBoss';
         const base = { icon: it.icon, name, live: it.enabled, fixed: false, page: sec, item: String(it.id), boss };
-        for (const kind of NOTICE_KINDS) {
+        for (const kind of noticeKindsOf(it.id)) {
             const x = { ...emptyNotice(), ...it.notices?.[kind] };
-            const at = kind === 'warn' ? warnPoints(it) : [0];
             add({
-                ...base, key: noticeKey(sec, it.id, kind), when: `${COMPONENT_NAMES[sec]}・${kind === 'warn' ? secs(at) : KIND_NAMES[kind]}`,
-                on: x[way], message: spoken ? x.voiceMessage : x.textMessage, hint: noticeTemplate(way, kind, party),
-                parts: noticeSentence(way, x, kind, party, { name: boss ? n.bossName : n.player, cc: name, label: it.label, sec: at[0] }),
-                tokens: kind === 'warn' ? ['名字', 'CC', '秒'] : ['名字', 'CC'], look: x.textLook ?? {}, sound: x.sound,
+                ...base, key: noticeKey(sec, it.id, kind), when: `${COMPONENT_NAMES[sec]}・${kind === 'warn' ? secs(warnPoints(it)) : KIND_NAMES[kind]}`,
+                on: x[way], message: spoken ? x.voiceMessage : x.textMessage, hint: noticeTemplate(way, kind, party, it.id === BALL_ITEM),
+                parts: noticeSentence(way, x, kind, party, { name: boss ? n.bossName : n.player, cc: name, label: it.label, ...sampleValues(it, kind) }),
+                tokens: it.id === BALL_ITEM ? ['秒', '次數'] : kind === 'warn' ? ['名字', 'CC', '秒'] : ['名字', 'CC'], look: x.textLook ?? {}, sound: x.sound,
             });
         }
         if (!spoken || sec !== 'misc' || (it.id !== SAFE_ROOM_ITEM && it.id !== FAITH_ITEM)) continue;

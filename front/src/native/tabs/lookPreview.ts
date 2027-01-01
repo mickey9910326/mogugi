@@ -7,9 +7,9 @@ import {
     BALL_ITEM, DEFAULT_PAD, FAITH_ITEM, dpsFontPx, iconPx, itemKey, SAFE_ROOM_ITEM, textPx, dimOf, toneKeysOf, toneOf, WARCRY_PLAY_ITEM,
     type CcItem, type CcLook, type ToneKey, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
-import { addMechanicTiles, NO_MECHANICS, type Holder, type Mechanics, type TileVM } from '@/lib/overlayTiles';
+import { addMechanicTiles, NO_MECHANICS, type Mechanics, type TileVM } from '@/lib/overlayTiles';
 import type { AlertItem } from '@/overlay/useOverlayData';
-import { sampleDps, SAMPLE_NAMES, sampleField, sampleMemberTiles, sampleTiles } from '@/overlay/sampleData';
+import { sampleDps, sampleField, sampleMemberTiles, sampleTiles } from '@/overlay/sampleData';
 import { labelOf, rgba, sectionOf } from '@/overlay/sectionView';
 import { add, alertsBox, C, dpsBox, emptyLayer, fieldBox, gridBox, orbsBox, text, textWidth, tilesBox, type Box, type Layer } from '../overlayDraw';
 
@@ -77,15 +77,18 @@ function miscStates(s: OverlaySettings, item: CcItem, base: TileVM, self: string
         return map.get(itemKey(item))![0];
     };
     if (item.id === SAFE_ROOM_ITEM) {
-        const room = (left: number, target?: Holder) => mechanic({ safeRoom: { bossId: '', left, target } });
+        const room = (left: number, target?: { isSelf: boolean }) => mechanic({ safeRoom: { bossId: '', left, target } });
         return [
             { tile: room(item.warnSec + 30), caption: '平常' },
             { tile: room(item.warnSec), caption: '快到了' },
-            { tile: room(2, { id: 'a', name: SAMPLE_NAMES[0], isSelf: false }), caption: '指定隊友' },
-            { tile: room(2, { id: 'b', name: self, isSelf: true }), caption: '指定自己' },
+            { tile: room(2, { isSelf: false }), caption: '指定隊友' },
+            { tile: room(2, { isSelf: true }), caption: '指定自己' },
         ];
     }
-    if (item.id === BALL_ITEM) return [{ tile: mechanic({ balls: [{ id: '', left: 12, hits: 6, total: 10 }] }), caption: '出現中' }];
+    if (item.id === BALL_ITEM) {
+        const ball = (left: number, hits: number) => mechanic({ balls: [{ id: '', left, hits, total: 10 }] });
+        return [{ tile: ball(20, 10), caption: '剛出現' }, { tile: ball(12, 6), caption: '出現中' }, { tile: ball(item.warnSec, 3), caption: '快到時間' }];
+    }
     if (item.id === FAITH_ITEM) {
         const faith = (active: boolean) => mechanic({ faith: { holder: { id: '', name: self, isSelf: true }, gauge: { value: 62, max: 100 }, active } });
         return [{ tile: faith(false), caption: '離觸發' }, { tile: faith(true), caption: '觸發後' }];

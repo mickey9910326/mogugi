@@ -2,7 +2,8 @@
 import { spokenWords } from '@/lib/alertRules';
 import { noticeKey, noticeWords, NOTICE_SECTIONS, readyKey } from '@/lib/ccNotices';
 import { readyWords } from '@/lib/cooldownReady';
-import { FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
+import { ballSecs } from '@/lib/lightningBall';
+import { BALL_ITEM, FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
 import { FIRST_SEC } from '@/lib/safeRoom';
 import { pickedVoice, type OverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice, type VoiceText } from '@/lib/voiceApi';
@@ -11,6 +12,9 @@ import { prepareVoice, type VoiceText } from '@/lib/voiceApi';
 const MAX_LINES = 500;
 const CHECK_MS = 2000;
 const RETRY_MS = 10_000;
+/** The hits a ball comes with, and those it can have left. */
+const BALLS = [10, 8];
+const HITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export interface VoiceNames { own: string; mates: string[]; ccNameOf: (id: number) => string; itemNameOf: (item: CcItem) => string; skillNameOf: (id: number) => string }
 
@@ -51,6 +55,11 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
             const x = it.notices?.[kind];
             if (!x?.voice || x.sound) continue;
             key = noticeKey(sec, it.id, kind);
+            if (it.id === BALL_ITEM) {
+                const at = kind === 'warn' ? HITS.map(hits => ({ sec: it.warnSec, hits })) : BALLS.map(hits => ({ sec: ballSecs(hits), hits }));
+                new Set(at.map(v => noticeWords(x, kind, false, { name: '', cc: n.itemNameOf(it), label: it.label, ...v }).voiceText)).forEach(t => put(t));
+                continue;
+            }
             for (const at of kind === 'warn' ? warnPoints(it) : [0]) {
                 add(names, name => noticeWords(x, kind, sec === 'ccParty', { name, cc: n.itemNameOf(it), label: it.label, sec: at }).voiceText);
             }

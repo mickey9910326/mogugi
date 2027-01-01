@@ -285,7 +285,7 @@ export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: numbe
     const h = tileHeight(label, s);
     // warn, safe and gone only light up with the highlight option; ready is always styled.
     const lit = t.state === 'ready' || t.hl ? t.state : 'ok';
-    const color = t.tone ? rgb(t.tone) : lit === 'warn' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
+    const color = t.tone ? rgb(t.tone) : lit === 'warn' || lit === 'cooling' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
         : lit === 'safe' || lit === 'ready' ? rgb(s.highlight.ok) : -1;
     const alpha = t.faint ? (t.dim ?? s.dim) / 100 : 1;
     const marked = color >= 0 && lit !== 'gone';
@@ -300,9 +300,8 @@ export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: numbe
         const size = labelSize(s);
         const full = textWidth(label, size);
         // A name wider than its icon is cut, not shortened with dots.
-        const room = t.wide ? Math.max(w, Math.ceil(full) + 1) : w;
-        text(l, x - (room - w) / 2, y + s.px + 1, size * 1.2, label, size, {
-            w: room, center: full <= room, color: color >= 0 && lit !== 'ready' ? color : C.text, bold: lit === 'gone', alpha,
+        text(l, x, y + s.px + 1, size * 1.2, label, size, {
+            w, center: full <= w, color: color >= 0 && lit !== 'ready' ? color : C.text, bold: lit === 'gone', alpha,
         });
     }
     return { l: x, t: y, w, h };
@@ -318,8 +317,7 @@ function hug(layer: Layer, right: number, bottom: number, keys: Box['keys'], o: 
     // Highlighted tiles glow a little past their border.
     const g = Math.max(p, 5);
     const ink = right > 0 ? { l: -g, t: -g, w: right + 2 * g, h: h + 2 * g } : r;
-    // A wide label reaches past the panel.
-    return { h, ink: layer.texts.map(t => ({ l: t.x, t: t.y, w: t.w, h: t.h })).reduce(union, ink), layer, keys };
+    return { h, ink, layer, keys };
 }
 function titleOn(layer: Layer, o: HugOpts): { right: number; y: number } {
     if (!o.title) return { right: 0, y: 0 };

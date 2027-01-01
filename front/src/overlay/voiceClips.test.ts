@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createVoiceClips, voiceTexts, type VoiceNames } from './voiceClips';
 import { defaultOverlaySettings, pickedVoice, type AlertRule } from '@/lib/overlaySettings';
-import { defaultCooldownItem, emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
+import { defaultCooldownItem, BALL_ITEM, emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
 
 const names: VoiceNames = { own: '我', mates: ['甲', '乙'], ccNameOf: id => `狀態${id}`, itemNameOf: it => `狀態${it.id}`, skillNameOf: id => `技能${id}` };
 const textsOf = (s: ReturnType<typeof defaultOverlaySettings>) => voiceTexts(s, names).map(x => x.text);
@@ -35,6 +35,15 @@ describe('voiceTexts', () => {
         const s = quiet();
         s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: true, lead: 10 };
         expect(textsOf(s)).toEqual(['安全屋 10 秒', '安全屋 9 秒', '安全屋 8 秒', '安全屋 7 秒']);
+    });
+
+    it('has each length of a ball, and each count of hits when they are told', () => {
+        const s = quiet();
+        const on = { ...emptyNotice(), voice: true };
+        s.misc.items = [spoken({ id: BALL_ITEM, ids: [BALL_ITEM], warnSec: 5, notices: { appear: on, warn: on } })];
+        expect(textsOf(s)).toEqual(['籠罩出現 20 秒', '籠罩出現 15 秒', '籠罩剩 5 秒']);
+        s.misc.items[0].notices = { warn: { ...on, voiceMessage: '{次數} 下' } };
+        expect(textsOf(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `${n} 下`));
     });
 
     it('makes the own name by itself along with the others', () => {

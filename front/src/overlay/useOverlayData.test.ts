@@ -36,7 +36,7 @@ import { defaultOverlaySettings, type AlertRule } from '@/lib/overlaySettings';
 import { OV } from '@/lib/overlayProtocol';
 import { appear, hit, cc, party, BOSS_RACE } from './testSupport';
 import { overlayWants } from '@/lib/overlayEvents';
-import type { SectionId } from '@/lib/overlaySections';
+import { BALL_ITEM, emptyNotice, type SectionId } from '@/lib/overlaySections';
 import { eventIdEntityDown, type eventBase } from '@/protocols';
 
 // sayAll is one call per tick; `say` records each line of it.
@@ -939,7 +939,7 @@ describe('useOverlayData, casts and mechanics', () => {
         expect(room()).toEqual([]);
     });
 
-    it.each([true, false])('names the player 安全屋 comes to (voice: %s)', async sayName => {
+    it.each([true, false])('lights 安全屋 up as it comes to a player, without the name (voice: %s)', async sayName => {
         await mountHook();
         const s = defaultOverlaySettings();
         s.mechanics.safeRoom = { ...s.mechanics.safeRoom, voice: false, sayName };
@@ -957,12 +957,12 @@ describe('useOverlayData, casts and mechanics', () => {
         await tick(6800);
         mark('me');
         await tick(250);
-        expect(room()).toMatchObject([{ label: 'Me', sec: '2', state: 'warn', hl: true, isSelf: true, tone: s.general.gone }]);
+        expect(room()).toMatchObject([{ label: '安全屋', sec: '2', state: 'warn', hl: true, isSelf: true, tone: s.general.gone }]);
         expect(speechMock.say.mock.calls.map(c => c[0])).toEqual(sayName ? ['Me'] : []);
         await tick(1500);
         appear('room', 7622, At());
         await tick(3000);
-        expect(room()).toMatchObject([{ label: 'Me' }]);
+        expect(room()).toMatchObject([{ label: '安全屋', state: 'warn', isSelf: true }]);
         ev({ EventId: 2, At: At(), Id: 'room' });
         await tick(250);
         expect(room()).toMatchObject([{ label: '安全屋', state: 'ok' }]);
@@ -1048,6 +1048,33 @@ describe('useOverlayData, casts and mechanics', () => {
         await tick(250);
         expect(tilesOf('misc', '952407')).toEqual([]);
         expect(room()).toHaveLength(1);
+    });
+
+    it('tells a ball as it comes and as its time runs out, until it bursts', async () => {
+        await mountHook();
+        const s = defaultOverlaySettings();
+        const both = { ...emptyNotice(), text: true, voice: true };
+        s.misc.items.find(i => i.id === BALL_ITEM)!.notices = { appear: both, warn: { ...both, voiceMessage: '剩 {次數} 下' } };
+        fire(OV.settings, s);
+        sessionMock.inDungeon.value = true;
+        const At = Math.floor(Date.now() / 1000);
+        const EndMs = Date.now() + 20_000;
+        const ball = (Left: number, Gone?: boolean) => ev({ EventId: 49, At, Id: 'boss', EndMs, Left, Total: 10, Gone });
+        const lit = () => tilesOf('misc', '952407').map(t => t.hl);
+        const said = () => speechMock.say.mock.calls.map(c => c[0]).filter(x => !x.startsWith('安全屋'));
+        appear('boss', 7615, At);
+        ball(10);
+        await tick(250);
+        expect([said(), lit()]).toEqual([['籠罩出現 20 秒'], [true]]);
+        await tick(5000);
+        ball(3);
+        await tick(250);
+        expect(lit()).toEqual([false]);
+        await tick(10_000);
+        expect([said(), lit()]).toEqual([['籠罩出現 20 秒', '剩 3 下'], [true]]);
+        ball(0, true);
+        await tick(250);
+        expect([data.alerts.value, lit()]).toEqual([[], []]);
     });
 
     it('tells the rocks of 二王 from 53% life, then counts to their landing', async () => {
