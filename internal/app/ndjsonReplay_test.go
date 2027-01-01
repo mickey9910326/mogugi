@@ -58,7 +58,7 @@ func sampleEvents() []event.IEvent {
 		&event.EventParty{EventBase: evBase(event.EventIdParty, "1"), Members: []event.PartyMember{{Id: "1", Name: "n"}}},
 		&event.EventCastStart{EventBase: evBase(event.EventIdCastStart, "1"), SkillId: 59005, Ms: 1700000000123, Stop: true},
 		&event.EventFieldMark{EventBase: evBase(event.EventIdFieldMark, "1"), Kind: "rock", Clock: 3, State: "lit", Ms: 1700000000123},
-		&event.EventLightningBall{EventBase: evBase(event.EventIdLightningBall, "1"), EndMs: 1700000020123, Energy: 0.5, Gone: true},
+		&event.EventLightningBall{EventBase: evBase(event.EventIdLightningBall, "1"), EndMs: 1700000020123, Left: 5, Total: 10, Gone: true},
 		&event.EventOwnerProfile{EventBase: evBase(event.EventIdOwnerProfile, "1"), Profile: packet.OwnerProfile{
 			Titles:     &packet.OwnerTitles{TitleId: 10700, OptionTitleId: 9180},
 			Talent:     &packet.OwnerTalent{GrandmasterTalentId: 10, OwnedTitleIds: []uint16{20016}},

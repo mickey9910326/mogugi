@@ -226,11 +226,29 @@ func TestLightningBall(t *testing.T) {
 		if e.Id != "7" || e.EndMs != markAt.UnixMilli()+15000 {
 			t.Errorf("ball %+v", e)
 		}
-		got = append(got, event.EventLightningBall{Energy: e.Energy, Gone: e.Gone})
+		got = append(got, event.EventLightningBall{Left: e.Left, Total: e.Total, Gone: e.Gone})
 	}
-	want := []event.EventLightningBall{{Energy: 1}, {Energy: 0.9}, {Energy: 0}, {Energy: 0, Gone: true}}
+	want := []event.EventLightningBall{{Left: 8, Total: 8}, {Left: 7, Total: 8}, {Left: 0, Total: 8}, {Left: 0, Total: 8, Gone: true}}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestLightningBallCountsEveryHit(t *testing.T) {
+	p := newEventPublisherForTest(t)
+	p.handlePacket(ballStart(7, 20000))
+	for _, left := range []float32{0.92, 0.84, 0.76, 0.68, 0.52, 0.44, 0.36, 0.28, 0.2} { // one tick holds two
+		p.handlePacket(ballTick(7, 1, left))
+	}
+	var got []int
+	for _, e := range eventsOfType[*event.EventLightningBall](p) {
+		if e.Total != 10 {
+			t.Errorf("ball %+v", e)
+		}
+		got = append(got, e.Left)
+	}
+	if want := []int{10, 9, 8, 7, 6, 4, 3, 2, 1, 0}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

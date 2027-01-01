@@ -306,12 +306,13 @@ type EventFieldMark struct {
 }
 
 // EventLightningBall is the red ball circling a boss. Id is the boss; EndMs
-// (unix ms) is when it runs out, Energy (1..0) what is left to absorb.
+// (unix ms) is when it runs out, Left of Total the hits it still takes to burst.
 type EventLightningBall struct {
 	EventBase
-	EndMs  int64
-	Energy float64
-	Gone   bool `json:",omitempty"`
+	EndMs int64
+	Left  int
+	Total int
+	Gone  bool `json:",omitempty"`
 }
 
 // EventSkillUse fires from the broadcast combat-action packet (0x7936) for

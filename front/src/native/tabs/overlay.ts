@@ -48,7 +48,7 @@ const PAGES: { id: Page; label: string }[] = [
     { id: 'misc', label: '雜項' }, { id: 'burst', label: '爆發提示（開發中）' }, { id: 'alerts', label: '提醒（開發中）' },
 ];
 const PICKER_VIEWS = ['圖示', '清單'];
-/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 雷電球 (icon and arcana only). */
+/** Which settings a 雜項 mechanic has: 0 not a mechanic, 1 安全屋, 2 籠罩之神的奇蹟 (icon and arcana only). */
 const mechanicOf = (id: number) => (id === SAFE_ROOM_ITEM ? 1 : id === BALL_ITEM ? 2 : 0);
 const BURST_NAMES: Record<number, string> = { 516: '覺醒', 900206: '戰吼', 803: '崩壞的波動', 900207: '戰吼演奏倒數' };
 const SWATCHES = [DEFAULT_BG, '#1c2740', '#2a1d3d', '#3d1c1c', '#1c3a2b', '#ffffff'];

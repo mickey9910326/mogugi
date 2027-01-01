@@ -925,11 +925,11 @@ describe('useOverlayData, casts and mechanics', () => {
         const now = Date.now();
         const At = Math.floor(now / 1000);
         appear('boss', 7615, At);
-        ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Energy: 0.6 });
+        ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Left: 6, Total: 10 });
         await tick(250);
-        expect(tilesOf('misc', '952407')).toMatchObject([{ label: '60%', sec: '20', state: 'cooling', mask: 0.4 }]);
+        expect(tilesOf('misc', '952407')).toMatchObject([{ label: '6/10', sec: '20', state: 'cooling', mask: 0.4 }]);
         expect(room()).toHaveLength(1);
-        ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Energy: 0, Gone: true });
+        ev({ EventId: 49, At, Id: 'boss', EndMs: now + 20_000, Left: 0, Total: 10, Gone: true });
         await tick(250);
         expect(tilesOf('misc', '952407')).toEqual([]);
         expect(room()).toHaveLength(1);

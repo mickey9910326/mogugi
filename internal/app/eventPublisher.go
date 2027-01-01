@@ -61,7 +61,7 @@ type eventPublisher struct {
 	maxLifeSeen      map[uint64]float64              // entity id -> last published max life (0x7532)
 	downedEntities   map[uint64]bool                 // boss ids whose life already crossed zero
 	orbEntities      map[uint64]bool                 // 三球 ids; their life is published like a boss's
-	balls            map[uint64]ballState            // 雷電球 by boss
+	balls            map[uint64]ballState            // 籠罩之神的奇蹟 by boss
 	rocks            map[uint64]*rockMark            // meteor rocks on the field by prop id
 	performers       map[uint64]uint64               // who plays from a score, by performance prop id
 	deadPlayers      map[uint64]int64                // player id -> death time, while dead

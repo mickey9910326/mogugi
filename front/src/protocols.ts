@@ -216,11 +216,12 @@ export type eventFieldMark = eventBase & {
     Ms?: number;
 }
 
-/** The red ball circling a boss (Id): EndMs is unix milliseconds, Energy (1..0) is left to absorb. */
+/** The red ball circling a boss (Id): EndMs is unix milliseconds, Left of Total the hits it still takes. */
 export type eventLightningBall = eventBase & {
     EventId: 49;
     EndMs: number;
-    Energy: number;
+    Left: number;
+    Total: number;
     Gone?: boolean;
 }
 

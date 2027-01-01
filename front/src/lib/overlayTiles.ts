@@ -103,11 +103,11 @@ export function addCastingTiles(map: Map<string, TileVM[]>, items: CcItem[], cas
 /** What the mechanic items of 雜項 show; `left` is in seconds. */
 export interface Mechanics {
     safeRoom: { bossId: string; left: number } | null;
-    balls: { id: string; left: number; /** 0..1 */ energy: number }[];
+    balls: { id: string; left: number; /** Still to take, of `total`. */ hits: number; total: number }[];
 }
 export const NO_MECHANICS: Mechanics = { safeRoom: null, balls: [] };
 
-/** 安全屋 counts down through the whole fight; 雷電球 shows its time on the icon and its energy below. */
+/** 安全屋 counts down through the whole fight; 籠罩之神的奇蹟 shows its time on the icon and the hits left below. */
 export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m: Mechanics, nameOf: (id: string) => string, tenths = false): void {
     for (const item of items) {
         const key = itemKey(item);
@@ -123,8 +123,8 @@ export function addMechanicTiles(map: Map<string, TileVM[]>, items: CcItem[], m:
             }]);
         } else if (item.id === BALL_ITEM) {
             map.set(key, m.balls.map(b => ({
-                ...base, holderId: b.id, holderName: nameOf(b.id), label: `${Math.round(b.energy * 100)}%`, fixedLabel: true,
-                sec: cooldownText(b.left, tenths), state: 'cooling', hl: false, mask: 1 - b.energy,
+                ...base, holderId: b.id, holderName: nameOf(b.id), label: `${b.hits}/${b.total}`, fixedLabel: true,
+                sec: cooldownText(b.left, tenths), state: 'cooling', hl: false, mask: 1 - b.hits / b.total,
             })));
         }
     }

@@ -269,15 +269,16 @@ func (t *eventPublisher) handleOrbs(p *packet.GamePacket) {
 }
 
 type ballState struct {
-	endMs  int64
-	energy float64
+	endMs       int64
+	left, total int // hits it still takes, of those it takes in all
 }
 
 func (t *eventPublisher) publishBall(p *packet.GamePacket, b ballState, gone bool) {
 	t.publish(&event.EventLightningBall{
 		EventBase: event.EventBase{EventId: event.EventIdLightningBall, At: p.At.Unix(), Id: strconv.FormatUint(p.Id, 10)},
 		EndMs:     b.endMs,
-		Energy:    b.energy,
+		Left:      b.left,
+		Total:     b.total,
 		Gone:      gone,
 	})
 }
@@ -296,7 +297,12 @@ func (t *eventPublisher) handleLightningBall(p *packet.GamePacket) {
 		if !ok {
 			return
 		}
-		b := ballState{endMs: p.At.UnixMilli() + int64(capMs), energy: 1}
+		// The 20 s ball loses 0.08 a hit, the 15 s one 0.1.
+		total := 10
+		if capMs <= 15_000 {
+			total = 8
+		}
+		b := ballState{endMs: p.At.UnixMilli() + int64(capMs), left: total, total: total}
 		t.Lock()
 		if t.balls == nil {
 			t.balls = make(map[uint64]ballState)
@@ -322,12 +328,13 @@ func (t *eventPublisher) handleLightningBall(p *packet.GamePacket) {
 		if !ok {
 			return
 		}
-		energy := math.Round((float64(left)-ballEmpty)/(1-ballEmpty)*100) / 100
-		energy = min(1, max(0, energy))
-		if energy == b.energy {
+		// Hits are told only as the share left; a tick may hold two of them.
+		hits := int(math.Round((float64(left) - ballEmpty) / (1 - ballEmpty) * float64(b.total)))
+		hits = min(b.total, max(0, hits))
+		if hits == b.left {
 			return
 		}
-		b.energy = energy
+		b.left = hits
 		t.Lock()
 		t.balls[p.Id] = b
 		t.Unlock()

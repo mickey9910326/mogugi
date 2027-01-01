@@ -60,7 +60,7 @@ export const WARCRY_PLAY_ITEM = 900207;
 /** 雜項 items that follow a boss mechanic instead of a CC; the ids are made up. */
 export const SAFE_ROOM_ITEM = 907622;
 export const BALL_ITEM = 952407;
-export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋', [BALL_ITEM]: '三四王雷電球' };
+export const MECHANIC_NAMES: Record<number, string> = { [SAFE_ROOM_ITEM]: '四王安全屋', [BALL_ITEM]: '籠罩之神的奇蹟' };
 
 const DEFAULT_PANEL = '#0e1013';
 const LABEL_MAX = 6;
@@ -133,7 +133,7 @@ export function defaultCcSection(id: CcSectionId): CcSection {
             return { look: { ...look, size: 'l' }, items: [
                 cc(428, '信念', { icon: { kind: 'cc', id: 21 }, warnHl: false, goneHl: false }),
                 cc(SAFE_ROOM_ITEM, '安全屋', { icon: { kind: 'cc', id: 694 }, warnSec: 10, goneHl: false }),
-                cc(BALL_ITEM, '雷電球', { icon: { kind: 'skill', id: 30106 }, warnHl: false, goneHl: false }),
+                cc(BALL_ITEM, '神的奇蹟', { icon: { kind: 'skill', id: 30106 }, warnHl: false, goneHl: false }),
             ] };
         case 'burst':
             return { look: { ...look, size: 'c', px: 52, dim: 100 }, items: [
