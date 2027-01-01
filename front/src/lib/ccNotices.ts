@@ -1,6 +1,7 @@
 // Text and voice of the CC items, apart from the rules (進階提醒).
 import type { EntityActor } from '@/eventActor';
-import { APPEAR_FRESH_SEC, type AlertFire } from './alertRules';
+import { APPEAR_FRESH_SEC } from './alertRules';
+import type { Told } from './partyNotices';
 import { activeCondition, outlasts } from './overlayModel';
 import { partsText, sentenceParts, type Part } from './sentence';
 import type { AlertRule, OverlaySettings } from './overlaySettings';
@@ -93,28 +94,38 @@ export function createCcNotices() {
     let lastNow = -Infinity;
     const hidden = (list: number[], own: number | null) => list.length > 0 && (own === null || !list.includes(own));
 
-    function step(i: NoticeInput): { fires: AlertFire[]; ccLive: Set<string> } {
+    /** `expected`: on how many players each group of reminders is watched. */
+    function step(i: NoticeInput): { fires: Told[]; ccLive: Set<string>; expected: Map<string, number> } {
         if (i.now < lastNow) seen.clear();
         lastNow = i.now;
-        const fires: AlertFire[] = [];
+        const fires: Told[] = [];
+        const expected = new Map<string, number>();
         const ccLive = new Set<string>();
         const kept = new Set<string>();
         for (const { id: section, sec, holders } of i.sections) for (const item of sec.items) {
             if (!item.enabled || !hasNotice(item) || hidden(item.arcana, i.ownArcana)) continue;
             const ruleId = noticeRuleId(section, item);
+            const grouped = section === 'ccSelf' || section === 'ccParty';
+            const groupOf = (kind: NoticeKind, at: number) => `${item.id}/${kind}/${at}`;
             for (const h of holders) {
                 if (hidden(item.mateArcana, i.arcanaOf(h.id))) continue;
                 const pair = `${ruleId}:${h.id}`;
                 kept.add(pair);
+                for (const kind of grouped ? NOTICE_KINDS : []) {
+                    if (!item.notices?.[kind]?.text && !item.notices?.[kind]?.voice) continue;
+                    for (const at of kind === 'warn' ? warnPoints(item) : [0]) expected.set(groupOf(kind, at), (expected.get(groupOf(kind, at)) ?? 0) + 1);
+                }
                 const was = seen.get(pair);
                 const conds = i.actors[h.id]?.conditionMap ?? {};
                 const cond = item.ids.map(id => activeCondition(conds, id, i.now)).find(c => c);
                 const fire = (kind: NoticeKind, at: number, castKey: string) => {
                     const n = item.notices?.[kind];
                     if (!n?.text && !n?.voice) return;
+                    const say = (name: string) => noticeWords(n, kind, section === 'ccParty', { name, cc: i.nameOf(item), label: item.label, sec: at });
                     fires.push({
-                        ruleId, key: noticeKey(section, item.id, kind), actorId: h.id, sec: at, ...noticeWords(n, kind, section === 'ccParty', { name: h.name, cc: i.nameOf(item), label: item.label, sec: at }),
+                        ruleId, key: noticeKey(section, item.id, kind), actorId: h.id, sec: at, ...say(h.name),
                         voice: n.voice, showText: n.text, loud: !!n.textLook?.loud, look: n.textLook, sound: n.sound, castKey,
+                        ...(grouped ? { group: groupOf(kind, at), name: h.name, say: x => ({ text: say(x.text).text, voiceText: say(x.voice).voiceText }) } : {}),
                     });
                 };
                 if (!cond) {
@@ -149,7 +160,7 @@ export function createCcNotices() {
             }
         }
         for (const k of seen.keys()) if (!kept.has(k)) seen.delete(k);
-        return { fires, ccLive };
+        return { fires, ccLive, expected };
     }
     return { step, reset: () => { seen.clear(); lastNow = -Infinity; } };
 }

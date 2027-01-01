@@ -159,6 +159,11 @@ export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, 
             text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.look?.color ? rgb(a.look.color) : a.loud ? C.loud : rgb(ink), pulse: a.loud ? a.key : 0 });
             y += h;
         }
+        const small = Math.max(10, Math.round(own * 0.85));
+        for (const s of a.sub ? wrap(a.sub, width - 16, t => textWidth(t, small)) : []) {
+            text(layer, 8, y, small * 1.4, s, small, { alpha: 0.8, color: a.look?.color ? rgb(a.look.color) : rgb(ink) });
+            y += small * 1.4;
+        }
         y += 2;
     }
     const r = { l: 0, t: 0, w: width, h: y };

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createVoiceClips, voiceTexts, type VoiceNames } from './voiceClips';
+import { GROUP_NAMES } from '@/lib/partyNotices';
 import { defaultOverlaySettings, pickedVoice, type AlertRule } from '@/lib/overlaySettings';
 import { defaultCooldownItem, BALL_ITEM, emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
 
@@ -51,9 +52,12 @@ describe('voiceTexts', () => {
         s.ccSelf.items = [spoken()];
         s.ccParty.items = [spoken()];
         s.voice.ai.names = true;
-        expect(textsOf(s)).toEqual(['狀態7', '甲 狀態7', '乙 狀態7']);
+        const groups = ['全隊', '兩人', '三人', '四人', '五人', '六人', '七人'].map(x => `${x} 狀態7`);
+        expect(textsOf(s)).toEqual(['狀態7', ...groups, '甲 狀態7', '乙 狀態7']);
         s.ccParty.withSelf = true;
-        expect(textsOf(s)).toEqual(['我 狀態7', '甲 狀態7', '乙 狀態7']);
+        expect(textsOf(s)).toEqual([...groups, '我 狀態7', '甲 狀態7', '乙 狀態7']);
+        s.ccParty.items[0].notices!.appear!.voiceMessage = '補歌';
+        expect(textsOf(s)).toEqual(['補歌']);
     });
 
     it('has every number of a countdown', () => {
@@ -90,9 +94,10 @@ describe('voiceTexts', () => {
         const s = quiet();
         s.ccParty.items = [spoken()];
         s.ccSelf.items = [spoken({ id: 8, ids: [8] })];
-        expect(textsOf(s)).toEqual(['狀態8']);
+        const groups = GROUP_NAMES.map(x => `${x} 狀態7`);
+        expect(textsOf(s)).toEqual(['狀態8', ...groups]);
         s.voice.ai.names = true;
-        expect(textsOf(s)).toEqual(['狀態8', '甲 狀態7', '乙 狀態7']);
+        expect(textsOf(s)).toEqual(['狀態8', ...groups, '甲 狀態7', '乙 狀態7']);
     });
 
     it('leaves out what does not speak or plays a file of its own', () => {

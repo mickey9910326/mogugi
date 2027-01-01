@@ -10,6 +10,7 @@ import { emitDesktop, onDesktopEvent } from '@/lib/desktopBridge';
 import { createArcanaTracker } from '@/lib/arcana';
 import { awakeningGiven, castingNow } from '@/lib/castLive';
 import { createCcNotices, noticeRules, NOTICE_SECTIONS } from '@/lib/ccNotices';
+import { createPartyNotices } from '@/lib/partyNotices';
 import { createCooldownReady } from '@/lib/cooldownReady';
 import { createFieldMarks, EMPTY_FIELD, type FieldView, type OrbLife } from '@/lib/fieldMarks';
 import { createBallNotices } from '@/lib/ballNotices';
@@ -73,6 +74,8 @@ export function isAlive(a: EntityActor): boolean {
 export interface AlertItem {
     key: number;
     text: string;
+    /** A smaller line below. */
+    sub?: string;
     at: number;
     ruleId: string;
     actorId: string;
@@ -111,7 +114,7 @@ export function applyAlerts(o: {
     });
     if (added.length === 0 && kept.length === o.items.length) return o.items;
     return [...kept, ...added.map(f => ({
-        key: o.nextKey(), text: f.text, at: o.nowMs, ruleId: f.ruleId, actorId: f.actorId, castKey: f.castKey, loud: f.loud, look: f.look,
+        key: o.nextKey(), text: f.text, at: o.nowMs, ruleId: f.ruleId, actorId: f.actorId, castKey: f.castKey, loud: f.loud, look: f.look, sub: f.sub,
         expireAt: o.nowMs + (f.look?.keep ?? ruleOf.get(f.ruleId)?.textKeep ?? 5) * 1000,
     }))];
 }
@@ -139,6 +142,7 @@ export function useOverlayData(): OverlayData {
     const alerts = ref<AlertItem[]>([]);
     const tracker = createAlertTracker();
     const notices = createCcNotices();
+    const grouped = createPartyNotices();
     const cooldowns = createCooldownTracker();
     const ready = createCooldownReady();
     let cooling: CooldownRowVM[] = [];
@@ -167,7 +171,7 @@ export function useOverlayData(): OverlayData {
         onBattleBoundary: (at, present) => { actorManager.value.evictBefore(at, present); dcManager.value.evictBefore(at); },
         onSourceReset: () => {
             skipAll(); // actor cast lists outlive clear(): the old source's must never be counted
-            tracker.reset(); notices.reset(); cooldowns.reset(); ready.reset(); arcana.reset(); alerts.value = []; speech.cancel();
+            tracker.reset(); notices.reset(); grouped.reset(); cooldowns.reset(); ready.reset(); arcana.reset(); alerts.value = []; speech.cancel();
             safeRoom.reset(); faithAlarm.reset(); resetMarks();
         },
     });
@@ -297,9 +301,12 @@ export function useOverlayData(): OverlayData {
         const bossDead = !!latest && !inFight(latest);
         // Filtered after the tracker has stepped, so nothing held back here is caught up later.
         const dungeon = session.inDungeon.value;
-        const told = notices.step({
+        const each = notices.step({
             now, actors, ownArcana: arcana.of(ownerId), arcanaOf: arcana.of, nameOf: it => itemName('ccSelf', String(it.id), it),
             sections: NOTICE_SECTIONS.filter(id => id === 'ccBoss' || dungeon).map(id => ({ id, sec: settings.value[id], holders: holders[id] })),
+        });
+        const told = grouped.step({
+            ...each, now, fires: each.fires.filter(f => !hiddenIn(f.actorId, 'all')), ownerId, partySize: new Set([ownerId, ...party]).size,
         });
         const done = ready.step({
             sec: settings.value.cooldown, rows: cooling, ownerId, partyIds: party, ownArcana: arcana.of(ownerId), nameOf: id => skillNameMap.value[id] ?? `技能 ${id}`,

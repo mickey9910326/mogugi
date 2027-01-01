@@ -1,6 +1,7 @@
 // Which sentences the overlay may speak, and the files made of them ahead of time.
 import { spokenWords } from '@/lib/alertRules';
 import { noticeKey, noticeWords, NOTICE_SECTIONS, readyKey, spokenCount } from '@/lib/ccNotices';
+import { GROUP_NAMES } from '@/lib/partyNotices';
 import { readyWords } from '@/lib/cooldownReady';
 import { ballSecs } from '@/lib/lightningBall';
 import { BALL_ITEM, FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
@@ -62,7 +63,9 @@ export function voiceLines(s: OverlaySettings, n: VoiceNames): VoiceLine[] {
                 continue;
             }
             for (const at of kind === 'warn' ? warnPoints(it) : [0]) {
-                add(names, name => noticeWords(x, kind, sec === 'ccParty', { name, cc: n.itemNameOf(it), label: it.label, sec: at }).voiceText);
+                const say = (name: string) => noticeWords(x, kind, sec === 'ccParty', { name, cc: n.itemNameOf(it), label: it.label, sec: at }).voiceText;
+                add(names, say);
+                if (sec === 'ccParty' && say('\0').includes('\0')) GROUP_NAMES.forEach(name => put(say(name)));
             }
         }
     }
