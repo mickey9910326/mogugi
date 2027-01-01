@@ -21,7 +21,7 @@ import {
 const GLYPH: Record<Anchor, string> = { tl: '↖', tr: '↗', bl: '↙', br: '↘', center: '◎' };
 const NAME: Record<Anchor, string> = { tl: '左上', tr: '右上', bl: '左下', br: '右下', center: '中心' };
 const ANCHORS: Anchor[] = ['tl', 'tr', 'bl', 'br', 'center'];
-const MEMBER_COLS: MemberKey[] = ['all', 'ccParty', 'cooldown'];
+const MEMBER_COLS: MemberKey[] = ['all', 'ccParty', 'cooldown', 'playing'];
 /** Sizes of the editor's handles in window px; they do not follow the scale setting. */
 const BADGE = 24;
 const HANDLE = 11;

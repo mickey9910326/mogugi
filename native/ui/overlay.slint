@@ -174,7 +174,7 @@ export component OverlayEditor inherits OverlayBase {
     if root.edit.members: Panel {
         x: (root.width - self.width) / 2;
         y: root.height - self.height - 72px;
-        width: 340px;
+        width: 400px;
         height: rows.preferred-height;
         background: Theme.surface;
         TouchArea { }
@@ -183,7 +183,7 @@ export component OverlayEditor inherits OverlayBase {
             spacing: 4px;
             HorizontalLayout {
                 Dim { text: "角色"; horizontal-stretch: 1; }
-                for c in ["整體", "隊伍CC", "冷卻"]: Dim { text: c; width: 60px; horizontal-alignment: center; }
+                for c in ["整體", "隊伍CC", "冷卻", "演奏中"]: Dim { text: c; width: 60px; horizontal-alignment: center; }
             }
             for m in root.members: HorizontalLayout {
                 height: 24px;

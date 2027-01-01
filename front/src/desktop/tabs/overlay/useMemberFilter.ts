@@ -4,7 +4,7 @@ import { memberCellDisabled, memberRows, moveMember, removeMember, setMember, st
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 
 export const MEMBER_COLS: { key: MemberKey; label: string }[] = [
-    { key: 'all', label: '整體' }, { key: 'ccParty', label: '隊伍CC' }, { key: 'cooldown', label: '冷卻' },
+    { key: 'all', label: '整體' }, { key: 'ccParty', label: '隊伍CC' }, { key: 'cooldown', label: '冷卻' }, { key: 'playing', label: '演奏中' },
 ];
 
 export function useMemberFilter() {

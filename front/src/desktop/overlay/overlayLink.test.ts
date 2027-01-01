@@ -62,7 +62,7 @@ describe('overlayLink', () => {
     it('overlay:set-member applies a valid payload through setMember and re-emits', () => {
         bridge.emitted.length = 0;
         fire(OV.setMember, { name: 'Bob', key: 'cooldown', value: false });
-        expect(overlaySettings.value.members).toEqual([{ name: 'Bob', all: true, ccParty: true, cooldown: false }]);
+        expect(overlaySettings.value.members).toEqual([{ name: 'Bob', all: true, ccParty: true, cooldown: false, playing: true }]);
         expect(emits(OV.settings)).toHaveLength(1);
     });
 

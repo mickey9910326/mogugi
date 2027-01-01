@@ -74,7 +74,7 @@ describe('importing a share code', () => {
     });
 
     it('apply and undo never change the local members', async () => {
-        const mine = [{ name: 'Me', all: true, ccParty: false, cooldown: true }];
+        const mine = [{ name: 'Me', all: true, ccParty: false, cooldown: true, playing: true }];
         settings.value.members = mine;
         const p = await read();
         p.apply();

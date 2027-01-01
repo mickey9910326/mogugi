@@ -121,12 +121,12 @@ describe('隊友', () => {
         liveParty.value = [{ Id: '1', Name: 'Me' }, { Id: '2', Name: 'B' }];
         ownerCharacterName.value = 'Me';
     });
-    const flags = (...names: string[]) => names.map(name => ({ name, all: true, ccParty: true, cooldown: true }));
+    const flags = (...names: string[]) => names.map(name => ({ name, all: true, ccParty: true, cooldown: true, playing: true }));
 
     it('an edited member is remembered until it is removed', () => {
         const p = use(useMemberFilter);
         p.set('B', 'ccParty', false);
-        expect(settings.value.members).toEqual([{ name: 'B', all: true, ccParty: false, cooldown: true }]);
+        expect(settings.value.members).toEqual([{ name: 'B', all: true, ccParty: false, cooldown: true, playing: true }]);
         p.set('B', 'ccParty', true);
         expect(settings.value.members).toEqual(flags('B'));
         p.remove('B');
@@ -139,7 +139,8 @@ describe('隊友', () => {
         p.set('B', 'ccParty', false);
         p.set('B', 'all', false);
         expect(p.disabled('B', 'cooldown', false)).toBe(true);
-        expect(p.stored('B')).toMatchObject({ ccParty: false, cooldown: true });
+        expect(p.disabled('B', 'playing', false)).toBe(false);
+        expect(p.stored('B')).toMatchObject({ ccParty: false, cooldown: true, playing: true });
     });
 
     it('moves a member in the list', () => {

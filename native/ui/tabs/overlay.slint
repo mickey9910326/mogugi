@@ -331,7 +331,7 @@ component General inherits VerticalLayout {
     }
     Box {
         title: "記住的角色";
-        Dim { text: "勾選的才會顯示在 overlay。改過勾選的隊友會記在這裡，下次組隊沿用。"; wrap: word-wrap; }
+        Dim { text: "勾選的才會顯示在 overlay。改過勾選的隊友會記在這裡，下次組隊沿用。「演奏中」獨立設定，不受「整體」影響。"; wrap: word-wrap; }
         Members { columns: root.g.columns; rows: root.g.filtered; sortable: true; }
         if root.g.filtered.length == 0: Dim { text: "還沒有改過勾選的隊友"; }
     }

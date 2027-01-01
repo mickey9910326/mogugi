@@ -624,7 +624,7 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
     });
 
     describe('member filter', () => {
-        const member = (name: string, over: object = {}) => ({ name, all: true, ccParty: true, cooldown: true, ...over });
+        const member = (name: string, over: object = {}) => ({ name, all: true, ccParty: true, cooldown: true, playing: true, ...over });
         const cast = (who: string, At: number) => actorManager.value.onEvent({
             EventId: 4, At: At - 100, Id: who === 'me' ? 'b1' : 'bF', CCId: 803, DisableAt: At - 40, AttackerId: who, Params: {},
         } as unknown as eventBase);
@@ -645,6 +645,18 @@ describe.each([false, true])('useOverlayData, currentOnly %s', currentOnly => {
             return Date.now() / 1000;
         }
         afterEach(() => { ownerCharacterName.value = ''; });
+
+        it('演奏中 follows its own flag, not 整體', async () => {
+            const now = await setup();
+            const s = defaultOverlaySettings();
+            s.members = [member('n:p1', { all: false }), member('n:p2', { playing: false })];
+            fire(OV.settings, s);
+            for (const Id of ['p1', 'p2']) {
+                actorManager.value.onEvent({ EventId: 47, At: Math.floor(now), Id, SkillId: 10003, Ms: Date.now() } as unknown as eventBase);
+            }
+            await tick(250);
+            expect(tilesOf('burst', '900207').map(t => t.holderId)).toEqual(['p1']);
+        });
 
         it('hides an all:false member from the meter rows and the party total', async () => {
             await setup();

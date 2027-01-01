@@ -82,7 +82,7 @@ describe('overlayShareCodec', () => {
 
     it('never exports members', async () => {
         const s = sample();
-        s.members = [{ name: 'Alt', all: false, ccParty: true, cooldown: true }];
+        s.members = [{ name: 'Alt', all: false, ccParty: true, cooldown: true, playing: true }];
         const t = await encodeShare(s, undefined);
         const b64 = t.slice('mogugi-overlay:1:'.length).replace(/-/g, '+').replace(/_/g, '/');
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

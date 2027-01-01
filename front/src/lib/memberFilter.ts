@@ -1,7 +1,7 @@
-export type MemberKey = 'all' | 'ccParty' | 'cooldown';
+export type MemberKey = 'all' | 'ccParty' | 'cooldown' | 'playing';
 
-/** Per-character overlay visibility: `all` hides the character everywhere, the others per section. */
-export interface MemberFilter { name: string; all: boolean; ccParty: boolean; cooldown: boolean }
+/** Per-character overlay visibility: `all` hides the character everywhere but in 演奏中, which has only its own flag. */
+export interface MemberFilter { name: string; all: boolean; ccParty: boolean; cooldown: boolean; playing: boolean }
 
 const flag = (v: unknown): boolean => typeof v === 'boolean' ? v : true;
 
@@ -13,15 +13,17 @@ export function normalizeMembers(v: unknown): MemberFilter[] {
         const m = typeof x === 'object' && x !== null ? x as Record<string, unknown> : {};
         if (typeof m.name !== 'string' || m.name === '' || seen.has(m.name)) continue;
         seen.add(m.name);
-        out.push({ name: m.name, all: flag(m.all), ccParty: flag(m.ccParty), cooldown: flag(m.cooldown) });
+        out.push({ name: m.name, all: flag(m.all), ccParty: flag(m.ccParty), cooldown: flag(m.cooldown), playing: flag(m.playing) });
     }
     return out;
 }
 
+const allOn = (name: string): MemberFilter => ({ name, all: true, ccParty: true, cooldown: true, playing: true });
+
 /** Updates the entry in place, or appends it with every other flag on. Never removes. */
 export function setMember(list: MemberFilter[], name: string, key: MemberKey, value: boolean): MemberFilter[] {
     if (list.some(f => f.name === name)) return list.map(f => f.name === name ? { ...f, [key]: value } : { ...f });
-    return [...list.map(f => ({ ...f })), { name, all: true, ccParty: true, cooldown: true, [key]: value }];
+    return [...list.map(f => ({ ...f })), { ...allOn(name), [key]: value }];
 }
 
 export const removeMember = (list: MemberFilter[], name: string): MemberFilter[] =>
@@ -37,7 +39,7 @@ export function moveMember(list: MemberFilter[], from: number, to: number): Memb
 export function isShown(list: MemberFilter[], name: string | undefined, key: MemberKey): boolean {
     if (name === undefined) return true;
     const f = list.find(x => x.name === name);
-    return !f || (f.all && (key === 'all' || f[key]));
+    return !f || (key === 'playing' ? f.playing : f.all && f[key]);
 }
 
 /** Roster rows for the settings page: self first (even if absent from the roster), then the others. */
@@ -53,7 +55,7 @@ export function memberRows(party: { Id: string; Name: string }[], ownerName: str
     return rows;
 }
 
-const KEYS: readonly string[] = ['all', 'ccParty', 'cooldown'];
+const KEYS: readonly string[] = ['all', 'ccParty', 'cooldown', 'playing'];
 
 /** The payload an overlay window sends to change one flag. */
 export function isSetMember(v: unknown): v is { name: string; key: MemberKey; value: boolean } {
@@ -64,8 +66,8 @@ export function isSetMember(v: unknown): v is { name: string; key: MemberKey; va
 
 /** The stored entry, or the all-on default for a character not in the list. */
 export const storedMember = (list: MemberFilter[], name: string): MemberFilter =>
-    list.find(m => m.name === name) ?? { name, all: true, ccParty: true, cooldown: true };
+    list.find(m => m.name === name) ?? allOn(name);
 
-/** A cell is locked when it cannot matter: self's 隊伍CC, or any section while 整體 is off. */
+/** A cell is locked when it cannot matter: self's 隊伍CC, or any section but 演奏中 while 整體 is off. */
 export const memberCellDisabled = (list: MemberFilter[], name: string, key: MemberKey, isSelf: boolean): boolean =>
-    (isSelf && key === 'ccParty') || (key !== 'all' && !storedMember(list, name).all);
+    (isSelf && key === 'ccParty') || (key !== 'all' && key !== 'playing' && !storedMember(list, name).all);
