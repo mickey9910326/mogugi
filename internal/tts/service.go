@@ -58,8 +58,9 @@ type ModelStatus struct {
 type Status struct {
 	Models []ModelStatus `json:"models"`
 	// Ready of Total texts of the overlay exist.
-	Ready   int    `json:"ready"`
-	Total   int    `json:"total"`
+	Ready int `json:"ready"`
+	Total int `json:"total"`
+	// Working is whether one of them is being made.
 	Working bool   `json:"working"`
 	Held    bool   `json:"held"`
 	Error   string `json:"error,omitempty"`
@@ -89,8 +90,10 @@ type Service struct {
 	failed  map[string]bool
 	working bool
 	busy    string
-	// run is set while the sentences of the overlay are made for the player.
-	run     bool
+	// run is the voice the sentences of the overlay are being made in for the player; nil when done.
+	run *Voice
+	// sample: the file being made is one the player tries, not one of the overlay.
+	sample  bool
 	current speaker
 	lastErr string
 	// Only one download runs, as all need the same library.
@@ -162,9 +165,6 @@ func (s *Service) Prepare(r Request) (Clips, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	kept := r.Texts[:0:0]
-	if r.Who == "overlay" && r.Voice != s.want[r.Who].Voice {
-		s.run = false
-	}
 	for _, t := range r.Texts {
 		if strings.TrimSpace(t) == "" || len([]rune(t)) > maxRunes {
 			continue
@@ -185,33 +185,35 @@ func (s *Service) Prepare(r Request) (Clips, error) {
 }
 
 // next is a missing file that can be made now. The settings page waits for its sample, so it goes first.
-func (s *Service) next() (v Voice, text, file string, ok bool) {
+func (s *Service) next() (v Voice, text, file string, sample, ok bool) {
 	for _, who := range []string{"settings", "overlay"} {
 		r := s.want[who]
 		if r.Hold || r.Model == "" || s.state[r.Model].State != "ready" {
 			continue
 		}
 		list := r.Texts
-		if who == "overlay" && !s.run {
+		asked := s.run != nil && *s.run == r.Voice
+		if who == "overlay" && !asked {
 			list = r.Auto
 		}
 		for _, t := range list {
 			if f := s.file(r.Voice, t); !s.failed[f] && !exists(f) {
-				return r.Voice, t, f, true
+				return r.Voice, t, f, who == "settings", true
 			}
 		}
-		if who == "overlay" {
-			s.run = false
+		if who == "overlay" && asked {
+			s.run = nil
 		}
 	}
-	return Voice{}, "", "", false
+	return Voice{}, "", "", false, false
 }
 
 func (s *Service) wake() {
 	if s.working {
 		return
 	}
-	if _, _, _, ok := s.next(); ok {
+	if _, _, _, sample, ok := s.next(); ok {
+		s.sample = sample
 		s.working = true
 		go s.work()
 	}
@@ -230,7 +232,7 @@ func (s *Service) work() {
 	errs := 0
 	for {
 		s.mu.Lock()
-		v, text, file, ok := s.next()
+		v, text, file, sample, ok := s.next()
 		if !ok || errs >= 3 {
 			if errs >= 3 {
 				// The same would happen again at once; a new start of mogugi tries again.
@@ -245,7 +247,7 @@ func (s *Service) work() {
 			shut()
 			return
 		}
-		s.busy = v.Model
+		s.busy, s.sample = v.Model, sample
 		s.mu.Unlock()
 
 		var err error
@@ -282,7 +284,7 @@ func (s *Service) work() {
 func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Working: s.working, Error: s.lastErr}
+	st := Status{Working: s.working && !s.sample, Error: s.lastErr}
 	for _, id := range []string{"kokoro", "melo", "matcha"} {
 		st.Models = append(st.Models, *s.state[id])
 	}
@@ -385,7 +387,7 @@ func (s *Service) Generate(v Voice, again bool) error {
 			}
 		}
 	}
-	s.run = true
+	s.run = &v
 	s.wake()
 	return nil
 }

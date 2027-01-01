@@ -57,11 +57,13 @@ export interface MechanicsSettings { safeRoom: SafeRoomSettings; faith: FaithSet
 
 export const VOICE_MODEL_IDS = ['kokoro', 'melo', 'matcha'] as const;
 export type VoiceModel = (typeof VOICE_MODEL_IDS)[number];
-/** Files made by a downloaded model replace the Windows voice. `sid`: the voice of kokoro. `names`: also makes the teammates' names. `made`: the voice last generated, as voiceKey. Local to this machine. */
-export interface AiVoice { on: boolean; model: VoiceModel; sid: number; pitch: number; names: boolean; made: string }
+/** Files made by a downloaded model replace the Windows voice. `sid`: the voice of kokoro. `names`: also makes the teammates' names. `made`: the voice the player generated, the one reminders use; the others are only a choice so far. Local to this machine. */
+export interface AiVoice { on: boolean; model: VoiceModel; sid: number; pitch: number; names: boolean; made: VoicePick | null }
+export interface VoicePick { model: VoiceModel; sid: number; pitch: number; rate: number }
 export interface VoiceSettings { voiceName: string; rate: number; volume: number; muted: boolean; ai: AiVoice }
-export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false, made: '' });
-export const voiceKey = (v: VoiceSettings): string => [v.ai.model, v.ai.model === 'kokoro' ? v.ai.sid : 0, v.ai.pitch, v.rate].join('|');
+export const defaultAiVoice = (): AiVoice => ({ on: false, model: 'kokoro', sid: 4, pitch: 0, names: false, made: null });
+export const pickedVoice = (v: VoiceSettings): VoicePick => ({ model: v.ai.model, sid: v.ai.model === 'kokoro' ? v.ai.sid : 0, pitch: v.ai.pitch, rate: v.rate });
+export const sameVoice = (a: VoicePick | null, b: VoicePick) => !!a && a.model === b.model && a.sid === b.sid && a.pitch === b.pitch && a.rate === b.rate;
 
 export interface OverlaySettings {
     v: typeof SETTINGS_VERSION;
@@ -278,9 +280,12 @@ function normalizeFaith(v: unknown, d: FaithSettings): FaithSettings {
 function normalizeAiVoice(v: unknown): AiVoice {
     const r = rec(v);
     const d = defaultAiVoice();
+    const m = rec(r.made);
+    const made = VOICE_MODEL_IDS.find(x => x === m.model);
     return {
         on: bool(r.on, d.on), model: VOICE_MODEL_IDS.find(m => m === r.model) ?? d.model, sid: intIn(r.sid, d.sid, 0, 102),
-        pitch: intIn(r.pitch, d.pitch, -20, 40), names: bool(r.names, d.names), made: str(r.made),
+        pitch: intIn(r.pitch, d.pitch, -20, 40), names: bool(r.names, d.names), 
+        made: made ? { model: made, sid: intIn(m.sid, 0, 0, 102), pitch: intIn(m.pitch, 0, -20, 40), rate: num(m.rate, 1.2, 0.6, 1.8) } : null,
     };
 }
 

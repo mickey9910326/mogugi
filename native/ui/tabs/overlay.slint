@@ -84,7 +84,7 @@ export struct OsVoiceModel { id: string, name: string, note: string, state: int,
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAiVoice {
     on: bool, models: [OsVoiceModel], speakers: [string], speaker: int, pitch: int, names: bool, progress: string, percent: int,
-    complete: bool, can-generate: bool, error: string, making: bool,
+    complete: bool, other: bool, in-use: string, can-generate: bool, error: string, making: bool,
 }
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
 export struct OsAlerts {
@@ -1130,6 +1130,7 @@ component AiVoice inherits VerticalLayout {
         Value { text: "組隊時先生成隊友的名字"; }
     }
     Dim { text: "開啟後每次組隊都會自動多生成許多句，會造成電腦負擔。關閉時，有隊友名字的句子用 Windows 語音。"; wrap: word-wrap; }
+    if root.v.in-use != "": Row { name: "使用中"; Value { text: root.v.in-use; color: Theme.text; } }
     HorizontalLayout {
         spacing: 8px;
         Dim { text: root.v.progress; horizontal-stretch: 1; wrap: word-wrap; }
@@ -1137,7 +1138,7 @@ component AiVoice inherits VerticalLayout {
             small: true;
             primary: !root.v.complete;
             enabled: root.v.can-generate;
-            text: root.v.complete ? "重新生成" : "生成";
+            text: root.v.other ? "改用選的聲音生成" : root.v.complete ? "重新生成" : "生成";
             clicked => { Act.run("ovset.voiceGenerate"); }
         }
     }

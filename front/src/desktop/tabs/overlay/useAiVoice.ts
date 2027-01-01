@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { voiceKey, type AiVoice, type VoiceModel } from '@/lib/overlaySettings';
+import { pickedVoice, sameVoice, type AiVoice, type VoiceModel } from '@/lib/overlaySettings';
 import { generateVoice, getVoiceStatus, postVoice, type VoiceStatus } from '@/lib/voiceApi';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
 
@@ -55,6 +55,17 @@ export function useAiVoice() {
             error: s?.error ? `下載失敗：${s.error}` : '',
         };
     }));
+    const picked = computed(() => pickedVoice(overlaySettings.value.voice));
+    /** The choice is not the voice in use. */
+    const other = computed(() => !!ai.value.made && !sameVoice(ai.value.made, picked.value));
+    /** The voice the reminders use. */
+    const inUse = computed(() => {
+        const m = ai.value.made;
+        if (!m) return '';
+        const name = VOICE_MODELS.find(x => x.id === m.model)!.name;
+        const who = m.model === 'kokoro' ? ` ${SPEAKERS.find(x => x.sid === m.sid)?.title ?? ''}` : '';
+        return `${name}${who}，音調 ${m.pitch}%，語速 ${m.rate.toFixed(1)}x`;
+    });
     /** How far the sentences are, or why none is made. */
     const progress = computed(() => {
         const s = status.value;
@@ -65,22 +76,23 @@ export function useAiVoice() {
         if (stateOf(ai.value.model)?.state !== 'ready') return `${done}，模型還沒下載，缺的先用 Windows 語音`;
         return s.working ? `${done}，生成中…` : s.held ? `${done}，打王時暫停生成` : `${done}，其餘先用 Windows 語音`;
     });
-    const complete = computed(() => !!status.value?.total && status.value.ready === status.value.total);
+    const complete = computed(() => !other.value && !!status.value?.total && status.value.ready === status.value.total);
     const percent = computed(() => (status.value?.total ? Math.round(status.value.ready / status.value.total * 100) : 0));
     return {
         models, progress, percent,
         error: computed(() => error.value || (status.value?.error ? `生成失敗：${status.value.error}` : '')),
         /** All are there: the button makes them anew. */
-        complete,
+        complete, other, inUse,
         canGenerate: computed(() => !!status.value?.total && !status.value.working && stateOf(ai.value.model)?.state === 'ready'),
         turn: (on: boolean) => { setAiVoice(a => { a.on = on; }); poll(); },
         pick: (id: VoiceModel) => setAiVoice(a => { a.model = id; }),
         download: (id: VoiceModel) => { setAiVoice(a => { a.model = id; }); void take(postVoice('download', id)); },
         remove: (id: VoiceModel) => take(postVoice('delete', id)),
         generate: () => {
-            const v = overlaySettings.value.voice;
-            setAiVoice(a => { a.made = voiceKey(v); });
-            return take(generateVoice(v, complete.value));
+            const v = picked.value;
+            const again = complete.value;
+            setAiVoice(a => { a.made = v; });
+            return take(generateVoice(v, again));
         },
     };
 }

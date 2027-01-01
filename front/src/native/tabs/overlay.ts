@@ -512,7 +512,7 @@ export const overlay: TabSetup = active => {
                 on: s.voice.ai.on, models: a.models.value, speakers: SPEAKERS.map(x => x.title),
                 speaker: s.voice.ai.model === 'kokoro' ? SPEAKERS.findIndex(x => x.sid === s.voice.ai.sid) : -1,
                 pitch: s.voice.ai.pitch, names: s.voice.ai.names, progress: a.progress.value, percent: a.percent.value,
-                complete: a.complete.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
+                complete: a.complete.value, other: a.other.value, inUse: a.inUse.value, canGenerate: a.canGenerate.value, error: a.error.value, making: c.making.value,
             },
             kinds: labels(KINDS), targets: labels(TARGETS), modes: labels(COND_MODES), joins: labels(JOINS),
             rules: c.rules.value.map(r => ({

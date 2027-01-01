@@ -2,7 +2,7 @@
 import { spokenWords } from '@/lib/alertRules';
 import { noticeWords, NOTICE_SECTIONS } from '@/lib/ccNotices';
 import { FAITH_ITEM, NOTICE_KINDS, warnPoints, type CcItem } from '@/lib/overlaySections';
-import { voiceKey, type OverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
+import { pickedVoice, type OverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice } from '@/lib/voiceApi';
 
 /** The most the backend takes in one request. */
@@ -72,14 +72,15 @@ export function createVoiceClips(prepare: typeof prepareVoice = prepareVoice) {
         nextAt = nowMs + CHECK_MS;
         const list = v.ai.on ? texts() : { texts: [], named: [] };
         // The names of a new party follow by themselves, once the player has generated this voice.
-        const auto = v.ai.made === voiceKey(v) ? list.named : [];
-        const next = JSON.stringify([v.ai.on, voiceKey(v), list.texts, auto]);
+        const auto = v.ai.made ? list.named : [];
+        const voice = v.ai.made ?? pickedVoice(v);
+        const next = JSON.stringify([v.ai.on, voice, list.texts, auto]);
         if (next === sig && hold === held && (hold || left === 0)) return;
         if (next !== sig) clips = {};
         busy = true;
         const mine = turn;
         try {
-            const r = await prepare('overlay', v, list.texts, hold, auto);
+            const r = await prepare('overlay', voice, list.texts, hold, auto);
             if (mine !== turn) return;
             ({ clips, left } = r);
             sig = v.ai.on ? next : '';

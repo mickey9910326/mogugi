@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createVoiceClips, voiceTexts, type VoiceNames } from './voiceClips';
-import { defaultOverlaySettings, voiceKey, type AlertRule } from '@/lib/overlaySettings';
+import { defaultOverlaySettings, pickedVoice, type AlertRule } from '@/lib/overlaySettings';
 import { emptyNotice, FAITH_ITEM, type CcItem } from '@/lib/overlaySections';
 
 const names: VoiceNames = { own: '我', mates: ['甲', '乙'], ccNameOf: id => `狀態${id}`, itemNameOf: it => `狀態${it.id}` };
@@ -73,19 +73,19 @@ describe('createVoiceClips', () => {
         expect(prepare.mock.lastCall?.[3]).toBe(true);
     });
 
-    it('has names made by themselves only in the voice the player generated', async () => {
+    it('keeps to the voice the player generated, in which names are made by themselves', async () => {
         const prepare = vi.fn().mockResolvedValue({ clips: {}, left: 1, ready: true });
         const c = createVoiceClips(prepare);
         const v = voice(true);
         const texts = () => ({ texts: ['一', '甲'], named: ['甲'] });
         await c.update(v, texts, false, 0);
         expect(prepare.mock.lastCall?.[4]).toEqual([]);
-        v.ai.made = voiceKey(v);
+        v.ai.made = pickedVoice(v);
         await c.update(v, texts, false, 2000);
         expect(prepare.mock.lastCall?.[4]).toEqual(['甲']);
         v.ai.pitch = 10;
         await c.update(v, texts, false, 4000);
-        expect(prepare.mock.lastCall?.[4]).toEqual([]);
+        expect(prepare.mock.lastCall?.[1].pitch).toBe(0);
     });
 
     it('never bothers the backend while off, and stops it once turned off', async () => {

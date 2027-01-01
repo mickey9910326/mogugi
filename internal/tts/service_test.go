@@ -44,7 +44,10 @@ func testService(t *testing.T, bad string) (*Service, *atomic.Int32, *atomic.Int
 func idle(t *testing.T, s *Service) {
 	t.Helper()
 	for range 200 {
-		if !s.Status().Working {
+		s.mu.Lock()
+		working := s.working
+		s.mu.Unlock()
+		if !working {
 			return
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -130,6 +133,28 @@ func TestPrepareWaitsInAFightAndWithoutTheModel(t *testing.T) {
 		if _, err := s.Prepare(r); err == nil {
 			t.Fatal("accepted", r)
 		}
+	}
+}
+
+type slowSpeaker struct{ fakeSpeaker }
+
+func (f slowSpeaker) make(v Voice, text, file string) error {
+	time.Sleep(50 * time.Millisecond)
+	return f.fakeSpeaker.make(v, text, file)
+}
+
+func TestASampleIsNotTheWorkOfTheOverlay(t *testing.T) {
+	s, made, closed := testService(t, "")
+	s.open = func(string, string) (speaker, error) { return slowSpeaker{fakeSpeaker{made, closed, ""}}, nil }
+	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Texts: []string{"一"}})
+	_, _ = s.Prepare(Request{Voice: Voice{Model: "melo", Rate: 1, Pitch: 10}, Who: "settings", Texts: []string{"試"}})
+	if st := s.Status(); st.Working || st.Total != 1 {
+		t.Fatal(st)
+	}
+	_ = s.Generate(melo, false)
+	idle(t, s)
+	if st := s.Status(); made.Load() != 2 || st.Ready != 1 {
+		t.Fatal(made.Load(), st)
 	}
 }
 

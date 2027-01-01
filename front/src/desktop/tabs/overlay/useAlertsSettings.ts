@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { condNameMap } from '@/store';
 import { ccName } from '@/lib/util';
 import { fillMessage } from '@/lib/alertRules';
-import type { AlertKind, AlertRule, AlertsOverlaySettings, VoiceSettings } from '@/lib/overlaySettings';
+import { pickedVoice, type AlertKind, type AlertRule, type AlertsOverlaySettings, type VoiceSettings } from '@/lib/overlaySettings';
 import { prepareVoice } from '@/lib/voiceApi';
 import { createSpeechQueue } from '@/overlay/speechQueue';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
@@ -68,7 +68,7 @@ export function useAlertsSettings() {
     let asked = 0;
     async function clipOf(text: string, v: VoiceSettings, wanted: () => boolean): Promise<string> {
         for (let i = 0; i < CLIP_TRIES && wanted(); i++) {
-            const r = await prepareVoice('settings', v, [text]);
+            const r = await prepareVoice('settings', pickedVoice(v), [text]);
             if (r.clips[text] || !r.left || !r.ready) return r.clips[text] ?? '';
             await new Promise(done => { setTimeout(done, CLIP_WAIT_MS); });
         }
