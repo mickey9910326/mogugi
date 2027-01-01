@@ -101,7 +101,8 @@ export function voiceTexts(s: OverlaySettings, n: VoiceNames): VoiceText[] {
 /** Keeps the files of the sentences at hand. Off, or without a file, a sentence goes to the Windows voice. */
 export function createVoiceClips(prepare: typeof prepareVoice = prepareVoice) {
     let clips: Record<string, string> = {};
-    let left = 0;
+    /** Some files are still to come. */
+    let pending = false;
     let sig = '';
     let held = false;
     let nextAt = -Infinity;
@@ -118,14 +119,16 @@ export function createVoiceClips(prepare: typeof prepareVoice = prepareVoice) {
         const list = on ? lines().map(x => ({ ...x, auto: !!x.auto && !!v.ai.made })) : [];
         const voice = v.ai.made ?? pickedVoice(v);
         const next = JSON.stringify([on, voice, list]);
-        if (next === sig && hold === held && (hold || left === 0)) return;
+        if (next === sig && hold === held && (hold || !pending)) return;
         if (next !== sig) clips = {};
         busy = true;
         const mine = turn;
         try {
             const r = await prepare('overlay', voice, list, hold);
             if (mine !== turn) return;
-            left = r.left;
+            pending = r.left > 0 || r.clips.some(c => !c.file && !c.windows);
+            // None on the way, as after a failure: the player may have them made again.
+            if (pending && !r.left) nextAt = nowMs + RETRY_MS;
             clips = {};
             r.clips.forEach((c, i) => { if (c.file) clips[clipKey(list[i].text, list[i].rate)] = c.file; });
             sig = on ? next : '';

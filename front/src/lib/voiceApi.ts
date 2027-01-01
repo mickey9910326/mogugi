@@ -24,7 +24,7 @@ async function answer<T>(r: Response): Promise<T> {
 
 export const getVoiceStatus = async (): Promise<VoiceStatus> => answer(await fetch('/api/voice'));
 export const postVoice = async (action: 'download' | 'delete' | 'clear', model = ''): Promise<VoiceStatus> =>
-    answer(await fetch(`/api/voice/${action}?model=${encodeURIComponent(model)}`, { method: 'POST' }));
+    answer(await post(`/api/voice/${action}?model=${encodeURIComponent(model)}`, {}));
 
 const post = (path: string, body: unknown) =>
     fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

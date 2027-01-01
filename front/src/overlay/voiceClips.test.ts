@@ -135,6 +135,23 @@ describe('createVoiceClips', () => {
         expect(prepare.mock.lastCall?.[3]).toBe(true);
     });
 
+    it('asks again now and then after a failure, as the player may generate anew', async () => {
+        const prepare = vi.fn().mockResolvedValueOnce({ clips: [{ file: '' }], left: 0, ready: true })
+            .mockResolvedValue({ clips: [{ file: 'a.wav' }], left: 0, ready: true });
+        const c = createVoiceClips(prepare);
+        for (const at of [0, 3000, 9000]) await c.update(voice(true), () => [{ text: '一' }], false, at);
+        expect(prepare).toHaveBeenCalledTimes(1);
+        for (const at of [10_000, 30_000]) await c.update(voice(true), () => [{ text: '一' }], false, at);
+        expect([prepare.mock.calls.length, c.of('一')]).toEqual([2, 'a.wav']);
+    });
+
+    it('leaves a sentence for Windows at that', async () => {
+        const prepare = vi.fn().mockResolvedValue({ clips: [{ file: '', windows: true }], left: 0, ready: true });
+        const c = createVoiceClips(prepare);
+        for (const at of [0, 30_000]) await c.update(voice(true), () => [{ text: 'Abc' }], false, at);
+        expect(prepare).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps to the voice the player generated, in which names are made by themselves', async () => {
         const prepare = vi.fn().mockResolvedValue({ clips: [], left: 1, ready: true });
         const c = createVoiceClips(prepare);

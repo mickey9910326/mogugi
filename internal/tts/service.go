@@ -97,6 +97,8 @@ const (
 	maxRunes = 200
 	// Texts nobody asks for any more stay until the folder is larger than this.
 	cacheLimit = 200 << 20
+	// A file in use is marked as used at most this often.
+	usedEvery = 24 * time.Hour
 )
 
 // speaker makes one file at a time; closing it frees the model.
@@ -113,6 +115,7 @@ type wanted struct {
 
 type Service struct {
 	dir    string
+	limit  int64
 	client *http.Client
 	open   func(dir, model string) (speaker, error)
 
@@ -135,7 +138,7 @@ type Service struct {
 }
 
 func New(dir string) *Service {
-	s := &Service{dir: dir, client: &http.Client{}, open: openWorker, state: map[string]*ModelStatus{}, want: map[string]wanted{}, known: map[string]map[string]bool{}, asked: map[string]bool{}, failed: map[string]bool{}}
+	s := &Service{dir: dir, limit: cacheLimit, client: &http.Client{}, open: openWorker, state: map[string]*ModelStatus{}, want: map[string]wanted{}, known: map[string]map[string]bool{}, asked: map[string]bool{}, failed: map[string]bool{}}
 	for id, src := range models {
 		m := &ModelStatus{ID: id, State: "missing", Size: sizeOf(src)}
 		if isDir(s.modelDir(id)) {
@@ -163,8 +166,27 @@ func (s *Service) file(v Voice, text string) string {
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// prune drops the files unused for longest once the folder is too large.
+// used is exists, and keeps the file from being pruned as an old one.
+func used(p string) bool {
+	st, err := os.Stat(p)
+	if err != nil {
+		return false
+	}
+	if now := time.Now(); now.Sub(st.ModTime()) > usedEvery {
+		_ = os.Chtimes(p, now, now)
+	}
+	return true
+}
+
+// prune drops the files unused for longest once the folder is too large, but
+// none of the lines at hand.
 func (s *Service) prune() {
+	keep := map[string]bool{}
+	for _, r := range s.want {
+		for _, f := range r.files {
+			keep[f] = true
+		}
+	}
 	entries, _ := os.ReadDir(s.cacheDir())
 	type clip struct {
 		path string
@@ -181,8 +203,11 @@ func (s *Service) prune() {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
 	for _, c := range list {
-		if total <= cacheLimit {
+		if total <= s.limit {
 			return
+		}
+		if keep[c.path] {
+			continue
 		}
 		if os.Remove(c.path) == nil {
 			total -= c.size
@@ -203,7 +228,7 @@ func (s *Service) Prepare(r Request) (Clips, error) {
 		switch {
 		case f == "":
 			out.Clips[i].Windows = true
-		case exists(f):
+		case used(f):
 			out.Clips[i].File = f
 		case !s.failed[f]:
 			out.Left++
@@ -299,6 +324,7 @@ func (s *Service) work() {
 				}
 			}
 			s.working, s.busy, s.current = false, "", nil
+			s.prune()
 			s.mu.Unlock()
 			shut()
 			return
@@ -363,6 +389,8 @@ func (s *Service) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	clear(s.asked)
+	// Else the sentence tried last would be made again by itself.
+	delete(s.want, "settings")
 	return os.RemoveAll(s.cacheDir())
 }
 
@@ -415,12 +443,24 @@ func (s *Service) Download(id string) error {
 			m.State, m.Error = "missing", err.Error()
 			return
 		}
-		m.State, s.lastErr = "ready", ""
-		clear(s.failed)
-		delete(s.known, id)
-		s.wake()
+		s.finished(id)
 	}()
 	return nil
+}
+
+// finished takes a downloaded model into use.
+func (s *Service) finished(id string) {
+	s.state[id].State, s.lastErr = "ready", ""
+	clear(s.failed)
+	delete(s.known, id)
+	// Until now nobody knew which words the model reads.
+	for who, r := range s.want {
+		if r.Model == id {
+			r.files = s.files(r.Voice, r.Lines)
+			s.want[who] = r
+		}
+	}
+	s.wake()
 }
 
 func (s *Service) download(id string, m *ModelStatus) error {

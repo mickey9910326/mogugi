@@ -3,6 +3,7 @@ package tts
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -245,6 +246,75 @@ func TestDeleteKeepsTheClips(t *testing.T) {
 	}
 	if c, _ := s.Prepare(r); c.files() != 1 {
 		t.Fatal(c)
+	}
+}
+
+func TestClearForgetsTheSample(t *testing.T) {
+	s, made, _ := testService(t, "")
+	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Lines: []Line{{Text: "一", Auto: true}}})
+	_, _ = s.Prepare(Request{Voice: melo, Who: "settings", Lines: lines("試")})
+	idle(t, s)
+	_ = s.Clear()
+	s.mu.Lock()
+	s.wake()
+	s.mu.Unlock()
+	idle(t, s)
+	if n := made.Load(); n != 3 { // the sample, the name, and the name again
+		t.Fatal(n)
+	}
+}
+
+func TestPruneWhileRunning(t *testing.T) {
+	s, _, _ := testService(t, "")
+	s.limit = 2
+	old := time.Now().Add(-72 * time.Hour)
+	_ = os.MkdirAll(s.cacheDir(), 0o755)
+	stale, kept := filepath.Join(s.cacheDir(), "stale.wav"), s.file(melo, "一")
+	for i, f := range []string{kept, stale} {
+		_ = os.WriteFile(f, []byte("123"), 0o644)
+		_ = os.Chtimes(f, old, old.Add(time.Duration(i)*time.Hour))
+	}
+	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Lines: []Line{{Text: "一"}, {Text: "二", Auto: true}}})
+	idle(t, s)
+	if exists(stale) || !exists(kept) || !exists(s.file(melo, "二")) {
+		t.Fatal(exists(stale), exists(kept))
+	}
+	if st, _ := os.Stat(kept); time.Since(st.ModTime()) > time.Hour {
+		t.Fatal("a file in use counts as old")
+	}
+}
+
+// Asked before the model was there, a sentence it cannot read must not be made.
+func TestWordsAreLearntOnceDownloaded(t *testing.T) {
+	s, made, _ := testService(t, "")
+	s.state["melo"].State = "missing"
+	_, _ = s.Prepare(Request{Voice: melo, Who: "overlay", Lines: []Line{{Text: "一", Auto: true}, {Text: "Abc", Auto: true}}})
+	_ = os.WriteFile(filepath.Join(s.modelDir("melo"), "lexicon.txt"), []byte("一 y i\n"), 0o644)
+	s.mu.Lock()
+	s.finished("melo")
+	s.mu.Unlock()
+	idle(t, s)
+	if st := s.Status(); made.Load() != 1 || st.Windows != 1 {
+		t.Fatal(made.Load(), st)
+	}
+}
+
+func TestUnpackingIsNotAStall(t *testing.T) {
+	old := stallTimeout
+	stallTimeout = 30 * time.Millisecond
+	defer func() { stallTimeout = old }()
+	// Two files of 16 MB, all zeros, take longer than that.
+	body, err := base64.StdEncoding.DecodeString("QlpoOTFBWSZTWWJ5CEcEBFJbgMyAQAD1gAAIcADeAARIIACShKnpTQNGh6gzUCpKmmm1MEyaGTX1Z0gCAKoruJAQBjlw0eWKmSyx" +
+		"ICAKFOGi4lyiDjBsIk8xIlQcmYDDA/wkenhYsREGogIA/i7kinChIMTyEI4=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+	defer srv.Close()
+	sum := sha256.Sum256(body)
+	src := source{URL: srv.URL, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}
+	if err := fetch(context.Background(), srv.Client(), src, t.TempDir(), func(int64) {}); err != nil {
+		t.Fatal(err)
 	}
 }
 

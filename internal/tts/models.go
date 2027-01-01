@@ -71,7 +71,7 @@ func sizeOf(list []source) (n int64) {
 
 var errVerify = errors.New("下載的檔案不完整，請再試一次")
 
-const stallTimeout = time.Minute
+var stallTimeout = time.Minute
 
 // install downloads and unpacks the sources beside dir, then moves them there.
 func install(ctx context.Context, client *http.Client, list []source, dir string, got func(int64)) error {
@@ -135,6 +135,8 @@ func fetch(ctx context.Context, client *http.Client, s source, dir string, got f
 	if s.Name != "" {
 		return nil
 	}
+	// Unpacking gets no more bytes, and a slow computer takes minutes.
+	stall.Stop()
 	if err := unpack(ctx, file, dir, s.Only); err != nil {
 		return err
 	}

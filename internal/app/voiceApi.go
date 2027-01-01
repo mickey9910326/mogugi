@@ -13,7 +13,7 @@ var voiceService = sync.OnceValue(func() *tts.Service { return tts.New(DataPath(
 func registerVoiceRoutes(mux *http.ServeMux) {
 	post := func(path string, fn func(w http.ResponseWriter, r *http.Request) error) {
 		mux.Handle(path, requireLicense(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !requirePost(w, r) {
+			if !requirePost(w, r) || !requireLocalJSON(w, r) {
 				return
 			}
 			if err := fn(w, r); err != nil {

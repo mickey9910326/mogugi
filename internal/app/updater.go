@@ -511,6 +511,20 @@ func isLoopbackRequest(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// requireLocalJSON answers and returns false unless this computer itself sent JSON.
+func requireLocalJSON(w http.ResponseWriter, r *http.Request) bool {
+	if !isLoopbackRequest(r) || !loopbackHostHeader(r.Host) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return false
+	}
+	// Blocks cross-site simple POSTs, which cannot set this type.
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+		return false
+	}
+	return true
+}
+
 // updateHandler serves one /api/update route; POST routes need a loopback caller.
 func updateHandler(post func(*Updater, context.Context) UpdateStatus) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -519,13 +533,7 @@ func updateHandler(post func(*Updater, context.Context) UpdateStatus) http.Handl
 		case post == nil && r.Method == http.MethodGet:
 			st = updaterInst.Status()
 		case post != nil && r.Method == http.MethodPost:
-			if !isLoopbackRequest(r) || !loopbackHostHeader(r.Host) {
-				http.Error(w, "forbidden", http.StatusForbidden)
-				return
-			}
-			// Blocks cross-site simple POSTs, which cannot set this type.
-			if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-				http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+			if !requireLocalJSON(w, r) {
 				return
 			}
 			st = post(updaterInst, r.Context())
