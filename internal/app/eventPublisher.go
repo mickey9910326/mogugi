@@ -948,6 +948,9 @@ func (t *eventPublisher) handlePacket(p *packet.GamePacket) {
 	case packet.OpcodePropUpdate:
 		t.handlePropUpdate(p)
 
+	case packet.OpcodePartyLootSolo:
+		t.handlePartyLootSolo(p)
+
 	case packet.OpcodePartyLootStart:
 		t.handlePartyLootStart(p)
 

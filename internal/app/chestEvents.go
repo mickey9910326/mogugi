@@ -173,22 +173,9 @@ func (t *eventPublisher) handlePartyLootStart(p *packet.GamePacket) {
 		}
 		members = append(members, strconv.FormatUint(v, 10))
 	}
-	m64, ok := msgNum(p, 2+n)
-	if !ok || m64 > uint64(len(p.Msg)) {
+	items, ok := partyLootItems(p, 2+n)
+	if !ok {
 		return
-	}
-	items := make([]event.PartyChestItem, 0, m64)
-	for i := 0; i < int(m64); i++ {
-		s, ok := msgString(p, 3+n+2*i)
-		cnt, ok2 := msgNum(p, 4+n+2*i)
-		if !ok || !ok2 {
-			return
-		}
-		cls, ok := parseItemClass(s)
-		if !ok {
-			return
-		}
-		items = append(items, event.PartyChestItem{ItemClass: cls, Count: uint32(cnt)})
 	}
 	st := &event.EventPartyChest{
 		EventBase: event.EventBase{EventId: event.EventIdPartyChest, Id: strconv.FormatUint(p.Id, 10)},
@@ -200,6 +187,51 @@ func (t *eventPublisher) handlePartyLootStart(p *packet.GamePacket) {
 	cp := partySnapshot(p.At, st)
 	t.chest.mu.Unlock()
 	t.publish(cp)
+}
+
+// partyLootItems reads (m, m x (item string, count)) from element at.
+func partyLootItems(p *packet.GamePacket, at int) ([]event.PartyChestItem, bool) {
+	m, ok := msgNum(p, at)
+	if !ok || m > uint64(len(p.Msg)) {
+		return nil, false
+	}
+	items := make([]event.PartyChestItem, 0, m)
+	for i := 0; i < int(m); i++ {
+		s, ok := msgString(p, at+1+2*i)
+		cnt, ok2 := msgNum(p, at+2+2*i)
+		if !ok || !ok2 {
+			return nil, false
+		}
+		cls, ok := parseItemClass(s)
+		if !ok {
+			return nil, false
+		}
+		items = append(items, event.PartyChestItem{ItemClass: cls, Count: uint32(cnt)})
+	}
+	return items, true
+}
+
+// handlePartyLootSolo handles 0xAFF1: nobody else is left in the dungeon, so
+// every item is the local player's at once and no result packets follow.
+func (t *eventPublisher) handlePartyLootSolo(p *packet.GamePacket) {
+	items, ok := partyLootItems(p, 0)
+	if !ok {
+		return
+	}
+	_, name := t.ownerSnapshot()
+	for i := range items {
+		items[i].Winner = name
+	}
+	id := strconv.FormatUint(p.Id, 10)
+	t.chest.mu.Lock()
+	t.chest.party = nil
+	t.chest.mu.Unlock()
+	t.publish(&event.EventPartyChest{
+		EventBase: event.EventBase{EventId: event.EventIdPartyChest, At: p.At.Unix(), Id: id},
+		Members:   []string{id},
+		Items:     items,
+		Done:      name != "",
+	})
 }
 
 // parseItemClass reads the digits after "id:" in "id:5100310[ attrs]".
