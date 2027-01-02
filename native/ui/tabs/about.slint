@@ -1,5 +1,5 @@
 import { AboutSlint, ScrollView } from "std-widgets.slint";
-import { Act, Btn, Dim, DiscordMark, Label, Panel, Theme, TipArea } from "../widgets.slint";
+import { Act, Btn, Dim, DiscordMark, GameIcons, Label, Panel, Theme, TipArea } from "../widgets.slint";
 import { Shell } from "../shell.slint";
 
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -107,7 +107,7 @@ component Card inherits Panel {
         padding: 20px;
         alignment: start;
         spacing: 4px;
-        HorizontalLayout { alignment: center; Image { width: 140px; height: 140px; source: @image-url("../assets/app.png"); image-rendering: smooth; } }
+        HorizontalLayout { alignment: center; Image { width: 140px; height: 140px; source: GameIcons.sized("app", 1, round(self.width / 1phx)); } }
         Rectangle { height: 8px; }
         Rectangle {
             VerticalLayout {

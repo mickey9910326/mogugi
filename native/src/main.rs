@@ -118,6 +118,8 @@ impl App {
             "win:font" => {
                 if fonts::choose(&serde_json::from_str::<String>(json).unwrap_or_default()) {
                     view::use_font(&self.ui);
+                    // The preview of the overlay settings is placed by text widths.
+                    self.engine.message("font", "");
                     self.charts.use_font();
                     if let Some(o) = &*self.overlay.borrow() {
                         o.use_font();

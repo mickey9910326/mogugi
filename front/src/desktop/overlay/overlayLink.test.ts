@@ -20,7 +20,7 @@ vi.mock('@/lib/desktopBridge', () => ({
 import { resetSettingsForTest, settingsStorage } from '@/lib/settingsStorage';
 import { OV } from '@/lib/overlayProtocol';
 import { selectedTargetId } from '../tabs/battle/battleSelection';
-import { overlaySettings, startOverlayLink, updateOverlaySettings } from './overlayLink';
+import { overlayCustom, overlaySettings, setOverlayCustom, startOverlayLink, updateOverlaySettings } from './overlayLink';
 
 const fire = (name: string, data?: unknown) => (bridge.handlers.get(name) ?? []).forEach(h => h(data));
 const emits = (name: string) => bridge.emitted.filter(e => e.name === name).map(e => e.data);
@@ -59,10 +59,27 @@ describe('overlayLink', () => {
         expect(JSON.parse(settingsStorage.getItem('overlay')!).scale).toBe(133);
     });
 
+    it('the first change of the overlay stores all of it; teammates and the voice are no such change', () => {
+        const stored = () => [overlayCustom.value, settingsStorage.getItem('overlayCustom')];
+        const again = () => { setOverlayCustom(false); expect(stored()).toEqual([false, 'false']); };
+        again();
+        fire(OV.setMember, { name: 'Bob', key: 'cooldown', value: false });
+        updateOverlaySettings(s => { s.voice.volume = 40; }, true);
+        expect(stored()).toEqual([false, 'false']);
+        for (const change of [
+            () => updateOverlaySettings(s => { s.scale = 120; }), () => fire(OV.setLayout, {}), () => fire(OV.removeLayout, {}),
+        ]) {
+            change();
+            expect(stored()).toEqual([true, 'true']);
+            again();
+        }
+        expect(JSON.parse(settingsStorage.getItem('overlay')!).ccSelf.items.length).toBeGreaterThan(0);
+    });
+
     it('overlay:set-member applies a valid payload through setMember and re-emits', () => {
         bridge.emitted.length = 0;
         fire(OV.setMember, { name: 'Bob', key: 'cooldown', value: false });
-        expect(overlaySettings.value.members).toEqual([{ name: 'Bob', all: true, ccParty: true, cooldown: false }]);
+        expect(overlaySettings.value.members).toEqual([{ name: 'Bob', all: true, ccParty: true, cooldown: false, playing: true }]);
         expect(emits(OV.settings)).toHaveLength(1);
     });
 

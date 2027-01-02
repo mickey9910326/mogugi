@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlaySettings,
-    FONT_PX,
+    defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlayCustom, saveOverlaySettings,
+    ALERT_FONT_PX, alertPx, defaultRules,
 } from './overlaySettings';
+import { ORB_COLORS } from './overlaySections';
 import { resetSettingsForTest, saveSetting } from './settingsStorage';
 
 beforeEach(() => { resetSettingsForTest(); });
@@ -16,9 +17,9 @@ describe('defaults', () => {
         expect(d.dpsLook.font).toBe('m');
         expect(d.ccBoss.items.map(i => i.id)).toContain(323);
         expect(d.ccBoss.items.map(i => i.id)).not.toContain(516);
-        expect(d.burst.items.map(i => i.id)).toEqual([516, 900206]);
+        expect(d.burst.items.map(i => i.id)).toEqual([516, 900206, 803, 900207]);
         expect(d.cooldown.items.map(i => i.skillId)).toEqual([59005, 59143, 59123, 59163]);
-        expect(FONT_PX).toEqual({ s: 12, m: 14, l: 16 });
+        expect(ALERT_FONT_PX).toEqual({ s: 12, m: 14, l: 16, xl: 22 });
     });
     it('has no widgets or old dps look', () => {
         const d = defaultOverlaySettings() as unknown as Record<string, unknown>;
@@ -40,7 +41,7 @@ describe('normalizeOverlaySettings', () => {
         expect(normalizeOverlaySettings(null)).toEqual(defaultOverlaySettings());
     });
     it('clamps opacity and fixes invalid fields', () => {
-        const n = normalizeOverlaySettings({ alerts: { opacity: 250, fontSize: 'xl' } });
+        const n = normalizeOverlaySettings({ alerts: { opacity: 250, fontSize: 'huge' } });
         expect(n.alerts).toMatchObject({ opacity: 100, fontSize: 'm' });
     });
     it('ignores saved widgets', () => {
@@ -76,9 +77,9 @@ describe('new settings', () => {
     it('defaults', () => {
         const d = defaultOverlaySettings();
         expect(d.scale).toBe(100);
-        expect(d.alerts).toEqual({ opacity: 60, bg: '#0e1013', fontSize: 'm' });
-        expect(d.rules.map(x => x.id)).toEqual(['d-prelude', 'd-lively', 'd-march', 'd-def', 'd-mdef', 'd-dmg']);
-        expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: false });
+        expect(d.alerts).toEqual({ opacity: 60, bg: '#0e1013', fontSize: 'm', fpx: 14, color: '#ffffff', keep: 5 });
+        expect(d.rules).toEqual([]);
+        expect(d.voice).toEqual({ voiceName: '', rate: 1.2, volume: 100, muted: true, ai: defaultAiVoice() });
     });
     it('ignores a legacy cc.cooldown', () => {
         const n = normalizeOverlaySettings({ cc: { cooldown: false } });
@@ -89,18 +90,20 @@ describe('new settings', () => {
         expect(normalizeOverlaySettings({ scale: 999 }).scale).toBe(150);
         expect(normalizeOverlaySettings({ scale: 'x' }).scale).toBe(100);
         const v = normalizeOverlaySettings({ voice: { rate: 5, volume: -3, muted: true, voiceName: 'A' } }).voice;
-        expect(v).toEqual({ voiceName: 'A', rate: 1.8, volume: 0, muted: true });
+        expect(v).toEqual({ voiceName: 'A', rate: 1.8, volume: 0, muted: true, ai: defaultAiVoice() });
         expect(normalizeOverlaySettings({ voice: { rate: 0.1, volume: 500 } }).voice).toMatchObject({ rate: 0.6, volume: 100 });
     });
     it('normalises alerts appearance and background colour', () => {
-        const n = normalizeOverlaySettings({ alerts: { opacity: 20, fontSize: 'z', bg: '#ABCDEF' } });
-        expect(n.alerts).toEqual({ opacity: 20, bg: '#abcdef', fontSize: 'm' });
+        const n = normalizeOverlaySettings({ alerts: { opacity: 20, fontSize: 'z', bg: '#ABCDEF', color: '#FF0000', keep: 0 } });
+        expect(n.alerts).toEqual({ opacity: 20, bg: '#abcdef', fontSize: 'm', fpx: 14, color: '#ff0000', keep: 1 });
+        expect(alertPx(normalizeOverlaySettings({ alerts: { fontSize: 'c', fpx: 33 } }).alerts)).toBe(33);
         expect(normalizeOverlaySettings({ alerts: { bg: 'red' } }).alerts.bg).toBe('#0e1013');
     });
     const countdown = {
         id: 'a', enabled: false, kind: 'countdown', target: 'boss', ccId: 803, times: [3, 10, 3, 5.4, -1, 'x'], every: 45,
         conds: [{ mode: 'absent', ccId: 516 }], join: 'or', text: false, textMessage: 'hi', voice: true, voiceMessage: 'yo',
         textKeep: 9, loud: false, dismiss: { condFails: true, ccEnds: true, replaced: false },
+        dungeonOnly: false, sound: 'C:/a.wav',
     };
     const rulesOf = (...rs: unknown[]) => normalizeOverlaySettings({ rules: rs }).rules;
     it('drops invalid rules, keeps valid ones', () => {
@@ -124,7 +127,7 @@ describe('new settings', () => {
         expect(r).toEqual({
             id: 'a', enabled: true, kind: 'countdown', target: 'self', ccId: 1, times: [3], every: 30,
             conds: [], join: 'and', text: true, textMessage: '', voice: true, voiceMessage: '', textKeep: 5,
-            loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false },
+            loud: false, dismiss: { condFails: false, ccEnds: false, replaced: false }, dungeonOnly: true, sound: '',
         });
     });
     it('an appear rule keeps its cc and drops the times', () => {
@@ -132,8 +135,8 @@ describe('new settings', () => {
         expect(r).toMatchObject({ kind: 'appear', ccId: 516, times: [], loud: true });
         expect(rulesOf({ id: 'p', kind: 'appear', target: 'self' })).toEqual([]);
     });
-    it('default rules: music buffs at 30 s without 圖安之魂, boss debuffs', () => {
-        const d = defaultOverlaySettings().rules;
+    it('old built-in rules: music buffs at 30 s without 圖安之魂, boss debuffs', () => {
+        const d = defaultRules();
         const by = (id: string) => d.find(x => x.id === id)!;
         for (const id of ['d-prelude', 'd-lively', 'd-march']) {
             expect(by(id)).toMatchObject({ kind: 'countdown', target: 'self', times: [30], conds: [{ mode: 'absent', ccId: 1124 }] });
@@ -141,12 +144,53 @@ describe('new settings', () => {
         expect(d.map(x => x.ccId)).toEqual([680, 192, 193, 1164, 1165, 1166]);
         expect(['d-def', 'd-mdef', 'd-dmg'].map(id => [by(id).target, by(id).times])).toEqual(Array(3).fill(['boss', [30]]));
     });
-    it('a first run and an empty list saved before sections get the default rules; a later empty list stays empty', () => {
-        const ids = (v: unknown) => normalizeOverlaySettings(v).rules.length;
-        expect(ids({})).toBe(6);
-        expect(ids({ rules: [] })).toBe(6);
-        expect(ids({ rules: [], widgets: [] })).toBe(0);
-        expect(ids({ rules: [], general: {} })).toBe(0);
+    it('drops the old built-in rules that were never used, keeps those turned on or edited', () => {
+        const [a, c, d] = defaultRules();
+        saveSetting('overlay', { v: 2, rules: [a, { ...c, enabled: true }, { ...d, times: [20] }] });
+        const s = loadOverlaySettings();
+        expect(s.rules.map(r => r.id)).toEqual(['d-lively', 'd-march']);
+        // One turned off later stays listed.
+        s.rules[0].enabled = false;
+        saveOverlaySettings(normalizeOverlaySettings(s));
+        expect(loadOverlaySettings().rules.map(r => r.id)).toEqual(['d-lively', 'd-march']);
+        expect(normalizeOverlaySettings({}).rules).toEqual([]);
+    });
+    it('settings from v0.8.2 get no voice or reminder they never had, and keep 信念 outside dungeons', () => {
+        const { mechanics: _m, ...old } = defaultOverlaySettings();
+        old.voice.muted = false;
+        old.misc.items = old.misc.items.slice(0, 1);
+        saveSetting('overlay', old);
+        const s = loadOverlaySettings();
+        expect([s.voice.muted, s.mechanics.safeRoom.voice, s.mechanics.faith.voice, s.mechanics.faith.outside]).toEqual([false, false, false, true]);
+        expect(s.misc.items.map(i => [i.id, i.notices])).toEqual([[428, undefined], [907622, undefined], [952407, undefined]]);
+        // Turned on since, it stays so.
+        s.mechanics.safeRoom.voice = true;
+        saveOverlaySettings(s);
+        expect(loadOverlaySettings().mechanics.safeRoom.voice).toBe(true);
+    });
+    it('an overlay left alone follows the defaults, but for the teammates and the voice', () => {
+        const s = defaultOverlaySettings();
+        const members = [{ name: '甲', all: false, ccParty: true, cooldown: true, playing: true }];
+        const voice = { ...s.voice, muted: false, volume: 40 };
+        saveOverlaySettings({ ...s, ccSelf: { ...s.ccSelf, items: [] }, scale: 130, members, voice });
+        expect(loadOverlaySettings().scale).toBe(130);
+        saveOverlayCustom(false);
+        expect(loadOverlaySettings()).toEqual({ ...defaultOverlaySettings(), members, voice });
+    });
+    it('a player of v0.8.2 who only moved frames keeps the items of then', () => {
+        saveOverlayCustom(true);
+        const s = loadOverlaySettings();
+        const ids = (sec: 'ccBoss' | 'ccSelf' | 'ccParty' | 'burst') => s[sec].items.filter(i => i.enabled).map(i => i.id);
+        expect(ids('ccBoss')).toEqual([1164, 1165, 1166, 323]);
+        expect(ids('ccSelf')).toEqual([680, 192, 193, 476, 63, 1121, 1150, 1225]);
+        expect(ids('ccParty')).toEqual([680, 192, 193, 63, 1121, 1150, 476, 1120, 1122, 1225]);
+        expect(s.ccParty.items[0].notices).toBeUndefined();
+        expect([s.ccBoss.look.title, s.voice.muted, s.mechanics.safeRoom.voice, s.mechanics.faith.outside]).toEqual([false, false, false, true]);
+    });
+    it('信念 added to another section is a CC like any other', () => {
+        const notices = { gone: { text: true, voice: false, textMessage: '', voiceMessage: '', sound: '' } };
+        const at = (sec: 'ccSelf' | 'misc') => normalizeOverlaySettings({ [sec]: { items: [{ id: 428, notices }] } })[sec].items[0].notices;
+        expect([at('ccSelf'), at('misc')]).toEqual([notices, undefined]);
     });
     it('keeps the whole-party target', () => {
         expect(rulesOf({ id: 'a', kind: 'countdown', target: 'all', ccId: 1, times: [3] })[0].target).toBe('all');
@@ -181,7 +225,7 @@ describe('new settings', () => {
         s.rules = [{
             id: 'a', enabled: true, kind: 'countdown', target: 'party', ccId: 2, times: [9, 1], every: 30,
             conds: [{ mode: 'present', ccId: 5 }], join: 'or', text: true, textMessage: '', voice: false, voiceMessage: '',
-            textKeep: 5, loud: true, dismiss: { condFails: false, ccEnds: false, replaced: false },
+            textKeep: 5, loud: true, dungeonOnly: false, sound: 'C:/a.wav', dismiss: { condFails: false, ccEnds: false, replaced: false },
         }];
         saveOverlaySettings(s);
         expect(loadOverlaySettings()).toEqual(s);
@@ -228,5 +272,57 @@ describe('v1 migration to sections', () => {
         const n = normalizeOverlaySettings(JSON.parse(JSON.stringify(d)));
         expect(n.ccSelf.items).toHaveLength(d.ccSelf.items.length);
         expect(n.general.warn).toBe('#010203');
+    });
+});
+
+describe('alert rule extras', () => {
+    it('short built-in voices replace the old built-in ones only', () => {
+        const d = defaultRules().map(r => ({ ...r, enabled: true }));
+        expect(d.map(r => r.voiceMessage)).toEqual(['戰場 {秒} 秒', '活潑 {秒} 秒', '進行 {秒} 秒', '減物保 {秒} 秒', '減魔保 {秒} 秒', '增傷 {秒} 秒']);
+        // As saved by the version before: no `dungeonOnly`.
+        const before = (r: object) => JSON.parse(JSON.stringify({ ...r, dungeonOnly: undefined }));
+        const old = d.map(r => before({ ...r, voiceMessage: r.target === 'self' ? '{CC}剩{秒}秒，沒有圖安' : '' }));
+        expect(normalizeOverlaySettings({ rules: old }).rules).toEqual(d);
+        const blank = { ...d[3], voiceMessage: '' };
+        const voiceOf = (r: object) => normalizeOverlaySettings({ rules: [r] }).rules[0].voiceMessage;
+        expect([voiceOf(blank), voiceOf(before({ ...blank, textMessage: '我的' }))]).toEqual(['', '']);
+        const mine = [{ ...d[0], voiceMessage: '我的' }, { ...d[1], id: 'x', voiceMessage: '{CC}剩{秒}秒，沒有圖安' }];
+        expect(normalizeOverlaySettings({ rules: mine }).rules.map(r => r.voiceMessage)).toEqual(['我的', '{CC}剩{秒}秒，沒有圖安']);
+    });
+});
+
+describe('mechanics', () => {
+    it('rocks and orbs keep a valid look and drop the rest', () => {
+        const n = (orbs: object) => normalizeOverlaySettings({ mechanics: { orbs } }).mechanics;
+        expect(n({}).orbs).toEqual({ font: 'l', fpx: 14, bg: null, ...ORB_COLORS });
+        expect(n({ text: '#AABBCC', bar: 'red' }).orbs).toMatchObject({ text: '#aabbcc', bar: ORB_COLORS.bar });
+        const look = { font: 'c', fpx: 18, bg: { color: '#112233', alpha: 60 } };
+        expect(n(look).orbs).toMatchObject(look);
+        expect(n(look).rocks.bg).toBeNull();
+        expect(n({ font: 'huge', fpx: 999, bg: 'red' }).orbs).toEqual({ font: 'l', fpx: 40, bg: null, ...ORB_COLORS });
+    });
+
+    it('信念 defaults and bounds', () => {
+        const n = (faith: object) => normalizeOverlaySettings({ mechanics: { faith } }).mechanics.faith;
+        expect(n({})).toEqual({ voice: true, lead: 10, sound: '', outside: false });
+        expect(n({ voice: false, lead: 99, sound: 'C:/a.wav', outside: true })).toEqual({ voice: false, lead: 60, sound: 'C:/a.wav', outside: true });
+    });
+
+    const d = { voice: true, lead: 10, sound: '', sayName: false };
+    it('defaults and bounds', () => {
+        expect(defaultOverlaySettings().mechanics.safeRoom).toEqual(d);
+        const n = (safeRoom: object) => normalizeOverlaySettings({ mechanics: { safeRoom } }).mechanics.safeRoom;
+        expect(n({ enabled: false, voice: false, lead: 99, sound: 'C:/a.wav', sayName: true }))
+            .toEqual({ voice: false, lead: 60, sound: 'C:/a.wav', sayName: true });
+        expect(n({ from: 15, lead: 0, sound: 3 })).toEqual({ ...d, lead: 1 });
+    });
+});
+
+describe('burst items', () => {
+    it('drops unknown ids, adds missing ones, keeps saved settings', () => {
+        const items = [{ id: 900206, enabled: false, label: '吼' }, { id: 680 }];
+        const n = normalizeOverlaySettings({ burst: { items } }).burst.items;
+        expect(n.map(i => [i.id, i.enabled, i.label])).toEqual([[900206, false, '吼'], [516, true, '覺醒'], [803, true, '崩壞'], [900207, true, '演奏中']]);
+        expect(n[2]).toMatchObject({ icon: { kind: 'skill', id: 59005 }, warnHl: false, goneHl: false });
     });
 });

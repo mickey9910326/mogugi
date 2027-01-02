@@ -63,7 +63,16 @@ function render(groups) {
     return out.join('\n');
 }
 
-const text = render([['Rust', crates()], ['Go', goModules()], ['JavaScript', npmPackages()]]);
+// Downloaded by the player for the AI voice, not part of mogugi.exe.
+const voice = [
+    { name: 'sherpa-onnx 2.0.4', licence: 'Apache-2.0', url: 'https://github.com/k2-fsa/sherpa-onnx', texts: [] },
+    { name: 'ONNX Runtime', licence: 'MIT', url: 'https://github.com/microsoft/onnxruntime', texts: [] },
+    { name: 'Kokoro-82M-v1.1-zh', licence: 'Apache-2.0', url: 'https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh', texts: [] },
+    { name: 'MeloTTS', licence: 'MIT', url: 'https://github.com/myshell-ai/MeloTTS', texts: [] },
+    { name: 'matcha_tts_zh_en_20251010', licence: 'Apache-2.0', url: 'https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en_20251010', texts: [] },
+];
+
+const text = render([['Rust', crates()], ['Go', goModules()], ['JavaScript', npmPackages()], ['AI voice (downloaded on request)', voice]]);
 if (process.argv.includes('--check')) {
     const now = existsSync(OUT) ? readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : '';
     // The toolchain version alone is no reason to fail.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultOverlaySettings, SETTINGS_VERSION } from './overlaySettings';
+import { emptyNotice } from './overlaySections';
+import { defaultOverlaySettings, defaultRules, SETTINGS_VERSION } from './overlaySettings';
 import type { OverlayLayout } from './overlayProtocol';
 import { layoutOf } from './overlayComponents';
 import { decodeShare, encodeShare, SHARE_ERROR_TEXT, shareFileName, SHARE_PREFIX } from './overlayShareCodec';
@@ -42,6 +43,22 @@ describe('overlayShareCodec', () => {
         expect(r.payload.settingsV).toBe(SETTINGS_VERSION);
     });
 
+    it('carries a fixed item only once it is changed', async () => {
+        const s = sample();
+        const plain = (await encodeShare(s, {})).length;
+        s.misc.items.find(i => i.id === 907622)!.enabled = false;
+        s.burst.items.find(i => i.id === 900207)!.label = '唱';
+        const code = await encodeShare(s, {});
+        expect(code.length).toBeGreaterThan(plain);
+        const r = await decodeShare(code);
+        expect(r.ok && [r.payload.settings.misc, r.payload.settings.burst]).toEqual([s.misc, s.burst]);
+    });
+
+    it('leaves out the frames at their default', async () => {
+        const dps = { ...layoutOf('dps', {}), x: -30 };
+        const r = await decodeShare(await encodeShare(sample(), { dps, ccSelf: layoutOf('ccSelf', {}), ccParty: layoutOf('ccParty', {}) }));
+        expect(r.ok && r.payload.layouts).toEqual({ dps });
+    });
     it('exports a legacy cc record as ccBoss and never exports cc', async () => {
         const cc = { enabled: true, anchor: 'tr', x: -40, y: 60, width: 250, maxRows: 5 } as OverlayLayout;
         const r = await decodeShare(await encodeShare(sample(), { cc, dps: L.dps }));
@@ -71,7 +88,7 @@ describe('overlayShareCodec', () => {
 
     it('never exports members', async () => {
         const s = sample();
-        s.members = [{ name: 'Alt', all: false, ccParty: true, cooldown: true }];
+        s.members = [{ name: 'Alt', all: false, ccParty: true, cooldown: true, playing: true }];
         const t = await encodeShare(s, undefined);
         const b64 = t.slice('mogugi-overlay:1:'.length).replace(/-/g, '+').replace(/_/g, '/');
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -104,6 +121,11 @@ describe('overlayShareCodec', () => {
         expect(await decodeShare(big)).toEqual({ ok: false, error: 'tooBig' });
     });
 
+    it('fills in what a sender of v0.8.2 saw but had not stored', async () => {
+        const { mechanics: _m, ...old } = defaultOverlaySettings();
+        const r = await decodeShare(await rawEncode({ settingsV: 2, settings: old, layouts: { misc: { x: 1 } } }));
+        expect(r.ok && r.payload).toMatchObject({ mechanics: false, layouts: { misc: { x: 1 }, ccBoss: { enabled: false, x: 249 } } });
+    });
     it('falls back to defaults for junk settings', async () => {
         const t = await rawEncode({ settingsV: 2, settings: 5, layouts: [] });
         const r = await decodeShare(t);
@@ -117,7 +139,7 @@ describe('overlayShareCodec', () => {
     });
 
     it('keeps rules from an older settingsV', async () => {
-        const rules = defaultOverlaySettings().rules.slice(0, 1);
+        const rules = defaultRules().slice(0, 1).map(r => ({ ...r, enabled: true }));
         const t = await rawEncode({ settingsV: 1, settings: { rules }, layouts: {} });
         const r = await decodeShare(t);
         expect(r.ok).toBe(true);
@@ -154,5 +176,35 @@ describe('overlayShareCodec', () => {
     it('has copy for every error and a dated file name', () => {
         expect(SHARE_ERROR_TEXT.broken).toBe('內容不完整，可能少複製了結尾');
         expect(shareFileName(new Date(2026, 10, 10))).toBe('mogugi-overlay-20261110.txt');
+    });
+});
+
+describe('overlayShareCodec mechanic looks', () => {
+    it('carries a changed look and leaves the other at its default', async () => {
+        const s = sample();
+        s.mechanics.orbs = { ...s.mechanics.orbs, bar: '#00ff00', font: 'l', fpx: 14, bg: { color: '#112233', alpha: 60 } };
+        const r = await decodeShare(await encodeShare(s, {}));
+        expect(r.ok && r.payload.settings.mechanics).toMatchObject({ orbs: s.mechanics.orbs, rocks: { font: 'm', bg: null } });
+    });
+});
+
+describe('overlayShareCodec local sounds', () => {
+    it('never exports sound paths, and drops them from a foreign string', async () => {
+        const s = sample();
+        s.rules = [{ ...defaultRules()[0], enabled: true, sound: 'C:/a.wav' }];
+        s.ccBoss.items[0].notices = { warn: { ...emptyNotice(), voice: true, sound: 'C:/c.wav' } };
+        s.mechanics.safeRoom.sound = 'C:/b.wav';
+        s.mechanics.faith = { voice: false, lead: 20, sound: 'C:/f.wav', outside: false };
+        const sounds = async (code: string) => {
+            const r = await decodeShare(code);
+            return r.ok ? [r.payload.settings.rules[0].sound, r.payload.settings.mechanics.safeRoom.sound,
+                r.payload.settings.ccBoss.items[0].notices!.warn!.sound] : null;
+        };
+        const code = await encodeShare(s, {});
+        expect(await sounds(code)).toEqual(['', '', '']);
+        expect(await sounds(await rawEncode({ settingsV: SETTINGS_VERSION, settings: s }))).toEqual(['', '', '']);
+        const back = await decodeShare(code);
+        expect(back.ok && back.payload.settings.mechanics.faith).toEqual({ voice: false, lead: 20, sound: '', outside: false });
+        expect(s.rules[0].sound).toBe('C:/a.wav');
     });
 });

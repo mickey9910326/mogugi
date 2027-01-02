@@ -44,10 +44,13 @@ const (
 
 // Persisted ids past the iota list are explicit so branches cannot collide.
 const (
-	EventIdChestOpened EventId = 43
-	EventIdPartyChest  EventId = 44
-	EventIdGameMessage EventId = 45
-	EventIdParty       EventId = 46
+	EventIdChestOpened   EventId = 43
+	EventIdPartyChest    EventId = 44
+	EventIdGameMessage   EventId = 45
+	EventIdParty         EventId = 46
+	EventIdCastStart     EventId = 47
+	EventIdFieldMark     EventId = 48
+	EventIdLightningBall EventId = 49
 )
 
 // System-level events use negative IDs so they can be filtered out
@@ -278,6 +281,40 @@ type EventBardsongPulse struct {
 	EventBase
 	Targets []string
 	Stop    bool
+}
+
+// EventCastStart is a cast worth a countdown: anyone playing from a score, or
+// 崩壞的波動. Id is the caster; Ms is when it began or stopped in unix
+// milliseconds, as At is too coarse to count down from.
+type EventCastStart struct {
+	EventBase
+	SkillId uint16
+	Ms      int64
+	Stop    bool `json:",omitempty"`
+}
+
+// EventFieldMark is a boss mechanic object on the clock face of the arena.
+// Kind is "rock" (Id is the prop) or "orb" (Id is the entity); Clock is the
+// hour, 12 up; State is "on", "lit", "done" or "gone". A rock's "soon" has no
+// clock: Id is the boss and Ms the packet time, 2.5 s before rocks may land.
+// Kind "room": Id is the player the 安全屋 of 四王 comes to 1.6 s after Ms;
+// other fights use the same effect, so the reader checks the boss.
+type EventFieldMark struct {
+	EventBase
+	Kind  string
+	Clock int
+	State string
+	Ms    int64 `json:",omitempty"`
+}
+
+// EventLightningBall is the red ball circling a boss. Id is the boss; EndMs
+// (unix ms) is when it runs out, Left of Total the hits it still takes to burst.
+type EventLightningBall struct {
+	EventBase
+	EndMs int64
+	Left  int
+	Total int
+	Gone  bool `json:",omitempty"`
 }
 
 // EventSkillUse fires from the broadcast combat-action packet (0x7936) for

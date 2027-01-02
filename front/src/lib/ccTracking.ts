@@ -74,6 +74,10 @@ export function saveSelfChartHidden(storage: Storage, hidden: Set<number>): void
     storage.setItem(SELF_CHART_HIDDEN_KEY, JSON.stringify([...hidden]));
 }
 
+export function forgetTracking(storage: Storage): void {
+    for (const k of [CC_STORAGE_KEY, CHART_HIDDEN_KEY, SELF_STORAGE_KEY, SELF_CHART_HIDDEN_KEY]) storage.removeItem(k);
+}
+
 /** Move one item; the first pinnedCount positions (default none) are pinned. Returns a new list. */
 export function reorder(list: number[], from: number, to: number, pinnedCount = 0): number[] {
     const out = [...list];

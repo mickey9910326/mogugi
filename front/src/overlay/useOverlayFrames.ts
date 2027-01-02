@@ -6,19 +6,20 @@ import type { Rect, Size } from '@/lib/overlayLayout';
 import { offsetsFor, unclampedRect } from '@/lib/overlayLayout';
 import { OV, type Anchor, type ComponentId } from '@/lib/overlayProtocol';
 import { iconPx, unitId, type SectionId } from '@/lib/overlaySections';
+import type { FieldView } from '@/lib/fieldMarks';
 import type { TileVM } from '@/lib/overlayTiles';
 import { useOverlayData } from './useOverlayData';
 import { useLayoutDrag } from './layoutDrag';
 import { usePendingLayouts } from './pendingLayouts';
 import { dropSpot, useTileDrag, type TileDragCtx } from './tileDrag';
 import { frameOfKey, planPlace, planTakeOut, type LayoutOp, type PlaceTarget } from '@/lib/overlayGroups';
-import { sampleAlerts, sampleDps, sampleMemberTiles, sampleTiles } from './sampleData';
+import { sampleAlerts, sampleDps, sampleField, sampleMemberTiles, sampleTiles } from './sampleData';
 import {
     frameLook, frameTitle, gateOpen, inOrder, itemEnabled, itemName, labelOf, sectionOf, sectionOrder,
     tilesFor,
 } from './sectionView';
 import { buildMemberGrid, type GridRow } from '@/lib/memberGrid';
-import { memberClassOf } from '@/lib/overlayFrames';
+import { memberClassOf, miscLayouts } from '@/lib/overlayFrames';
 
 const ANCHOR_CYCLE: Anchor[] = ['tl', 'tr', 'br', 'bl', 'center'];
 
@@ -36,7 +37,8 @@ export interface StageDom {
 export function useOverlayFrames(dom: StageDom) {
     const data = useOverlayData();
     const { settings, state } = data;
-    const { layouts, save, remove: removeLayout } = usePendingLayouts(() => state.value?.layout);
+    const { layouts: stored, save, remove: removeLayout } = usePendingLayouts(() => state.value?.layout);
+    const layouts = computed(() => ({ ...stored.value, ...miscLayouts(settings.value, stored.value) }));
     const components = computed(() => componentsOf(settings.value, layouts.value, itemName));
     const ids = computed(() => components.value.map(c => c.id));
     const layoutFor = (id: ComponentId) => layoutOf(id, layouts.value);
@@ -72,7 +74,7 @@ export function useOverlayFrames(dom: StageDom) {
     const keysOf = (c: ComponentDef): string[] => (isPulled(c) ? membersOf(c)
         : orderOf(c.section!).filter(k => !detached.value.get(c.section!)?.has(k)));
 
-    const samples = { dps: sampleDps(), alerts: sampleAlerts() };
+    const samples = { dps: sampleDps(), alerts: sampleAlerts(), field: sampleField() };
     interface FrameView { tiles: TileVM[]; live: boolean }
     // By-member party and cooldown frames are drawn as a grid, in the layout editor too.
     const isGridFrame = (c: ComponentDef) => {
@@ -84,6 +86,8 @@ export function useOverlayFrames(dom: StageDom) {
         for (const c of components.value) {
             if (c.kind === 'dps') out[c.id] = { tiles: [], live: data.dps.value.rows.length > 0 };
             else if (c.kind === 'alerts') out[c.id] = { tiles: [], live: data.alerts.value.length > 0 };
+            else if (c.kind === 'rocks') out[c.id] = { tiles: [], live: data.field.value.rocks.length > 0 || !!data.field.value.soon };
+            else if (c.kind === 'orbs') out[c.id] = { tiles: [], live: data.field.value.orbs.length > 0 };
             else {
                 const keys = keysOf(c);
                 const live = tilesFor(data.tiles.value[c.section!], keys);
@@ -104,10 +108,11 @@ export function useOverlayFrames(dom: StageDom) {
         if (data.replaying.value) return false;
         const gate = { bossAlive: data.bossAlive.value, inDungeon: data.inDungeon.value };
         if (c.kind === 'dps') return data.bossPresent.value && views.value[c.id].live;
-        if (c.kind === 'alerts') return views.value[c.id].live;
+        if (!c.section) return views.value[c.id].live;
         return gateOpen(c.section!, gate) && views.value[c.id].live;
     };
-    const visible = computed(() => components.value.filter(c => (editing.value
+    const merged = (c: ComponentDef) => c.section === 'ccSelf' && !!settings.value.ccParty.withSelf;
+    const visible = computed(() => components.value.filter(c => !merged(c) && (editing.value
         ? !isPulled(c) || membersOf(c).some(k => itemEnabled(settings.value, c.section!, k))
         : layoutFor(c.id).enabled && shownLocked(c))));
     const visibleIds = computed(() => new Set(visible.value.map(c => c.id)));
@@ -151,7 +156,8 @@ export function useOverlayFrames(dom: StageDom) {
     }
 
     const tileCtx: TileDragCtx = {
-        framesOf: sec => components.value.filter(c => c.section === sec && visibleIds.value.has(c.id)).map(c => c.id),
+        // 雜項 frames stay apart, so none takes a tile.
+        framesOf: sec => sec === 'misc' ? [] : components.value.filter(c => c.section === sec && visibleIds.value.has(c.id)).map(c => c.id),
         frameRect: id => (visibleIds.value.has(id) ? rects.value[id] : null),
         keysIn: id => { const c = compOf(id); return c ? (c.kind === 'section' ? orderOf(c.section!) : membersOf(c)) : []; },
         tileRects: dom.tileRects,
@@ -236,8 +242,10 @@ export function useOverlayFrames(dom: StageDom) {
     }
     /** Every frame back to its default place; units merge back into their sections. */
     function reset() {
+        const misc = miscLayouts(settings.value, {});
         for (const c of components.value) {
-            if (isPulled(c)) removeLayout(c.id);
+            if (misc[c.id]) save(c.id, { ...layoutFor(c.id), dock: '', ...misc[c.id], enabled: layoutFor(c.id).enabled });
+            else if (isPulled(c)) removeLayout(c.id);
             else save(c.id, { ...c.defaultLayout, enabled: layoutFor(c.id).enabled });
         }
     }
@@ -264,6 +272,11 @@ export function useOverlayFrames(dom: StageDom) {
     const dpsVm = (c: ComponentDef) => (useSample(c) ? samples.dps : data.dps.value);
     const alertItems = (c: ComponentDef) => (useSample(c) ? samples.alerts : data.alerts.value);
 
+    const fieldVm = (c: ComponentDef): FieldView => {
+        const v = useSample(c) ? samples.field : data.field.value;
+        return c.kind === 'rocks' ? { ...v, orbs: [] } : { rocks: [], orbs: v.orbs };
+    };
+
     const editorComps = computed(() => ids.value.map(id => ({
         id, enabled: layoutFor(id).enabled, anchor: layoutFor(id).anchor, rect: rects.value[id], docked: !!hostOf(id),
     })));
@@ -271,7 +284,7 @@ export function useOverlayFrames(dom: StageDom) {
     return {
         settings, state, layouts, components, scale, viewport, editing, panelOpen, drag, rects, hostOf, start, undock,
         views, visible, tdrag, moveTile, endTile, cancelTile, tileDown, frameMove, frameUp, frameCancel, liftedIn, insertIn, ghost,
-        recallFrame, cycleAnchor, toggle, reset, lock, titleOf, lookOf, grids, flowTiles, dpsVm, alertItems, editorComps,
+        recallFrame, cycleAnchor, toggle, reset, lock, titleOf, lookOf, grids, flowTiles, dpsVm, alertItems, fieldVm, editorComps,
         isPulled, useSample, layoutFor,
     };
 }

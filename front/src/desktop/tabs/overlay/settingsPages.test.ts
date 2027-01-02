@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { defineComponent } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { defaultFrameRec, frameField } from '@/lib/overlayFrames';
+import { defaultRules } from '@/lib/overlaySettings';
 import { liveParty, condNameMap, ownerCharacterName, playerSkillIds, skillNameMap } from '@/store';
 
 vi.mock('../../overlay/overlayLink', async () => (await import('./testSettings')).linkMock);
@@ -12,7 +13,10 @@ import { setVoice, useAlertsSettings } from './useAlertsSettings';
 import { useCooldownSettings } from './useCooldownSettings';
 import { useDpsSettings } from './useDpsSettings';
 import { resetBg, resetColors, set, setScale, setTenths } from './useGeneralSettings';
+import { noticeKey } from '@/lib/ccNotices';
+import { SAFE_ROOM, setLead, setSound, soundName, useFrameSwitch } from './useMechanicsSettings';
 import { useMemberFilter } from './useMemberFilter';
+import { ruleSummary } from './ruleSummary';
 
 beforeEach(resetSettings);
 
@@ -119,12 +123,12 @@ describe('隊友', () => {
         liveParty.value = [{ Id: '1', Name: 'Me' }, { Id: '2', Name: 'B' }];
         ownerCharacterName.value = 'Me';
     });
-    const flags = (...names: string[]) => names.map(name => ({ name, all: true, ccParty: true, cooldown: true }));
+    const flags = (...names: string[]) => names.map(name => ({ name, all: true, ccParty: true, cooldown: true, playing: true }));
 
     it('an edited member is remembered until it is removed', () => {
         const p = use(useMemberFilter);
         p.set('B', 'ccParty', false);
-        expect(settings.value.members).toEqual([{ name: 'B', all: true, ccParty: false, cooldown: true }]);
+        expect(settings.value.members).toEqual([{ name: 'B', all: true, ccParty: false, cooldown: true, playing: true }]);
         p.set('B', 'ccParty', true);
         expect(settings.value.members).toEqual(flags('B'));
         p.remove('B');
@@ -137,13 +141,62 @@ describe('隊友', () => {
         p.set('B', 'ccParty', false);
         p.set('B', 'all', false);
         expect(p.disabled('B', 'cooldown', false)).toBe(true);
-        expect(p.stored('B')).toMatchObject({ ccParty: false, cooldown: true });
+        expect(p.disabled('B', 'playing', false)).toBe(false);
+        expect(p.stored('B')).toMatchObject({ ccParty: false, cooldown: true, playing: true });
+    });
+
+    it('forgets all at once', () => {
+        settings.value.members = flags('a', 'b');
+        use(useMemberFilter).clear();
+        expect(settings.value.members).toEqual([]);
     });
 
     it('moves a member in the list', () => {
         settings.value.members = flags('a', 'b', 'c');
         use(useMemberFilter).move(0, 2);
         expect(settings.value.members.map(m => m.name)).toEqual(['b', 'c', 'a']);
+    });
+});
+
+describe('機制與外框', () => {
+    it('a frame switch keeps the rest of the layout', () => {
+        const at = { enabled: false, anchor: 'tl' as const, x: 1, y: 2, width: 3, maxRows: 4 };
+        setLayouts({ alerts: at });
+        const f = use(useFrameSwitch);
+        expect(f.frameOn('alerts')).toBe(false);
+        f.setFrame('alerts', true);
+        expect(desktop.setLayout).toHaveBeenLastCalledWith('alerts', { ...at, enabled: true });
+    });
+
+    it('the safe room seconds are whole and limited; an empty field changes nothing', () => {
+        setLead('safeRoom', '99');
+        expect(settings.value.mechanics.safeRoom.lead).toBe(60);
+        setLead('safeRoom', '7.4');
+        setLead('safeRoom', '');
+        setLead('faith', '20');
+        expect(settings.value.mechanics.safeRoom.lead).toBe(7);
+        expect(settings.value.mechanics.faith.lead).toBe(20);
+    });
+
+    it('a sound belongs to a rule or to the safe room', () => {
+        settings.value.rules = defaultRules();
+        setSound('d-def', 'C:\\a\\b.wav');
+        setSound(SAFE_ROOM, 'D:/c.wav');
+        expect(settings.value.rules.find(r => r.id === 'd-def')!.sound).toBe('C:\\a\\b.wav');
+        expect(soundName(settings.value.mechanics.safeRoom.sound)).toBe('c.wav');
+        setSound('faith', 'D:/f.wav');
+        expect(settings.value.mechanics.faith.sound).toBe('D:/f.wav');
+        setSound(noticeKey('ccBoss', 1164, 'gone'), 'D:/d.wav');
+        expect(settings.value.ccBoss.items[0].notices!.gone).toMatchObject({ voice: false, sound: 'D:/d.wav' });
+        setSound('d-def', '');
+        expect(settings.value.rules.find(r => r.id === 'd-def')!.sound).toBe('');
+    });
+
+    it('the summary says when a rule also alerts outside dungeons', () => {
+        settings.value.rules = defaultRules().map(r => ({ ...r, enabled: true }));
+        const [first] = settings.value.rules;
+        expect(ruleSummary(first, String)).not.toContain('副本外');
+        expect(ruleSummary({ ...first, dungeonOnly: false }, String)).toMatch(/（副本外也提醒）$/);
     });
 });
 
@@ -179,6 +232,7 @@ describe('提醒', () => {
 
     it('patches and removes a rule', () => {
         const p = page();
+        settings.value.rules = defaultRules().map(r => ({ ...r, enabled: true }));
         const [first] = settings.value.rules;
         p.editing.value = first.id;
         p.patchRule({ ...first, enabled: false });
@@ -188,20 +242,10 @@ describe('提醒', () => {
         expect(p.editing.value).toBeNull();
     });
 
-    it('restore puts back the deleted default rules only', () => {
-        const p = page();
-        expect(p.missingDefaults.value).toEqual([]);
-        p.removeRule('d-def');
-        expect(p.missingDefaults.value.map(r => r.id)).toEqual(['d-def']);
-        p.restoreDefaults();
-        expect(settings.value.rules.filter(r => r.id === 'd-def')).toHaveLength(1);
-        expect(p.missingDefaults.value).toEqual([]);
-    });
-
-    it('lists the Chinese voices first', () => {
+    it('lists the Chinese voices only', () => {
         setVoice(v => { v.muted = true; });
         expect(settings.value.voice.muted).toBe(true);
-        expect(page().voiceItems.value.map(v => v.value)).toEqual(['', 'Mei', 'Alpha']);
+        expect(page().voiceItems.value.map(v => v.value)).toEqual(['', 'Mei']);
     });
 
     it('試聽 fills the sentence with test values, or the default one', () => {
@@ -209,5 +253,30 @@ describe('提醒', () => {
         p.preview('文{秒}', 680);
         p.preview('', 680);
         expect(spoken).toEqual(['文15', '測試 戰場的序曲 剩 15 秒']);
+    });
+
+    it('試聽 of the voice says what was typed, or the hint', () => {
+        const p = page();
+        p.tryVoice('  我自己的字 ');
+        p.tryVoice(' ');
+        p.tryVoice('長'.repeat(300));
+        expect(spoken).toEqual(['我自己的字', p.tryHint.value, '長'.repeat(100)]);
+    });
+
+    it('試聽 of the spare voice never waits for the AI', () => {
+        const p = page();
+        setVoice(v => { v.ai.on = true; });
+        p.tryVoice('備用', true);
+        expect([spoken, p.making.value]).toEqual([['備用'], false]);
+    });
+
+    it('試聽 plays the sound of a rule', () => {
+        const sounds: unknown[] = [];
+        vi.stubGlobal('speechSynthesis', {
+            getVoices: () => [], speak: (u: { sound?: string }) => { sounds.push(u.sound); },
+            cancel: () => {}, addEventListener: () => {}, removeEventListener: () => {},
+        });
+        page().preview('', 680, 'countdown', 'C:/a.wav');
+        expect(sounds).toEqual(['C:/a.wav']);
     });
 });

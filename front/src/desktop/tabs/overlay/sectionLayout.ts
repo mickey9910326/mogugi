@@ -1,11 +1,11 @@
 import { computed, ref } from 'vue';
 import { componentsOf, defaultLayoutOf, layoutOf, sectionItems } from '@/lib/overlayComponents';
 import {
-    defaultFrameRec, frameField, missingFrameRecords, parseFrame, resetFrameRec, sectionTitle, type FrameRec, type SectionLook,
+    defaultFrameRec, frameField, miscLayouts, missingFrameRecords, parseFrame, resetFrameRec, sectionTitle, type FrameRec, type SectionLook,
 } from '@/lib/overlayFrames';
 import { frameOfKey, planPlace, planTakeOut, type LayoutOp } from '@/lib/overlayGroups';
 import type { ComponentId } from '@/lib/overlayProtocol';
-import { cleanTitleText, itemKey, orderedKeys, unitId, type SectionId } from '@/lib/overlaySections';
+import { cleanTitleText, defaultCcSection, itemKey, orderedKeys, unitId, type SectionId } from '@/lib/overlaySections';
 import { frameSummary } from './frameSummary';
 import { overlaySettings } from '../../overlay/overlayLink';
 import { useOverlayState } from '../../overlay/useOverlayState';
@@ -15,7 +15,7 @@ export type MoveTo = { frame: ComponentId } | { step: -1 | 1 } | 'new';
 /** The layout side of a section's item list: its frames (main, then pulled-out ones) and the section order. */
 export function useSectionLayout(section: () => SectionId) {
     const { state, setLayout, removeLayout } = useOverlayState();
-    const layouts = computed(() => state.value?.layout);
+    const layouts = computed(() => ({ ...state.value?.layout, ...miscLayouts(overlaySettings.value, state.value?.layout ?? {}) }));
 
     const isSolo = (key: string) => frameOfKey(section(), key, layouts.value) !== section();
     // Followers docked under a removed frame go to its heir, else keep x/y and take its own dock (or none).
@@ -47,7 +47,7 @@ export function useSectionLayout(section: () => SectionId) {
 
     type FrameKind = 'section' | 'unit' | 'group';
     interface FrameInfo { id: ComponentId; kind: FrameKind; keys: string[]; rec: FrameRec | null }
-    /** The section frame first, then pulled frames by record number; unrecorded ones get the number the desktop will assign. */
+    /** The section frame first (雜項 has none), then pulled frames by record number; unrecorded ones get the number the desktop will assign. */
     const frames = computed((): FrameInfo[] => {
         const sec = section();
         const missing = missingFrameRecords(overlaySettings.value, layouts.value ?? {});
@@ -58,6 +58,7 @@ export function useSectionLayout(section: () => SectionId) {
                 rec: parseFrame(sec, layouts.value?.[c.id]?.frame) ?? parseFrame(sec, missing[c.id]?.frame),
             }))
             .sort((a, b) => (a.rec ? a.rec.n : Infinity) - (b.rec ? b.rec.n : Infinity) || (a.id < b.id ? -1 : 1));
+        if (sec === 'misc') return pulled;
         const taken = new Set(pulled.flatMap(f => f.keys));
         const all = inOrder(sectionItems(overlaySettings.value, sec).map(itemKey));
         return [{ id: sec, kind: 'section', keys: all.filter(k => !taken.has(k)), rec: null }, ...pulled];
@@ -98,7 +99,7 @@ export interface FrameBlockView {
     title: string; summary: string; open: boolean;
     /** The look the fields edit; title fields are the frame's own. */
     look: SectionLook;
-    /** null on the main frame. */
+    /** null on the main frame and in 雜項. */
     follow: boolean | null;
 }
 
@@ -142,7 +143,7 @@ export function useFrameBlocks(
         }
         const rec = recs.value.get(f.id)!;
         const look = { ...(rec.look ?? main), title: rec.titleOn ?? main.title, titleText: rec.name } as SectionLook;
-        const follow = rec.look === null;
+        const follow = sec === 'misc' ? null : rec.look === null;
         return {
             id: f.id, kind: f.kind, keys: f.keys, title: rec.name, open, look, follow,
             summary: frameSummary(look, sec, follow ? sectionTitle(overlaySettings.value, sec) : null),
@@ -175,7 +176,11 @@ export function useFrameBlocks(
         const b = blocks.value.find(x => x.id === id);
         if (!b) return;
         if (b.kind === 'section') resetSectionLook();
-        else setFrame(id, resetFrameRec(section(), b.kind, recs.value.get(id)!));
+        else {
+            const sec = section();
+            const rec = resetFrameRec(sec, b.kind, recs.value.get(id)!);
+            setFrame(id, sec === 'misc' ? { ...rec, look: defaultCcSection(sec).look } : rec);
+        }
     }
     return { blocks, toggle, onLook, onFollow, onReset, move };
 }

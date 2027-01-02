@@ -14,18 +14,23 @@ import { onHost } from './prelude';
 import { onActions, publish } from './view';
 import { mount } from './vue';
 import {
-    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fontChanged, gridBox, rect, text, tilesBox, textWidth, union,
+    add, alertsBox, C, clusters, dpsBox, drawTile, emptyLayer, fieldBox, fitTag, fontChanged, gridBox, orbsBox, rect, text, tilesBox, textWidth, union,
     type Box, type Layer, type TileStyle,
 } from './overlayDraw';
 
 const GLYPH: Record<Anchor, string> = { tl: '↖', tr: '↗', bl: '↙', br: '↘', center: '◎' };
 const NAME: Record<Anchor, string> = { tl: '左上', tr: '右上', bl: '左下', br: '右下', center: '中心' };
 const ANCHORS: Anchor[] = ['tl', 'tr', 'bl', 'br', 'center'];
-const MEMBER_COLS: MemberKey[] = ['all', 'ccParty', 'cooldown'];
+const MEMBER_COLS: MemberKey[] = ['all', 'ccParty', 'cooldown', 'playing'];
 /** Sizes of the editor's handles in window px; they do not follow the scale setting. */
 const BADGE = 24;
-const HANDLE = 11;
+const HANDLE = 4;
+/** How far around its bar a width handle can still be grabbed. */
+const REACH = 3;
 const TAG = 18;
+/** The least of a name in a tag, and what is kept free for the corner button of the next frame. */
+const TAG_NAME = 36;
+const TAG_GAP = BADGE / 2 + 2;
 
 /** Something of the editor that can be pressed; the last one hit wins. */
 interface Hit { r: Rect; cursor: string; down: (e: PointerEvent) => void }
@@ -73,8 +78,10 @@ export function start(): void {
             const bg = bgOf(s, c, layouts.value);
             if (c.kind === 'dps') return dpsBox(f.dpsVm(c), s.dpsLook, lay.maxRows, fontPxOf(s, c), width, bg);
             if (c.kind === 'alerts') {
-                return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg);
+                return alertsBox(f.alertItems(c), lay.maxRows, lay.anchor === 'bl' || lay.anchor === 'br', fontPxOf(s, c), width, bg, s.alerts.color);
             }
+            if (c.kind === 'orbs') return orbsBox(f.fieldVm(c).orbs, fontPxOf(s, c), width, bg, s.mechanics.orbs);
+            if (c.kind === 'rocks') return fieldBox(f.fieldVm(c), fontPxOf(s, c), width, bg, s.general.ok);
             const style = styleOf(c);
             const o = { title: f.titleOf(c), textPx: style.textPx, bg, pad: padOf(s, c, layouts.value), editing: editing.value };
             const rows = f.grids.value[c.id];
@@ -136,6 +143,14 @@ export function start(): void {
             l.paths.push({ d: links.join(''), color: C.edit, alpha: 0.9, width: 1.5 });
         }
 
+        /** How wide the tag over a frame can be before it runs into the next one on its right. */
+        function tagRoom(c: ComponentDef): number {
+            const r = px(rects.value[c.id]);
+            const next = f.visible.value.filter(o => o.id !== c.id && !f.hostOf(o.id)).map(o => px(rects.value[o.id]))
+                .filter(o => o.l > r.l && Math.abs(o.t - r.t) < TAG);
+            return Math.min(Infinity, ...next.map(o => o.l)) - r.l - TAG_GAP;
+        }
+
         function chrome(l: Layer, c: ComponentDef) {
             const r = px(rects.value[c.id]);
             const lay = f.layoutFor(c.id);
@@ -157,24 +172,29 @@ export function start(): void {
             // The name tag with its buttons: over the frame, or inside it when another frame is above.
             const name = frameName(settings.value, c, layouts.value);
             const note = `${docked ? '黏合' : NAME[lay.anchor]}${on ? '' : '・已關閉'}`;
-            const back = f.isPulled(c) ? '↩ 收回' : '';
-            const wn = Math.ceil(textWidth(name, 12, true)) + 1, wt = Math.ceil(textWidth(note, 12)) + 1, wb = back ? Math.ceil(textWidth(back, 11)) + 9 : 0;
-            const w = 6 + wn + 6 + wt + (back ? 6 + wb : 0) + 6 + 24 + 6;
+            const back = f.isPulled(c) && c.section !== 'misc' ? '↩ 收回' : '';
+            const wb = back ? Math.ceil(textWidth(back, 11)) + 9 : 0;
+            const rest = 6 + (back ? 6 + wb : 0) + 6 + 24 + 6;
+            const { name: wn, note: wt } = fitTag(docked ? Infinity : tagRoom(c), rest, Math.ceil(textWidth(name, 12, true)) + 1, Math.ceil(textWidth(note, 12)) + 1, 6, TAG_NAME);
+            const w = rest + wn + (wt ? 6 + wt : 0);
             const tag: Rect = { l: docked ? r.l + r.w - w : r.l, t: docked ? r.t : r.t - TAG, w, h: TAG };
             const ink = { color: C.deep, shadow: false, alpha: fade };
             rect(l, tag, C.edit, fade, { radius: 3 });
             let x = tag.l + 6;
-            text(l, x, tag.t, TAG, name, 12, { ...ink, bold: true, w: wn });
+            text(l, x, tag.t, TAG, name, 12, { ...ink, bold: true, w: wn, elide: true });
             x += wn + 6;
-            text(l, x, tag.t, TAG, note, 12, { ...ink, w: wt, alpha: 0.75 * fade });
-            x += wt + 6;
+            if (wt) {
+                text(l, x, tag.t, TAG, note, 12, { ...ink, w: wt, alpha: 0.75 * fade });
+                x += wt + 6;
+            }
             const side = (s: Side): Rect => {
-                const h = Math.min(r.h * 0.6, HANDLE * 3);
+                const h = Math.min(r.h * 0.5, 20);
                 return { l: (s === 'left' ? r.l : r.l + r.w) - HANDLE / 2, t: r.t + (r.h - h) / 2, w: HANDLE, h };
             };
             for (const s of ['left', 'right'] as const) {
-                rect(l, side(s), C.edit, fade, { radius: 4 });
-                hit(side(s), 'ew-resize', e => { if (e.button === 0) f.start(c.id, e, s); });
+                const b = side(s);
+                rect(l, b, C.edit, fade, { radius: HANDLE / 2 });
+                hit({ l: b.l - REACH, t: b.t - REACH, w: b.w + 2 * REACH, h: b.h + 2 * REACH }, 'ew-resize', e => { if (e.button === 0) f.start(c.id, e, s); });
             }
             hit(tag, 'grab', e => { if (e.button === 0) f.start(c.id, e); });
             if (back) {
@@ -230,7 +250,7 @@ export function start(): void {
         publish('overlay.members', () => (f.panelOpen.value ? memberRows(liveParty.value, ownerCharacterName.value).map(m => ({
             name: m.name + (m.isSelf ? '（自身）' : ''), id: m.name,
             cells: MEMBER_COLS.map(key => ({
-                on: storedMember(settings.value.members, m.name)[key], disabled: memberCellDisabled(settings.value.members, m.name, key, m.isSelf),
+                on: storedMember(settings.value.members, m.name)[key], disabled: memberCellDisabled(settings.value.members, m.name, key, m.isSelf, settings.value.ccParty.withSelf),
             })),
         })) : []), { active: () => editing.value });
 

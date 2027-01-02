@@ -68,6 +68,12 @@ export function activeCondition(conditions: Record<number, EntityCondition>, ccI
     return undefined;
 }
 
+/** `ccId` is on and lasts to `until`: 圖安 renews a buff only if it is still on at the buff's expiry. */
+export function outlasts(conds: Parameters<typeof activeCondition>[0], ccId: number, until: number, now: number): boolean {
+    const c = activeCondition(conds, ccId, now);
+    return !!c && (c.DisableAt === 0 || c.DisableAt >= until);
+}
+
 /** Tracked ids that are active (directly or via a merged alias) and not past DisableAt. */
 export function activeIcons(
     conditions: Record<number, EntityCondition>, tracked: number[], now: number, red?: (ccId: number) => boolean,

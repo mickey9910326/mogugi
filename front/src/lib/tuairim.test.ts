@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockText, gaugeNow, gaugePct, secondsToFull, TUAIRIM_RATE } from './tuairim';
+import { clockText, createFaithAlarm, gaugeNow, gaugePct, secondsToFull, TUAIRIM_RATE } from './tuairim';
 
 describe('gaugeNow', () => {
     const r = { value: 50, max: 100, at: 1000 };
@@ -24,5 +24,18 @@ describe('gauge text helpers', () => {
         expect(gaugePct({ value: 73.9, max: 100 })).toBe(73);
         expect(clockText(599.2)).toBe('10:00');
         expect(clockText(65)).toBe('1:05');
+    });
+});
+
+describe('the 信念 alarm', () => {
+    it('speaks once per fill, only while it rises', () => {
+        const a = createFaithAlarm();
+        expect(a.step(30, 10, true)).toBe(false);
+        expect(a.step(9, 10, false)).toBe(false);
+        expect(a.step(9, 10, true)).toBe(true);
+        // The estimate goes back a little with a new reading.
+        for (const left of [14, 9, 0]) expect(a.step(left, 10, true)).toBe(false);
+        expect(a.step(600, 10, true)).toBe(false);
+        expect(a.step(10, 10, true)).toBe(true);
     });
 });

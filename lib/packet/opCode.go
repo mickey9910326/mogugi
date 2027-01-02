@@ -17,6 +17,8 @@ const (
 	OpcodeCreatureBodyUpdate       OpCode = 21006 // 0x520e
 	OpcodeItemAppear               OpCode = 21009 // 0x5211
 	OpcodeItemDisappear            OpCode = 21010 // 0x5212
+	OpcodePropAppear               OpCode = 21200 // 0x52D0 a prop appears: (long prop id, int class, ..., bin with class/region/x/z/y, string state, ...)
+	OpcodePropDisappear            OpCode = 21201 // 0x52D1 a prop disappears: (long prop id)
 	OpcodePropUpdate               OpCode = 21202 // 0x52D2 prop state: ("open"/"close", long, byte, string xml with PMROW="<chest owner eid>", ...)
 	OpcodePartyLootStart           OpCode = 45045 // 0xAFF5 (0xAFEF before client v174) party chest: (int, n, n member eids, m, m x (string "id:<cls>[ attrs]", int count), n order ints)
 	OpcodePartyLootOwn             OpCode = 45046 // 0xAFF6 (0xAFF0 before client v174) own share of the party chest; "0 0" = none
@@ -79,6 +81,7 @@ const (
 	OpcodeSummonAppear             OpCode = 36900 // 0x9024 a pet or doll of a character comes out: (Long eid, Byte kind[, Long bag item eid]); see ParseDollSummon
 	OpcodeSummonDisappear          OpCode = 36901 // 0x9025 it is gone: (Long eid)
 	OpcodeEnterRegionReply         OpCode = 26012 // 0x659C NET_ENTER_REGION_REPLY, on login, channel change and each pet or doll summoned, not on a plain map change: (byte 1, eid, long = the server's time now)
+	OpcodeStageMotion              OpCode = 28002 // 0x6D62 an entity plays a motion: (int category, int motion, byte loop, short, short)
 	OpcodeEffect                   OpCode = 37009 // 0x9091
 	OpcodeEffect2                  OpCode = 37011 // 0x9093 generic effect; first int is a kind discriminator, and each kind has its own element shape. Kind 806 is (int 806, short skillId, short) — a skill cast, including non-damaging ones (capture 1786105610)
 	OpcodeEffectDelayed            OpCode = 37013 // 0x9095

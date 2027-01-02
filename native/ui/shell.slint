@@ -1,4 +1,4 @@
-import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel, TipArea, DiscordMark, ScrollView } from "widgets.slint";
+import { Act, Btn, IconBtn, Icon, Label, Dim, Check, Theme, Mdi, Tips, Alert, Dialog, Spinner, Panel, TipArea, DiscordMark, GameIcons, ScrollView } from "widgets.slint";
 
 // serde: each struct is filled from the JSON of the view with the same shape (front/src/native).
 @rust-attr(derive(serde::Deserialize)) @rust-attr(serde(default, rename_all = "camelCase"))
@@ -123,7 +123,7 @@ component TitleBar inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 8px;
-        VerticalLayout { alignment: center; Image { width: 18px; height: 18px; source: @image-url("assets/tray.png"); } }
+        VerticalLayout { alignment: center; Image { width: 18px; height: 18px; source: GameIcons.sized("app", 1, round(self.width / 1phx)); } }
         Label { text: "mogugi"; color: Shell.focused ? Theme.text : Theme.dim; overflow: clip; }
         if Shell.app.phase == "ready": Dim { text: "v" + Shell.version; overflow: clip; }
         if Shell.app.phase == "ready": VerticalLayout {

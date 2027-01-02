@@ -1,4 +1,5 @@
 import type { AlertCond, AlertKind, AlertRule, AlertTarget } from '@/lib/overlaySettings';
+import type { Token } from '@/lib/sentence';
 import { DEFAULT_CC_ID } from './ruleSummary';
 
 export const KINDS: { value: AlertKind; label: string }[] = [
@@ -27,12 +28,15 @@ export function kindPatch(rule: AlertRule, kind: AlertKind): Partial<AlertRule> 
     return { kind, ccId: rule.ccId || DEFAULT_CC_ID, times: rule.times.length ? rule.times : [10] };
 }
 
-export const addedCond = (rule: AlertRule): AlertCond[] => [...rule.conds, { mode: 'absent', ccId: rule.ccId || DEFAULT_CC_ID }];
+// The new row holds as it is, so adding one does not silence the rule: the watched CC is on.
+export const addedCond = (rule: AlertRule): AlertCond[] => [...rule.conds,
+    rule.kind === 'periodic' ? { mode: 'absent', ccId: DEFAULT_CC_ID } : { mode: 'present', ccId: rule.ccId }];
 export const editedCond = (rule: AlertRule, i: number, p: Partial<AlertCond>): AlertCond[] =>
     rule.conds.map((c, j) => j === i ? { ...c, ...p } : c);
 export const removedCond = (rule: AlertRule, i: number): AlertCond[] => rule.conds.filter((_, j) => j !== i);
 
-export const placeholders = (rule: AlertRule) =>
-    rule.kind === 'countdown' ? '{名字}、{CC}、{秒}' : rule.kind !== 'periodic' ? '{名字}、{CC}' : '{名字}';
+export const ruleTokens = (rule: AlertRule): Token[] =>
+    (rule.kind === 'countdown' ? ['名字', 'CC', '秒'] : rule.kind !== 'periodic' ? ['名字', 'CC'] : ['名字']);
+export const placeholders = (rule: AlertRule) => ruleTokens(rule).map(t => `{${t}}`).join('、');
 export const defaultSentence = (rule: AlertRule) =>
     rule.kind === 'countdown' ? '{名字} {CC} 剩 {秒} 秒' : rule.kind !== 'periodic' ? '{名字} {CC}' : '{名字} 條件成立';

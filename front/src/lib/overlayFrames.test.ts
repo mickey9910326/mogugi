@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    defaultFrameRec, frameField, memberClassOf, missingFrameRecords, parseFrame, resetFrameRec, sectionTitle,
+    defaultFrameRec, frameField, memberClassOf, miscLayouts, missingFrameRecords, parseFrame, resetFrameRec, sectionTitle,
 } from './overlayFrames';
 import type { OverlayLayout } from './overlayProtocol';
 import { defaultOverlaySettings } from './overlaySettings';
@@ -66,11 +66,37 @@ describe('missingFrameRecords', () => {
     it('skips recorded layouts and avoids their n', () => {
         const rec = frameField(defaultFrameRec('ccParty', 'group', 1));
         const out = missingFrameRecords(s, { 'ccParty-g1': L({ frame: rec }), 'ccParty-g2': L() });
-        expect(Object.keys(out)).toEqual(['ccParty-g2']);
+        expect(Object.keys(out).filter(id => !id.startsWith('misc'))).toEqual(['ccParty-g2']);
         expect(parseFrame('ccParty', out['ccParty-g2'].frame)?.n).toBe(2);
     });
     it('ignores ids that are not a unit or group of the section', () => {
         const out = missingFrameRecords(s, { ccParty: L(), 'ccParty-999999': L(), dps: L(), 'ccSelf-g1': L() });
-        expect(Object.keys(out)).toEqual(['ccSelf-g1']);
+        expect(Object.keys(out).filter(id => !id.startsWith('misc'))).toEqual(['ccSelf-g1']);
+    });
+    it('every 雜項 frame is recorded and goes by its item, old numbered names too', () => {
+        const old = JSON.stringify({ n: 1, name: '雜項 1', titleOn: null, look: null });
+        const out = missingFrameRecords(s, { 'misc-428': L({ frame: old }) });
+        expect(Object.keys(out)).toEqual(['misc-907622', 'misc-952407']);
+        expect(parseFrame('misc', out['misc-952407'].frame)).toMatchObject({ n: 3, name: '' });
+        expect(parseFrame('misc', old)?.name).toBe('');
+    });
+});
+
+describe('miscLayouts', () => {
+    const s = defaultOverlaySettings();
+    const at = (out: Record<string, OverlayLayout>) => Object.entries(out).map(([id, l]) => [id, l.x, l.y, l.enabled]);
+    it('splits the shared frame into a row that starts where it was', () => {
+        expect(at(miscLayouts(s, { misc: L({ x: 787, y: 280, enabled: false }) }))).toEqual([
+            ['misc-428', 787, 280, false], ['misc-907622', 915, 280, false], ['misc-952407', 1043, 280, false],
+        ]);
+        expect(at(miscLayouts(s, { misc: L({ anchor: 'tr', x: -10, y: 5 }) })).map(r => r[1])).toEqual([-10, -138, -266]);
+        expect(miscLayouts(s, undefined)).toEqual({});
+    });
+    it('a later item is shown, clear of the frames already there', () => {
+        const out = miscLayouts(s, { misc: L({ x: 0, y: 0, enabled: false }), 'misc-428': L({ x: 0, y: 0 }), 'misc-952407': L({ x: 130, y: 10 }) });
+        expect(at(out)).toEqual([['misc-907622', 384, 0, true]]);
+    });
+    it('what hung under the shared frame hangs under its first item', () => {
+        expect(miscLayouts(s, { dps: L({ dock: 'misc' }) }).dps.dock).toBe('misc-428');
     });
 });

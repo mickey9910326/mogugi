@@ -2,9 +2,10 @@
 // Positions are in stage units, before the scale setting.
 import { ref } from 'vue';
 import type { DpsOverlayVM } from '@/lib/overlayModel';
+import type { FieldView, OrbView } from '@/lib/fieldMarks';
 import type { GridRow } from '@/lib/memberGrid';
 import type { Rect } from '@/lib/overlayLayout';
-import type { DpsLook } from '@/lib/overlaySections';
+import { ORB_COLORS, type DpsLook, type OrbColor } from '@/lib/overlaySections';
 import type { TileVM } from '@/lib/overlayTiles';
 import { formatDuration, humanReadableNumber } from '@/lib/util';
 import type { AlertItem } from '@/overlay/useOverlayData';
@@ -12,7 +13,7 @@ import { rgb } from './colors';
 
 export const C = {
     text: rgb('#d6d9df'), white: 0xffffff, accent: rgb('#e8a33d'), number: rgb('#f0c060'), deep: rgb('#0e1013'),
-    edit: rgb('#4f9fd6'), warn: rgb('#e0b040'), loud: rgb('#ffd75e'),
+    dim: rgb('#6b7280'), edit: rgb('#4f9fd6'), warn: rgb('#e0b040'), loud: rgb('#ffd75e'),
 };
 
 export interface DrawRect { x: number; y: number; w: number; h: number; color: number; alpha: number; radius: number; border: number; line: number }
@@ -32,8 +33,9 @@ export const emptyLayer = (): Layer => ({ paths: [], rects: [], tiles: [], texts
 
 const widths = new Map<string, number>();
 const fonts = ref(0);
+let drop: number | undefined;
 /** Forgets the widths, and works out again what was placed by them. */
-export function fontChanged(): void { widths.clear(); fonts.value++; }
+export function fontChanged(): void { widths.clear(); drop = undefined; fonts.value++; }
 
 /** The width of a text in px. */
 export function textWidth(text: string, size: number, bold = false, mono = false): number {
@@ -50,6 +52,7 @@ export function textWidth(text: string, size: number, bold = false, mono = false
 type TextOpts = Partial<Omit<DrawText, 'x' | 'y' | 'h' | 'text' | 'size'>>;
 export function text(l: Layer, x: number, y: number, h: number, s: string, size: number, o: TextOpts = {}): number {
     const w = o.w ?? Math.ceil(textWidth(s, size, o.bold, o.mono) + 0.5);
+    if (o.mono) y += (drop ??= __host.figureDrop()) * size;
     l.texts.push({ x, y, h, text: s, size, bold: false, mono: false, color: C.text, alpha: 1, center: false, elide: false, shadow: true, pulse: 0, ...o, w });
     return w;
 }
@@ -97,18 +100,23 @@ export function dpsBox(vm: DpsOverlayVM, look: DpsLook, rowsMax: number, size: n
         rect(layer, { l: 6, t: y, w: width - 12, h: 1 }, C.white, 0.15);
         y += 4;
     }
-    for (const r of vm.rows.slice(0, Math.max(0, rowsMax))) {
-        const cols = [
-            look.columns.dps && humanReadableNumber(r.dps), look.columns.total && humanReadableNumber(r.total),
-            look.columns.share && `${(r.share * 100).toFixed(1)}%`,
-        ].filter((c): c is string => typeof c === 'string');
+    const figure = { bold: true, mono: true, color: C.number };
+    const wide = (s: string) => Math.ceil(textWidth(s, size, true, true) + 0.5);
+    const rows = vm.rows.slice(0, Math.max(0, rowsMax)).map(r => ({
+        r, cols: [
+            look.columns.share && `${(r.share * 100).toFixed(1)}%`, look.columns.total && humanReadableNumber(r.total),
+            look.columns.dps && humanReadableNumber(r.dps),
+        ].filter((c): c is string => typeof c === 'string'),
+    }));
+    // From the right: each column is as wide as its widest figure.
+    const widest = (rows[0]?.cols ?? []).map((_, i) => Math.max(...rows.map(x => wide(x.cols[i]))));
+    for (const { r, cols } of rows) {
         let x = right;
-        for (const c of cols.reverse()) {
-            const w = Math.ceil(textWidth(c, size, true, true) + 0.5);
-            x -= w;
-            text(layer, x, y, row, c, size, { bold: true, mono: true, color: C.number });
-            x -= 10;
-        }
+        cols.forEach((c, i) => {
+            const w = wide(c);
+            text(layer, x - w, y, row, c, size, { ...figure, w });
+            x -= widest[i] + 10;
+        });
         text(layer, 6, y, row, r.name, size, { w: Math.max(0, x - 6), elide: true, color: r.isSelf ? C.accent : C.text });
         y += row;
     }
@@ -124,6 +132,15 @@ function panelFirst(l: Layer, r: Rect, bg: string) {
 }
 
 /** Breaks a text into lines no wider than `max`; at least one letter each. */
+/**
+ * The widths of a name tag's texts in `room`: where it is short the note goes first, then the end of the name.
+ * `fixed` is all else in the tag, `gap` the space before the note.
+ */
+export function fitTag(room: number, fixed: number, name: number, note: number, gap: number, least: number): { name: number; note: number } {
+    if (fixed + name + gap + note <= room) return { name, note };
+    return { name: Math.min(name, Math.max(least, room - fixed)), note: 0 };
+}
+
 export function wrap(s: string, max: number, widthOf: (s: string) => number): string[] {
     const out: string[] = [];
     let line = '';
@@ -136,25 +153,110 @@ export function wrap(s: string, max: number, widthOf: (s: string) => number): st
     return out;
 }
 
-export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, size: number, width: number, bg: string): Box {
+export function alertsBox(items: AlertItem[], maxRows: number, bottom: boolean, size: number, width: number, bg: string, ink = '#ffffff'): Box {
     const layer = emptyLayer();
     const latest = items.slice(-maxRows);
     if (!bottom) latest.reverse();
     let y = 0;
     for (const a of latest) {
-        const px = a.loud ? size * 2 : size;
+        const own = a.look?.px ?? size;
+        const px = a.loud ? own * 2 : own;
         const h = px * 1.4;
         if (y) y += 4;
         y += 2;
         for (const s of wrap(a.text, width - 16, t => textWidth(t, px, !!a.loud))) {
-            text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.loud ? C.loud : C.white, pulse: a.loud ? a.key : 0 });
+            text(layer, 8, y, h, s, px, { bold: !!a.loud, color: a.look?.color ? rgb(a.look.color) : a.loud ? C.loud : rgb(ink), pulse: a.loud ? a.key : 0 });
             y += h;
+        }
+        const small = Math.max(10, Math.round(own * 0.85));
+        for (const s of a.sub ? wrap(a.sub, width - 16, t => textWidth(t, small)) : []) {
+            text(layer, 8, y, small * 1.4, s, small, { alpha: 0.8, color: a.look?.color ? rgb(a.look.color) : rgb(ink) });
+            y += small * 1.4;
         }
         y += 2;
     }
     const r = { l: 0, t: 0, w: width, h: y };
     if (y) panelFirst(layer, r, bg);
     return { h: y, ink: r, layer, keys: [] };
+}
+
+const RING = 60;
+
+/** 175.8M: one decimal keeps the figures of an orb on one line. */
+function shortLife(n: number): string {
+    const [unit, div] = n >= 1e9 ? ['B', 1e9] : n >= 1e6 ? ['M', 1e6] : ['K', 1e3];
+    return `${(n / (div as number)).toFixed(1)}${unit}`;
+}
+
+/** A round outline of dots: rects scale with the frame, paths do not. */
+function dottedRing(l: Layer, p: { x: number; y: number }, r: number): void {
+    for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5;
+        rect(l, { l: p.x + r * Math.sin(a) - 1.25, t: p.y - r * Math.cos(a) - 1.25, w: 2.5, h: 2.5 }, C.warn, 1, { radius: 1.25 });
+    }
+}
+
+/** A line per orb over its life bar: its clock, the part of its life left and the figures, in columns. */
+export function orbsBox(orbs: OrbView[], size: number, width: number, bg: string, colors: Record<OrbColor, string> = ORB_COLORS): Box {
+    const layer = emptyLayer();
+    const h = Math.ceil(size * LINE), pad = 6, gap = Math.round(size * 0.6);
+    const ink = rgb(colors.text);
+    const o = { bold: true, color: ink };
+    const wClock = Math.ceil(textWidth('12點', size, true) + 0.5), wPct = Math.ceil(textWidth('100%', size, true) + 0.5);
+    orbs.forEach((orb, i) => {
+        const y = 2 + i * h;
+        const right = (s: string, x: number, color: number) => {
+            const w = Math.ceil(textWidth(s, size, true) + 0.5);
+            text(layer, x - w, y, h, s, size, { ...o, color, w });
+        };
+        right(`${orb.clock}點`, pad + wClock, rgb(colors.clock));
+        if (orb.life === null || !orb.max) return;
+        right(`${Math.ceil(orb.life / orb.max * 100)}%`, pad + wClock + gap + wPct, ink);
+        text(layer, pad + wClock + gap + wPct + gap / 2, y, h, `- ${shortLife(orb.life)}/${shortLife(orb.max)}`, size, o);
+    });
+    // A large font may need more room than the frame has.
+    const w = Math.max(width, ...layer.texts.map(t => t.x + t.w + pad));
+    orbs.forEach((orb, i) => {
+        if (orb.life === null || !orb.max) return;
+        const bar = { l: 2, t: 3 + i * h, w: w - 4, h: h - 2 };
+        rect(layer, bar, C.deep, 0.45, { radius: 2 });
+        const part = Math.min(1, Math.max(0, orb.life / orb.max));
+        if (part > 0) rect(layer, { ...bar, w: bar.w * part }, rgb(colors.bar), 0.65, { radius: 2 });
+    });
+    const r = { l: 0, t: 0, w, h: orbs.length ? orbs.length * h + 4 : 0 };
+    if (orbs.length) panelFirst(layer, r, bg);
+    return { h: r.h, ink: layer.texts.map(t => ({ l: t.x, t: t.y, w: t.w, h: t.h })).reduce(union, r), layer, keys: [] };
+}
+
+/** The clock face, 12 up, with the rocks on the ring. */
+export function fieldBox(vm: FieldView, size: number, width: number, bg: string, ok: string): Box {
+    const layer = emptyLayer();
+    if (!vm.rocks.length && !vm.soon) return { h: 0, ink: { l: 0, t: 0, w: 0, h: 0 }, layer, keys: [] };
+    const cx = width / 2, cy = RING + 10;
+    const at = (clock: number, r: number) => ({ x: cx + r * Math.sin(clock * Math.PI / 6), y: cy - r * Math.cos(clock * Math.PI / 6) });
+    const circle = (p: { x: number; y: number }, r: number, color: number, alpha: number, line: number) =>
+        rect(layer, { l: p.x - r, t: p.y - r, w: 2 * r, h: 2 * r }, color, alpha, { radius: r, border: 2, line });
+    const done = vm.rocks.length === 4 && vm.rocks.every(r => r.state === 'done');
+    const okColor = rgb(ok);
+    const back = panelColor(bg);
+    circle({ x: cx, y: cy }, RING, back.color, back.alpha, done ? okColor : C.dim);
+    const ink: Rect = { l: cx - RING - 8, t: 0, w: 2 * RING + 16, h: 2 * cy };
+    const soon = vm.soon ? [3, 6, 9, 12] : [];
+    for (const clock of new Set(vm.rocks.map(m => m.clock).concat(soon))) {
+        const p = at(clock, RING - 18);
+        text(layer, p.x - 10, p.y - 7, 14, String(clock), 10, { w: 20, center: true, alpha: 0.55 });
+    }
+    for (const clock of soon) dottedRing(layer, at(clock, RING), 8);
+    if (vm.soon) {
+        const { sec } = vm.soon;
+        const big = sec === null ? size : size * 2;
+        text(layer, cx - RING + 14, cy - big * 0.75, big * LINE, sec === null ? '隕石將至' : String(sec), big, { w: 2 * RING - 28, center: true, bold: true, color: C.warn });
+    }
+    for (const r of vm.rocks) {
+        const color = done ? okColor : r.state === 'on' ? C.text : C.accent;
+        circle(at(r.clock, RING), 8, color, r.state === 'on' && !done ? 0 : 1, color);
+    }
+    return { h: 2 * cy, ink, layer, keys: [] };
 }
 
 export interface TileStyle { px: number; dim: number; textPx: number; highlight: { warn: string; gone: string; ok: string } }
@@ -177,21 +279,37 @@ const labelSize = (s: TileStyle) => s.textPx - 1;
 const tileWidth = (label: string, s: TileStyle) => Math.max(s.px, Math.min(label ? Math.ceil(textWidth(label, labelSize(s))) : 0, s.px + 4));
 const tileHeight = (label: string, s: TileStyle) => s.px + (label ? 1 + labelSize(s) * 1.2 : 0);
 
+/** A dashed border of small rects: add() keeps rects and scales them, not paths. */
+function dashedRing(l: Layer, r: Rect, color: number): void {
+    const gap = 3, line = 2;
+    const n = Math.max(3, Math.round((r.w + gap) / 9));
+    const on = (r.w - (n - 1) * gap) / n;
+    for (let i = 0; i < n; i++) {
+        const at = i * (on + gap);
+        for (const d of [
+            { l: r.l + at, t: r.t, w: on, h: line }, { l: r.l + at, t: r.t + r.h - line, w: on, h: line },
+            { l: r.l, t: r.t + at, w: line, h: on }, { l: r.l + r.w - line, t: r.t + at, w: line, h: on },
+        ]) rect(l, d, color, 1);
+    }
+}
+
 /** Draws a tile with its top left corner at x, y. */
 export function drawTile(l: Layer, t: TileVM, label: string, x: number, y: number, s: TileStyle): Rect {
     const w = tileWidth(label, s);
     const h = tileHeight(label, s);
     // warn, safe and gone only light up with the highlight option; ready is always styled.
     const lit = t.state === 'ready' || t.hl ? t.state : 'ok';
-    const color = lit === 'warn' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
+    const color = t.tone ? rgb(t.tone) : lit === 'warn' || lit === 'cooling' ? rgb(s.highlight.warn) : lit === 'gone' ? rgb(s.highlight.gone)
         : lit === 'safe' || lit === 'ready' ? rgb(s.highlight.ok) : -1;
-    const alpha = t.faint ? s.dim / 100 : 1;
+    const alpha = t.faint ? (t.dim ?? s.dim) / 100 : 1;
     const marked = color >= 0 && lit !== 'gone';
+    const casting = t.state === 'casting';
     l.tiles.push({
         x: x + (w - s.px) / 2, y, px: s.px, kind: t.icon.kind === 'skill' ? 'skill' : 'cc', id: Number(t.icon.id), alpha, gone: lit === 'gone',
-        sweep: t.state === 'cooling' ? sweepPath(t.mask) : '', border: color, glow: color >= 0, sec: t.sec, unit: 1,
+        sweep: t.state === 'cooling' ? sweepPath(t.mask) : '', border: casting ? -1 : color, glow: color >= 0 && !casting, sec: t.sec, unit: 1,
         secw: t.sec ? Math.ceil(textWidth(t.sec, 12, true, true)) + 4 : 0, badge: marked ? color : -1, ink: marked ? C.deep : C.white,
     });
+    if (casting) dashedRing(l, { l: x + (w - s.px) / 2 - 2, t: y - 2, w: s.px + 4, h: s.px + 4 }, t.tone ? color : C.warn);
     if (label) {
         const size = labelSize(s);
         const full = textWidth(label, size);
@@ -212,7 +330,8 @@ function hug(layer: Layer, right: number, bottom: number, keys: Box['keys'], o: 
     if (right > 0) panelFirst(layer, r, o.bg);
     // Highlighted tiles glow a little past their border.
     const g = Math.max(p, 5);
-    return { h, ink: right > 0 ? { l: -g, t: -g, w: right + 2 * g, h: h + 2 * g } : r, layer, keys };
+    const ink = right > 0 ? { l: -g, t: -g, w: right + 2 * g, h: h + 2 * g } : r;
+    return { h, ink, layer, keys };
 }
 function titleOn(layer: Layer, o: HugOpts): { right: number; y: number } {
     if (!o.title) return { right: 0, y: 0 };

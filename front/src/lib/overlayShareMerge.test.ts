@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defaultLayoutOf, layoutOf } from './overlayComponents';
 import type { OverlayLayout } from './overlayProtocol';
-import { defaultOverlaySettings, type OverlaySettings } from './overlaySettings';
+import { missingFrameRecords } from './overlayFrames';
+import { withOldLayouts } from './overlayLegacy';
+import { BALL_ITEM, emptyNotice } from './overlaySections';
+import { defaultOverlaySettings, defaultRules, type OverlaySettings } from './overlaySettings';
 import type { SharePayload } from './overlayShareCodec';
 import {
     applyOps, mergeImport, REGIONS, regionOfLayoutId, regionSummary, sanitizeLayouts, undoOps,
@@ -17,7 +20,7 @@ function sentSettings(): OverlaySettings {
     s.general = { ...s.general, bg: { color: '#123456', alpha: 50 } };
     s.ccBoss.items = s.ccBoss.items.slice(0, 1);
     s.ccSelf.items = s.ccSelf.items.slice(0, 1);
-    s.rules = s.rules.slice(0, 2);
+    s.rules = defaultRules().slice(0, 2);
     s.voice = { ...s.voice, rate: 2, voiceName: '' };
     return s;
 }
@@ -35,7 +38,7 @@ describe('regionOfLayoutId', () => {
         expect(regionOfLayoutId('cooldown-59005')).toBe('cooldown');
         expect(regionOfLayoutId('dps')).toBe('dps');
         expect(regionOfLayoutId('alerts')).toBe('alerts');
-        expect(regionOfLayoutId('misc')).toBe('misc');
+        for (const id of ['misc', 'misc-428', 'rocks', 'orbs', 'field']) expect(regionOfLayoutId(id)).toBe('misc');
         expect(regionOfLayoutId('cc')).toBeNull();
         expect(regionOfLayoutId('ccSelfx')).toBeNull();
         expect(regionOfLayoutId('ccSelf-')).toBeNull();
@@ -48,7 +51,7 @@ describe('sanitizeLayouts', () => {
         const out = sanitizeLayouts({
             'bad id': lay(),
             badAnchor: lay({ anchor: 'zz' as never }),
-            narrow: lay({ width: 100 }),
+            narrow: lay({ width: 40 }),
             noRows: lay({ maxRows: 0 }),
             str: 'x',
             nul: null,
@@ -263,7 +266,70 @@ describe('regionSummary', () => {
         expect(regionSummary(p, 'general')).toBe('背景、狀態顏色、整體縮放');
         expect(regionSummary(p, 'ccBoss')).toBe('1 個圖示');
         expect(regionSummary(p, 'cooldown')).toBe(`${p.settings.cooldown.items.length} 個技能`);
-        expect(regionSummary(p, 'alerts')).toBe('2 條規則、提醒框外觀、語音');
+        expect(regionSummary(p, 'alerts')).toBe('2 條進階提醒、提醒框外觀、語音');
         expect(regionSummary(p, 'dps')).toBe('');
+    });
+});
+
+describe('local sounds', () => {
+    it('an import takes the rules and mechanics but keeps the own sound files', () => {
+        const own = defaultOverlaySettings();
+        own.rules = defaultRules();
+        own.rules[0].sound = 'C:/mine.wav';
+        own.mechanics.safeRoom.sound = 'C:/room.wav';
+        own.mechanics.faith.sound = 'C:/faith.wav';
+        const sent = sentSettings();
+        sent.rules[0].sound = 'D:/theirs.wav';
+        sent.rules[1].sound = 'D:/theirs.wav';
+        sent.mechanics.safeRoom = { ...sent.mechanics.safeRoom, lead: 30, sound: 'D:/theirs.wav' };
+        const r = mergeImport(own, {}, payload({}, sent), { alerts: { import: true, position: true }, misc: { import: true, position: true } }).settings;
+        expect(r.rules.map(x => x.sound)).toEqual(['C:/mine.wav', '']);
+        expect(r.mechanics.safeRoom).toMatchObject({ lead: 30, sound: 'C:/room.wav' });
+        expect(r.mechanics.faith.sound).toBe('C:/faith.wav');
+    });
+    it('a CC item brings its reminders and keeps the own sound file', () => {
+        const own = defaultOverlaySettings(), sent = defaultOverlaySettings();
+        own.ccSelf.items[0].notices = { gone: { ...emptyNotice(), voice: true, sound: 'C:/gone.wav' } };
+        sent.ccSelf.items[0].notices = { gone: { ...emptyNotice(), text: true, sound: 'D:/x.wav' }, warn: { ...emptyNotice(), voice: true, sound: 'D:/y.wav' } };
+        const r = mergeImport(own, {}, payload({}, sent), only('ccSelf')).settings.ccSelf.items[0].notices!;
+        expect([r.gone, r.warn!.sound]).toEqual([{ ...emptyNotice(), text: true, sound: 'C:/gone.wav' }, '']);
+    });
+    it.each([true, false])('a string from before the mechanics leaves them alone (position: %s)', position => {
+        const own = defaultOverlaySettings();
+        own.mechanics.safeRoom.voice = false;
+        const rocks = { ...layoutOf('rocks', {}), enabled: false };
+        const r = mergeImport(own, { rocks, misc: layoutOf('misc', {}) }, { ...payload({}, sentSettings()), mechanics: false }, { misc: { import: true, position } });
+        expect(r.settings.mechanics.safeRoom.voice).toBe(false);
+        expect([r.saves.rocks, r.removes.includes('rocks')]).toEqual([undefined, false]);
+    });
+    it.each([true, false])('nor does it touch the 安全屋 and 籠罩 of one\'s own (position: %s)', position => {
+        const own = defaultOverlaySettings();
+        const ball = own.misc.items.find(i => i.id === BALL_ITEM)!;
+        Object.assign(ball, { enabled: false, warnSec: 9, notices: undefined });
+        const mine: Layouts = missingFrameRecords(own, {});
+        const sent = sentSettings();
+        sent.misc.items[0].enabled = false;
+        const old = { ...payload(withOldLayouts({}), sent), mechanics: false };
+        const r = mergeImport(own, mine, old, only('misc', position));
+        expect(r.settings.misc.items.find(i => i.id === BALL_ITEM)).toEqual(ball);
+        expect(r.settings.misc.items[0].enabled).toBe(false);
+        const after = applyOps(mine, r);
+        expect([after['misc-907622'], after['misc-952407']]).toEqual([mine['misc-907622'], mine['misc-952407']]);
+        expect(after['misc-428']).toMatchObject(position ? { anchor: 'center', x: 0, y: -309 } : { anchor: 'tr', x: -1383 });
+    });
+    it('a string from v0.8.2 puts frames left alone where its sender saw them', () => {
+        const old = { ...payload(withOldLayouts({}), sentSettings()), mechanics: false };
+        const r = mergeImport(defaultOverlaySettings(), {}, old, allIn(true));
+        expect(r.saves.ccBoss).toMatchObject({ enabled: false, x: 249 });
+        expect(r.saves.alerts).toMatchObject({ enabled: false });
+        expect(withOldLayouts({ cc: lay() }).ccBoss).toBeUndefined();
+    });
+    it('without position, each 雜項 frame takes the switch and look but stays where it is', () => {
+        const own = defaultOverlaySettings(), mine: Layouts = missingFrameRecords(own, {});
+        const shipped = mine['misc-428']!;
+        mine['misc-428'] = { ...shipped, enabled: false, x: -5, frame: '{"n":1,"name":"x","titleOn":true,"look":null}' };
+        const r = mergeImport(own, mine, payload({}, defaultOverlaySettings()), only('misc'));
+        expect(r).toMatchObject({ saves: { 'misc-428': { ...shipped, x: -5 } }, removes: [] });
+        expect(sortedKeys(r.saves)).toEqual(['misc-428']);
     });
 });

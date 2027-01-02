@@ -1,9 +1,9 @@
 // What the overlay draws for a section or unit frame.
 import type { ComponentDef, ItemNamer } from '@/lib/overlayComponents';
 import { sectionItems } from '@/lib/overlayComponents';
-import { FONT_PX, type OverlaySettings } from '@/lib/overlaySettings';
+import { alertPx, type OverlaySettings } from '@/lib/overlaySettings';
 import {
-    DEFAULT_PAD, dpsFontPx, iconPx, itemKey, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
+    DEFAULT_PAD, dpsFontPx, iconPx, itemKey, MECHANIC_NAMES, orderedKeys, textPx, type CcSection, type CooldownSection, type PanelBg, type SectionId,
 } from '@/lib/overlaySections';
 import type { Layouts } from '@/lib/overlayGroups';
 import { missingFrameRecords, parseFrame, sectionTitle, type SectionLook } from '@/lib/overlayFrames';
@@ -33,7 +33,7 @@ export function frameTitle(s: OverlaySettings, c: ComponentDef, layouts: Layouts
     if (c.kind === 'section') return on ? sectionTitle(s, c.section!) : '';
     const rec = parseFrame(c.section!, layouts?.[c.id]?.frame);
     if (!rec) return c.kind === 'group' && on ? sectionTitle(s, c.section!) : '';
-    return (rec.titleOn ?? on) ? rec.name : '';
+    return (rec.titleOn ?? on) ? rec.name || c.name : '';
 }
 
 /** The editor name of a frame: a pulled frame's record name (or the one it is about to get), else its fixed name. */
@@ -41,13 +41,14 @@ export function frameName(s: OverlaySettings, c: ComponentDef, layouts: Layouts)
     if (c.kind !== 'unit' && c.kind !== 'group') return c.name;
     const rec = parseFrame(c.section!, layouts?.[c.id]?.frame)
         ?? parseFrame(c.section!, missingFrameRecords(s, layouts ?? {})[c.id]?.frame);
-    return rec?.name ?? c.name;
+    return rec?.name || c.name;
 }
 
 /** Frame background: the frame's own look, else the general panel colour. */
 export function bgOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): string {
     if (c.kind === 'alerts') return rgba(s.alerts.bg, s.alerts.opacity);
     if (c.kind === 'dps') return panel(s.dpsLook.bg ?? s.general.bg);
+    if (c.kind === 'rocks' || c.kind === 'orbs') return panel(s.mechanics[c.kind].bg ?? s.general.bg);
     return panel(frameLook(s, c, layouts).bg ?? s.general.bg);
 }
 
@@ -67,13 +68,14 @@ export function labelOf(t: TileVM, look: SectionLook, byMember: boolean): string
 
 export function fontPxOf(s: OverlaySettings, c: ComponentDef): number {
     if (c.kind === 'dps') return dpsFontPx(s.dpsLook);
-    if (c.kind === 'alerts') return FONT_PX[s.alerts.fontSize];
+    if (c.kind === 'alerts') return alertPx(s.alerts);
+    if (c.kind === 'rocks' || c.kind === 'orbs') return dpsFontPx(s.mechanics[c.kind]);
     return 14;
 }
 
-/** Text size of a section or pulled frame; dps and alerts keep their own fonts. */
+/** Text size of a section or pulled frame; the other frames keep their own fonts. */
 export function textPxOf(s: OverlaySettings, c: ComponentDef, layouts: Layouts): number | undefined {
-    if (c.kind === 'dps' || c.kind === 'alerts') return undefined;
+    if (!c.section) return undefined;
     return textPx(frameLook(s, c, layouts));
 }
 
@@ -93,7 +95,7 @@ export const itemEnabled = (s: OverlaySettings, sec: SectionId, key: string): bo
 export const itemName: ItemNamer = (_sec, key, item) => {
     if ('skillId' in item) return skillNameMap.value[item.skillId] ?? key;
     if (condNameMap.value[item.id]) return ccName(condNameMap.value, item.id);
-    return item.label || key;
+    return MECHANIC_NAMES[item.id] ?? (item.label || key);
 };
 
 /** Live frames: dps and BOSS CC need a living boss; the dungeon sections need a dungeon. */

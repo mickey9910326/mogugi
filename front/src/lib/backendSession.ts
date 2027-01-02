@@ -19,6 +19,8 @@ export interface BackendSession {
     messageBox: Ref<string | null>;
     /** False until the server reports a zone. */
     inDungeon: Ref<boolean>;
+    /** When the last map was entered, in unix seconds; each room of a dungeon is one. */
+    zoneAt: Ref<number>;
     connect(): void;
     /** Closes the socket for good. */
     close(): void;
@@ -65,6 +67,7 @@ export function createBackendSession(opts: {
     const notice = ref<{ id: number; text: string } | null>(null);
     const messageBox = ref<string | null>(null);
     const inDungeon = ref(false);
+    const zoneAt = ref(0);
     let noticeId = 0;
 
     // Everything known about one character; the backend sends it after the name.
@@ -174,6 +177,7 @@ export function createBackendSession(opts: {
         zone: (v, at) => {
             onZone(v, at, inDungeon.value);
             inDungeon.value = v;
+            zoneAt.value = at;
         },
         battle: (e) => actorManager.value.onEvent(e),
         gameMessage: pushGameMessage,
@@ -213,7 +217,7 @@ export function createBackendSession(opts: {
     };
 
     return {
-        connected, ownerName, source, notice, messageBox, inDungeon,
+        connected, ownerName, source, notice, messageBox, inDungeon, zoneAt,
         connect: () => socket.connect(),
         close: () => socket.close(),
         clearData: () => clearData(), loadText, reloadFromServer, loadBattleRecord,

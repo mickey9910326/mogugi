@@ -22,6 +22,20 @@ export const secondsToFull = (g: Gauge): number => Math.max(0, (g.max - g.value)
 
 export const gaugePct = (g: Gauge): number => Math.floor(g.value / g.max * 100);
 
+/** Calls out 信念值 once per fill, `lead` seconds of combat before it is full. */
+export function createFaithAlarm() {
+    let armed = true;
+    const reset = () => { armed = true; };
+    function step(left: number, lead: number, gaining: boolean): boolean {
+        // A new reading can put the estimate back by some seconds; that is the same fill.
+        if (left > lead + 15) armed = true;
+        if (!armed || !gaining || left <= 0 || left > lead) return false;
+        armed = false;
+        return true;
+    }
+    return { step, reset };
+}
+
 /** m:ss, e.g. 9:59; the estimate counts combat time only. */
 export function clockText(sec: number): string {
     const s = Math.ceil(sec);

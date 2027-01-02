@@ -31,6 +31,13 @@ func TestMain(m *testing.M) {
 		for s := bufio.NewScanner(os.Stdin); s.Scan() && !strings.HasPrefix(s.Text(), "win:quit"); {
 		}
 		windows.Close(f)
+	case "noisy": // fails when what it prints goes nowhere, as the real one does
+		for range 50 {
+			if _, err := os.Stderr.WriteString("a line\n"); err != nil {
+				os.Exit(101)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
 	case "deaf": // does not react to anything
 		os.Stdout.WriteString("deaf\t\n")
 		time.Sleep(time.Minute)
@@ -122,6 +129,24 @@ func TestBackendQuitClosesTheUI(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(300*time.Millisecond, cancel)
 	if err := ui.Run(ctx); err != nil || log.String() != "stdin closed\n" {
+		t.Fatalf("Run = %v, log %q", err, log)
+	}
+}
+
+// brokenLog takes the text and still fails, like a log that also goes to a
+// console that is not there.
+type brokenLog struct{ lockedLog }
+
+func (l *brokenLog) Write(p []byte) (int, error) {
+	_, _ = l.lockedLog.Write(p)
+	return 0, errors.New("no console")
+}
+
+func TestAFailingLogKeepsTheUI(t *testing.T) {
+	ui, _ := fakeUI(t, "noisy")
+	log := &brokenLog{}
+	ui.Log = log
+	if err := ui.Run(context.Background()); err != nil || strings.Count(log.String(), "a line") != 50 {
 		t.Fatalf("Run = %v, log %q", err, log)
 	}
 }

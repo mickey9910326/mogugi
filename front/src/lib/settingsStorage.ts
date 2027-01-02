@@ -20,6 +20,7 @@ const ENTRIES: Entry[] = [
     { key: 'ccPickMode', section: 'battle', name: 'ccPickMode', json: false },
     { key: 'lastSeenCcDefaults', section: 'battle', name: 'lastSeenCcDefaults', json: false },
     { key: 'overlay', section: 'ui', name: 'overlay', json: true },
+    { key: 'overlayCustom', section: 'ui', name: 'overlayCustom', json: true },
     { key: 'recordsColumns', section: 'ui', name: 'recordsColumns', json: true },
     { key: 'itemsColumns', section: 'ui', name: 'itemsColumns', json: true },
     { key: 'itemsColumnsSeen', section: 'ui', name: 'itemsColumnsSeen', json: true },
@@ -89,8 +90,10 @@ export function loadSetting<T>(key: string, fallback: T, validate: (v: unknown) 
     return validate(v) ? v : fallback;
 }
 
-export function saveSetting(key: string, value: unknown): void {
+/** A value equal to `fallback` is not stored, so a default that changes later still applies. */
+export function saveSetting(key: string, value: unknown, fallback?: unknown): void {
     const e = entry(key);
+    if (fallback !== undefined && JSON.stringify(value) === JSON.stringify(fallback)) return settingsStorage.removeItem(key);
     tables[e.section][e.name] = JSON.parse(JSON.stringify(value));
     changed(e.section);
 }

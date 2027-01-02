@@ -1,3 +1,4 @@
+import type { FieldView } from '@/lib/fieldMarks';
 import type { DpsOverlayVM } from '@/lib/overlayModel';
 import { itemKey, type CcSection, type CooldownSection } from '@/lib/overlaySections';
 import type { TileVM } from '@/lib/overlayTiles';
@@ -5,6 +6,7 @@ import type { AlertItem } from './useOverlayData';
 
 // Taken from the 隨機名稱 word bank (FUNNY_NAMES) so previews never look like real players.
 export const SAMPLE_NAMES = ['蘑菇雞', '珍珠奶茶', '喵喵拳', '滷肉飯', '跳跳虎', '小籠包', '懶懶熊', '星閃閃'];
+export const SAMPLE_BOSS = '白龍';
 const SAMPLE_HOLDER = SAMPLE_NAMES[0];
 
 type SampleItem = CcSection['items'][number] | CooldownSection['items'][number];
@@ -46,12 +48,19 @@ const TOTALS = [4.1e6, 3.4e6, 2.9e6, 2.2e6, 1.9e6, 1.4e6, 1.1e6, 0.8e6];
 export function sampleDps(): DpsOverlayVM {
     const sum = TOTALS.reduce((a, b) => a + b, 0);
     return {
-        boss: { name: '白龍', hpPct: 62.4, life: 624000 },
+        boss: { name: SAMPLE_BOSS, hpPct: 62.4, life: 624000 },
         fightSec: 83,
         partyDps: 48200,
         rows: TOTALS.map((t, i) => ({
             id: `s${i}`, name: SAMPLE_NAMES[i], dps: t / 83, total: t, share: t / sum, isSelf: i === 1,
         })),
+    };
+}
+
+export function sampleField(): FieldView {
+    return {
+        rocks: [{ clock: 3, state: 'lit' }, { clock: 6, state: 'on' }, { clock: 9, state: 'lit' }, { clock: 12, state: 'on' }],
+        orbs: [{ clock: 3, life: 62e6, max: 100e6 }, { clock: 7, life: 1e8, max: 1e8 }, { clock: 11, life: 1e8, max: 1e8 }],
     };
 }
 

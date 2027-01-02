@@ -189,7 +189,10 @@ function saveConfig() {
         showInvincible: showInvincible.value,
         hiddenTargetRaces: [...hiddenTargetRaces.value],
     };
-    settingsStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(data));
+    // Only what differs is stored, so a default that changes later still applies; seenSkillColumns says what the hidden list knew.
+    const own = Object.entries(data).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(defaultConfig[k as keyof AppConfig]));
+    if (own.length === 0) settingsStorage.removeItem(CONFIG_STORAGE_KEY);
+    else settingsStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({ ...Object.fromEntries(own), seenSkillColumns: data.seenSkillColumns }));
 }
 
 const _config = loadConfig();

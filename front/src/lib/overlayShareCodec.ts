@@ -1,6 +1,9 @@
-import { defaultOverlaySettings, normalizeOverlaySettings, SETTINGS_VERSION, type OverlaySettings } from './overlaySettings';
+import { withOldLayouts } from './overlayLegacy';
+import { defaultAiVoice, defaultOverlaySettings, isOldSettings, normalizeOverlaySettings, SETTINGS_VERSION, upgradeSettings, type OverlaySettings } from './overlaySettings';
+import { itemsToShare, withReadySounds, withSounds } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
-import { layoutOf } from './overlayComponents';
+import { FIXED_FRAMES, layoutOf } from './overlayComponents';
+import { sameLayout } from './overlayLayout';
 import { deflateToBase64Url, inflateText } from './deflateText';
 
 export const SHARE_PREFIX = 'mogugi-overlay:';
@@ -11,7 +14,7 @@ export const MAX_TEXT = 1_048_576;
 const MAX_JSON = 2_097_152;
 const MAX_RETRIES = 8;
 
-export interface SharePayload { settingsV: number; settings: OverlaySettings; layouts: Record<string, unknown> }
+export interface SharePayload { settingsV: number; settings: OverlaySettings; layouts: Record<string, unknown>; /** False: the sender's version had no mechanics yet. */ mechanics?: boolean }
 export type ShareError = 'notShare' | 'broken' | 'newer' | 'tooBig';
 
 export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
@@ -20,6 +23,27 @@ export const SHARE_ERROR_TEXT: Record<ShareError, string> = {
     newer: '這份設定來自比較新的 mogugi，請先更新後再匯入',
     tooBig: '內容太大，不像是 overlay 設定',
 };
+
+/**
+ * What a share string carries of the rules and mechanics: no .wav paths, which belong to the
+ * sender's machine, and default mechanics as {} and fixed items left out, to keep the string within Discord's limit.
+ */
+function shared(s: OverlaySettings) {
+    const d = defaultOverlaySettings().mechanics;
+    const plain = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    return {
+        rules: s.rules.map(r => ({ ...r, sound: undefined })),
+        mechanics: {
+            ...Object.fromEntries((['safeRoom', 'faith'] as const).map(k => [k, { ...s.mechanics[k], sound: '' }] as const)
+                .filter(([k, v]) => !plain(v, d[k])).map(([k, v]) => [k, { ...v, sound: undefined }])),
+            ...Object.fromEntries((['rocks', 'orbs'] as const).filter(k => !plain(s.mechanics[k], d[k])).map(k => [k, s.mechanics[k]])),
+        },
+        ...Object.fromEntries((['ccBoss', 'ccSelf', 'ccParty'] as const).map(k => [k, withSounds(s[k], () => '')])),
+        cooldown: withReadySounds(s.cooldown, () => ''),
+        burst: { ...s.burst, items: itemsToShare(s.burst, 'burst') },
+        misc: { ...s.misc, items: itemsToShare(withSounds(s.misc, () => ''), 'misc') },
+    };
+}
 
 const isPlain = (v: unknown): v is Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -37,15 +61,18 @@ export async function encodeShare(
     settings: OverlaySettings,
     layouts: Partial<Record<string, OverlayLayout>> | undefined,
 ): Promise<string> {
-    const voice: Omit<OverlaySettings['voice'], 'voiceName'> & { voiceName?: string } = { ...settings.voice };
+    const voice: Partial<OverlaySettings['voice']> = { ...settings.voice };
     delete voice.voiceName;
+    delete voice.ai;
+    delete voice.own;
     const outLayouts: Record<string, OverlayLayout> = {};
     for (const [id, l] of Object.entries(layouts ?? {})) {
-        if (id !== 'cc' && l) outLayouts[id] = l;
+        // A frame at its default takes no room in the string; the receiver has the same default.
+        if (id !== 'cc' && l && !(FIXED_FRAMES.includes(id) && !l.frame && sameLayout(l, layoutOf(id, {})))) outLayouts[id] = l;
     }
     // A legacy cc record is the BOSS position; carry it as ccBoss since cc itself is not exported.
     if (layouts?.cc && !layouts.ccBoss) outLayouts.ccBoss = layoutOf('ccBoss', layouts);
-    const json = JSON.stringify({ settingsV: SETTINGS_VERSION, settings: { ...settings, voice, members: [] }, layouts: outLayouts });
+    const json = JSON.stringify({ settingsV: SETTINGS_VERSION, settings: { ...settings, ...shared(settings), voice, members: [] }, layouts: outLayouts });
     return `${SHARE_PREFIX}${SHARE_FORMAT}:${await deflateToBase64Url(json)}`;
 }
 
@@ -67,14 +94,25 @@ async function decodeToken(token: string): Promise<Result> {
     if (!isPlain(root)) return fail('broken');
     if (typeof root.settingsV === 'number' && root.settingsV > SETTINGS_VERSION) return fail('newer');
 
-    const settings = isPlain(root.settings) ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
+    const known = isPlain(root.settings);
+    const old = known && isOldSettings(root.settings);
+    let settings = known ? normalizeOverlaySettings(root.settings) : defaultOverlaySettings();
+    if (old) settings = upgradeSettings(settings);
+    const layouts = isPlain(root.layouts) ? root.layouts : {};
     settings.voice.voiceName = '';
+    settings.voice.ai = defaultAiVoice();
+    delete settings.voice.own;
+    for (const r of settings.rules) r.sound = '';
+    for (const k of ['ccBoss', 'ccSelf', 'ccParty', 'misc'] as const) settings[k] = withSounds(settings[k], () => '');
+    settings.cooldown = withReadySounds(settings.cooldown, () => '');
+    for (const k of ['safeRoom', 'faith'] as const) settings.mechanics[k].sound = '';
     return {
         ok: true,
         payload: {
             settingsV: typeof root.settingsV === 'number' ? root.settingsV : SETTINGS_VERSION,
             settings,
-            layouts: isPlain(root.layouts) ? root.layouts : {},
+            layouts: old ? withOldLayouts(layouts) : layouts,
+            mechanics: known && !old,
         },
     };
 }

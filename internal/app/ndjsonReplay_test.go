@@ -56,6 +56,9 @@ func sampleEvents() []event.IEvent {
 		&event.EventPartyChest{EventBase: evBase(event.EventIdPartyChest, "1"), Members: []string{"1"}, Items: []event.PartyChestItem{{ItemClass: 9, Count: 2, Winner: "1"}}, Done: true},
 		&event.EventGameMessage{EventBase: evBase(event.EventIdGameMessage, "1"), AtMs: 5, Opcode: "526C", Type: "-", From: "f", SenderKind: "npc", Message: "m"},
 		&event.EventParty{EventBase: evBase(event.EventIdParty, "1"), Members: []event.PartyMember{{Id: "1", Name: "n"}}},
+		&event.EventCastStart{EventBase: evBase(event.EventIdCastStart, "1"), SkillId: 59005, Ms: 1700000000123, Stop: true},
+		&event.EventFieldMark{EventBase: evBase(event.EventIdFieldMark, "1"), Kind: "rock", Clock: 3, State: "lit", Ms: 1700000000123},
+		&event.EventLightningBall{EventBase: evBase(event.EventIdLightningBall, "1"), EndMs: 1700000020123, Left: 5, Total: 10, Gone: true},
 		&event.EventOwnerProfile{EventBase: evBase(event.EventIdOwnerProfile, "1"), Profile: packet.OwnerProfile{
 			Titles:     &packet.OwnerTitles{TitleId: 10700, OptionTitleId: 9180},
 			Talent:     &packet.OwnerTalent{GrandmasterTalentId: 10, OwnedTitleIds: []uint16{20016}},
@@ -81,13 +84,13 @@ func TestNdjsonRoundTrip(t *testing.T) {
 		}
 	}
 	// A new event type appended to lib/event must get a sample and a decoder.
-	for id := event.EventId(1); id <= event.EventIdParty; id++ {
+	for id := event.EventId(1); id <= event.EventIdLightningBall; id++ {
 		unused := id > event.EventIdTuairim && id < event.EventIdChestOpened
 		if !unused && !seen[id] {
 			t.Errorf("no sample for event id %d", id)
 		}
 	}
-	if got, err := decodeNdjsonEvent([]byte(`{"EventId":47}`)); got != nil || err != nil {
+	if got, err := decodeNdjsonEvent([]byte(`{"EventId":50}`)); got != nil || err != nil {
 		t.Errorf("event id past the last known must be skipped, got %v %v", got, err)
 	}
 }

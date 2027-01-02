@@ -16,6 +16,15 @@ import { BOSS_PREV_FORM, FORM_CHANGE_WINDOW_SEC } from '@/lib/bossRaces';
 
 // The Go side sends a far-future sentinel (~9.2e15 s) for conditions that never expire.
 const NO_EXPIRY_SEC = 1e12;
+// Longer than the 20 s one 戰吼 pulse grants.
+const WARCRY_KEPT_SEC = 30;
+// Far more than one mechanic or cast window holds.
+const LIVE_MARKS_KEPT = 256;
+
+function keepNewest<T>(list: T[], item: T): void {
+    list.push(item);
+    if (list.length > LIVE_MARKS_KEPT) list.shift();
+}
 
 export class ActorManager {
     constructor(private _damageCollector: DamageCollectorManager) {
@@ -33,6 +42,12 @@ export class ActorManager {
     // read it — there is no per-entity owner to route this through.
     public bardsongEvents: protocols.eventBardsong[] = shallowReactive([]);
     public bardsongPulses: protocols.eventBardsongPulse[] = shallowReactive([]);
+    // Live overlay only, never charted: the newest few are kept.
+    public castStarts: protocols.eventCastStart[] = [];
+    /** Drained by the overlay. */
+    public fieldMarks: protocols.eventFieldMark[] = [];
+    /** Drained by the overlay. */
+    public balls: protocols.eventLightningBall[] = [];
     // The local player's entity id, needed to read "me" out of pulse target
     // lists. Identity rather than battle data, so clear() keeps it.
     private _owner = shallowReactive({ id: '' });
@@ -207,6 +222,22 @@ export class ActorManager {
                 this.bardsongPulses.push(event as protocols.eventBardsongPulse);
                 break;
 
+            case protocols.eventIdCastStart:
+                keepNewest(this.castStarts, event as protocols.eventCastStart);
+                break;
+
+            case protocols.eventIdFieldMark:
+                keepNewest(this.fieldMarks, event as protocols.eventFieldMark);
+                break;
+
+            case protocols.eventIdLightningBall:
+                keepNewest(this.balls, event as protocols.eventLightningBall);
+                break;
+
+            case protocols.eventIdEntityDisappear:
+                if (entity) entity.goneAt = event.At;
+                break;
+
             case protocols.eventIdOwnerCharacter:
                 this._owner.id = event.Id;
                 this.addOwnerChange({ At: event.At, Id: event.Id });
@@ -338,9 +369,10 @@ export class ActorManager {
      * holds; absent, quiet entities are deleted only when not listed.
      */
     public evictBefore(t: number, present?: Iterable<string>): void {
-        const keep = <T extends { At: number }>(a: T[]) => dropBefore(a, t);
+        const keep = <T extends { At: number }>(a: T[], from = t) => dropBefore(a, from);
         keep(this.bardsongEvents);
-        keep(this.bardsongPulses);
+        // The overlay keeps the pulses that can still hold a 戰吼, so it survives a battle boundary.
+        keep(this.bardsongPulses, this.currentOnly ? t - WARCRY_KEPT_SEC : t);
         seedBefore(this.ownerHistory, t);
         seedBefore(this.partyHistory, t);
 
@@ -370,6 +402,9 @@ export class ActorManager {
         this.hasFinishFlags = false;
         this.bardsongEvents.length = 0;
         this.bardsongPulses.length = 0;
+        this.castStarts.length = 0;
+        this.fieldMarks.length = 0;
+        this.balls.length = 0;
 
         for (const k in this.entityMap) {
             const v = this.entityMap[k];
@@ -581,6 +616,9 @@ export class EntityActor extends BaseActor {
         if (at > this.lastEventAt) this.lastEventAt = at;
     }
 
+    /** When it last left view; null once it appears again. Not reactive. */
+    public goneAt: number | null = null;
+
     protected _appearAt?: number;
     public get appearAt() {
         this.vueUpdateTrack?.();
@@ -733,6 +771,7 @@ export class EntityActor extends BaseActor {
         // First-seen time; later re-appears (region re-entry, dummy
         // upgrade) must not shift it.
         this._appearAt ??= event.At;
+        this.goneAt = null;
         this._name = event.Name;
         this._raceId = event.RaceId;
         this._finisherId = '';
@@ -1031,6 +1070,8 @@ export type EntityCondition = {
     LocalClock?: boolean;
     /** Total clock shift applied to DisableAt; DisableAt - Shifted is the expiry as first received. */
     Shifted?: number;
+    /** 戰吼 while its performer still sings: DisableAt is only what is sure to remain. */
+    Renewing?: true;
 }
 
 export type EntityConditionState = {

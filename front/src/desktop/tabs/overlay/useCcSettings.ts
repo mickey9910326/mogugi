@@ -3,7 +3,7 @@ import { condNameMap, skillNameMap } from '@/store';
 import { ccName } from '@/lib/util';
 import { COMPONENT_NAMES } from '@/lib/overlayComponents';
 import {
-    defaultCcItem, defaultCcSection, itemKey, MUSIC_CC, type CcItem, type CcLook, type CcSection, type CcSectionId,
+    BALL_ITEM, BALL_MAX_SEC, defaultCcItem, defaultCcSection, itemKey, MUSIC_CC, type CcItem, type CcLook, type CcSection, type CcSectionId,
 } from '@/lib/overlaySections';
 import { itemName } from '@/overlay/sectionView';
 import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
@@ -55,10 +55,10 @@ export function useCcSettings(section: () => CcSectionId) {
     };
     function setWarnSec(id: number, raw: string) {
         const n = Math.round(Number(raw));
-        if (Number.isFinite(n) && n >= 1) setItem(id, it => { it.warnSec = Math.min(600, n); });
+        if (Number.isFinite(n) && n >= 1) setItem(id, it => { it.warnSec = Math.min(id === BALL_ITEM ? BALL_MAX_SEC : 600, n); });
     }
 
-    // The shared picker: a new item, an item's icon, a watched CC, the 自動延續 CC.
+    // The shared picker: a new item, an item's icon, a watched CC, the 不提醒條件 CC.
     type PickCtx = { mode: 'add' } | { mode: 'icon' | 'alt' | 'renew'; id: number };
     const pickCtx = ref<PickCtx | null>(null);
     const iconSrc = ref<'cc' | 'skill'>('cc');
@@ -91,7 +91,7 @@ export function useCcSettings(section: () => CcSectionId) {
             };
         }
         return {
-            title: c.mode === 'alt' ? `監測 CC（${nameOf(it)}）` : `自動延續條件（${nameOf(it)}）`, items: ccItems.value, iconKind: 'cc' as const,
+            title: c.mode === 'alt' ? `監測 CC（${nameOf(it)}）` : `不提醒條件（${nameOf(it)}）`, items: ccItems.value, iconKind: 'cc' as const,
             markOf: (id: number): PickerMark => c.mode === 'alt' ? (it.ids.includes(id) ? 'added' : '') : (it.renew === id ? 'cur' : ''),
         };
     });

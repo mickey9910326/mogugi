@@ -78,12 +78,14 @@ func TestValidateAppConfig_Port(t *testing.T) {
 
 func TestLoadAppConfig_MissingFileWritesDefaults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), appConfigFileName)
+	want := defaultAppConfig()
+	settleOverlays(&want)
 	cfg, msg, created := loadAppConfig(path)
-	if !created || msg != "" || !reflect.DeepEqual(cfg, defaultAppConfig()) {
+	if !created || msg != "" || !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("cfg=%+v msg=%q created=%v", cfg, msg, created)
 	}
 	b, err := os.ReadFile(path)
-	if err != nil || string(b) != renderAppConfig(defaultAppConfig()) {
+	if err != nil || string(b) != renderAppConfig(want) {
 		t.Fatalf("file=%q err=%v", b, err)
 	}
 }
@@ -94,8 +96,10 @@ func TestLoadAppConfig_BadFileKeptIntact(t *testing.T) {
 	if err := os.WriteFile(path, []byte(bad), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	want := defaultAppConfig()
+	settleOverlays(&want)
 	cfg, msg, created := loadAppConfig(path)
-	if created || msg == "" || !reflect.DeepEqual(cfg, defaultAppConfig()) {
+	if created || msg == "" || !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("cfg=%+v msg=%q created=%v", cfg, msg, created)
 	}
 	if b, _ := os.ReadFile(path); string(b) != bad {
@@ -343,6 +347,85 @@ func TestOverlayLayoutOlderVersionDropped(t *testing.T) {
 	}
 	if !strings.Contains(renderAppConfig(got), "overlayLayoutVersion = 2") {
 		t.Fatal("version not written")
+	}
+}
+
+// loadText reads the text as the config file of a start.
+func loadText(t *testing.T, text string) appConfig {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), appConfigFileName)
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, msg, _ := loadAppConfig(path)
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	return cfg
+}
+
+func TestUntouchedOverlayFollowsTheDefaults(t *testing.T) {
+	// The front end stores the 雜項 frames by itself.
+	lay := "overlayLayoutVersion = 2\n[overlays.misc-428]\nenabled = true\nanchor = \"tr\"\nx = 3\ny = 4\nwidth = 48\nmaxRows = 1\n"
+	for name, c := range map[string]struct {
+		text   string
+		custom bool
+		frames int
+	}{
+		"new":              {"", false, 0},
+		"v0.8.2 untouched": {"overlayLayoutVersion = 2\nport = 8035\n", false, 0},
+		"untouched":        {lay + "[ui]\noverlayCustom = false\n[ui.overlay]\nv = 2\n", false, 0},
+		"changed":          {lay + "[ui]\noverlayCustom = true\n", true, 1},
+		"v0.8.2 settings":  {"overlayLayoutVersion = 2\n[ui.overlay]\nv = 2\n", true, 6},
+	} {
+		cfg := loadText(t, c.text)
+		if got := cfg.UI["ui"][overlayCustomKey]; got != c.custom || len(cfg.Overlays) != c.frames {
+			t.Errorf("%s: custom=%v frames=%+v", name, got, cfg.Overlays)
+		}
+		if again := loadText(t, renderAppConfig(cfg)); !reflect.DeepEqual(again, cfg) {
+			t.Errorf("%s: a second start reads %+v", name, again)
+		}
+	}
+}
+
+func TestDefaultOptionsAreComments(t *testing.T) {
+	c := defaultAppConfig()
+	c.Port, c.DpsDisplay = 8035, DpsDisplayWeb
+	s := renderAppConfig(c)
+	for _, want := range []string{"\nport = 8035\r", "\ndpsDisplay = \"web\"\r", "\n# autoPort = true\r", "\n# memoryLimitMB = 150\r", "\nallowLan = false\r", "\ncontributeDrops = false\r"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in %s", want, s)
+		}
+	}
+	if got, msg := parseAppConfig(s); msg != "" || !reflect.DeepEqual(got, c) {
+		t.Fatalf("got %+v msg=%q", got, msg)
+	}
+}
+
+func TestOldOverlaysStayWhereTheyWere(t *testing.T) {
+	lay := "[overlays.ccSelf]\nenabled = true\nanchor = \"bl\"\nx = 3\ny = -4\nwidth = 200\nmaxRows = 5\n"
+	got := loadText(t, "overlayLayoutVersion = 2\n"+lay)
+	if o := got.Overlays; len(o) != 6 || o["ccSelf"].X != 3 || o["ccBoss"].Enabled || o["alerts"].Enabled || o["burst"].Enabled || o["ccParty"].Y != -175 {
+		t.Fatalf("got %+v", o)
+	}
+	again := loadText(t, renderAppConfig(got))
+	delete(again.Overlays, "burst")
+	again = loadText(t, renderAppConfig(again))
+	if len(again.Overlays) != 5 {
+		t.Fatalf("a layout reset later came back: %+v", again.Overlays)
+	}
+	for name, text := range map[string]string{
+		"new file":    renderAppConfig(defaultAppConfig()),
+		"no overlays": "port = 8035\n",
+		"later build": "overlayLayoutVersion = 2\n[ui.overlay]\nv = 2\n[ui.overlay.mechanics.faith]\nlead = 10\n",
+	} {
+		if got := loadText(t, text); len(got.Overlays) != 0 {
+			t.Errorf("%s: %+v", name, got.Overlays)
+		}
+	}
+	cc := loadText(t, "overlayLayoutVersion = 2\n"+strings.Replace(lay, "ccSelf", "cc", 1))
+	if _, ok := cc.Overlays["ccBoss"]; ok || len(cc.Overlays) != 6 {
+		t.Fatalf("got %+v", cc.Overlays)
 	}
 }
 

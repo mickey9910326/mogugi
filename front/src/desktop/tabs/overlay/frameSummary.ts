@@ -1,8 +1,11 @@
 import type { SectionLook } from '@/lib/overlayFrames';
-import type { CcLook, CooldownLook, SectionId } from '@/lib/overlaySections';
+import type { CcLook, CooldownLook, FieldLook, SectionId } from '@/lib/overlaySections';
 
 const SIZE = { s: '小', m: '中', l: '大', xl: '特大' } as const;
 const CC_NAMES = { label: '文字', member: '隊友名', none: '無' } as const;
+
+export const fieldSummary = (l: FieldLook): string =>
+    `${l.font === 'c' ? `字 ${l.fpx}px` : `字${SIZE[l.font]}`}・${l.bg ? `底色 ${l.bg.alpha}%` : '底色跟隨通用'}`;
 
 /** One line for a collapsed 外觀 row: what the frame looks like, or whom it follows. */
 export function frameSummary(look: SectionLook, section: SectionId, follow: string | null): string {
@@ -16,7 +19,7 @@ export function frameSummary(look: SectionLook, section: SectionId, follow: stri
     if (section === 'ccParty' || section === 'cooldown') {
         parts.push(look.arrange === 'byMember' ? `依隊友排列（${look.gap === 'pack' ? '往左補齊' : '留空對齊'}）` : '平鋪');
     }
-    if (section !== 'cooldown' && section !== 'burst') parts.push(`${(look as CcLook).dim}%`);
+    if (section !== 'cooldown') parts.push(`${(look as CcLook).dim}%`);
     if (look.text !== 'm') parts.push(look.text === 'c' ? `字 ${look.tpx}px` : `字${SIZE[look.text]}`);
     return parts.join('・');
 }

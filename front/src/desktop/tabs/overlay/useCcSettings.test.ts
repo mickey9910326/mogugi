@@ -19,11 +19,23 @@ beforeEach(() => {
 });
 
 describe('the items of a CC page', () => {
-    it('雜項 starts with the 信念 item', () => {
-        expect(ids('misc')).toEqual([428]);
+    it('雜項 starts with the 信念 item and the mechanics', () => {
+        expect(ids('misc')).toEqual([428, 907622, 952407]);
+        expect(page('misc').nameOf(item('misc', 907622))).toBe('四王安全屋（安樂的碎片）');
     });
 
-    it('自動延續 is only for music CCs', () => {
+    it('every 雜項 item is a block with a look of its own', () => {
+        const p = page('misc');
+        expect(p.blocks.value.map(b => [b.id, b.kind, b.follow])).toEqual([
+            ['misc-428', 'unit', null], ['misc-907622', 'unit', null], ['misc-952407', 'unit', null],
+        ]);
+        p.onLook('misc-907622', { ...p.blocks.value[1].look, size: 's' });
+        const [id, lay] = desktop.setLayout.mock.calls[0];
+        expect([id, JSON.parse(lay.frame).look.size]).toEqual(['misc-907622', 's']);
+        expect(settings.value.misc.look.size).not.toBe('s');
+    });
+
+    it('不提醒條件 is only for music CCs', () => {
         const p = page('ccSelf');
         expect([680, 476].map(id => p.isMusic(item('ccSelf', id)))).toEqual([true, false]);
     });
@@ -70,13 +82,13 @@ describe('the CC picker', () => {
         p.openPicker({ mode: 'add' });
         expect([1164, 999].map(p.picker.value!.markOf)).toEqual(['added', '']);
         p.onPick(999);
-        expect(ids('ccBoss')).toEqual([1164, 1165, 1166, 323, 999]);
+        expect(ids('ccBoss')).toEqual([1164, 1165, 1166, 323, 1122, 1161, 999]);
         expect(item('ccBoss', 999)).toMatchObject({ label: '測試狀態', ids: [999] });
         expect(p.picker.value).toBeNull();
         expect(p.openId.value).toBe(999);
     });
 
-    it('picks an icon, one more watched CC and the 自動延續 CC of an item', () => {
+    it('picks an icon, one more watched CC and the 不提醒條件 CC of an item', () => {
         const p = page('ccSelf');
         p.openPicker({ mode: 'icon', id: 680 });
         p.iconSrc.value = 'skill';
@@ -170,9 +182,9 @@ describe('frame blocks', () => {
         const [main, group] = p.blocks.value;
         p.onLook('ccParty-g1', { ...group.look, titleText: '輔助' });
         expect(lastFrame()).toMatchObject({ n: 1, name: '輔助', look: null });
-        expect(settings.value.ccParty.look.title).toBe(false);
-        p.onLook('ccParty', { ...main.look, title: true });
         expect(settings.value.ccParty.look.title).toBe(true);
+        p.onLook('ccParty', { ...main.look, title: false });
+        expect(settings.value.ccParty.look.title).toBe(false);
     });
 
     it('burst shows its pulled frames too', () => {

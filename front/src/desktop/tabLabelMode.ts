@@ -11,7 +11,7 @@ export const tabLabelMode = ref<TabLabelMode>(loadSetting('tabLabelMode', 'both'
 
 export function setTabLabelMode(m: TabLabelMode) {
     tabLabelMode.value = m;
-    saveSetting('tabLabelMode', m);
+    saveSetting('tabLabelMode', m, 'both');
 }
 
 export const TAB_LABEL_OPTIONS = [
@@ -28,5 +28,5 @@ export const tabPlace = ref<TabPlace>(loadSetting('tabPlace', 'top', (v): v is T
 
 export function setTabPlace(p: TabPlace) {
     tabPlace.value = p;
-    saveSetting('tabPlace', p);
+    saveSetting('tabPlace', p, 'top');
 }

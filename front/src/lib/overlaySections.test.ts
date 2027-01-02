@@ -2,37 +2,37 @@ import { describe, it, expect } from 'vitest';
 import {
     defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultGeneral, defaultCcItem, defaultCooldownItem,
     iconPx, dpsFontPx, orderedKeys, normalizeCcSection, normalizeCooldownSection, normalizeGeneral, normalizeDpsLook,
-    itemKey, unitId, textPx, normalizeCcLook, normalizeCooldownLook,
+    itemKey, unitId, textPx, normalizeCcLook, normalizeCooldownLook, TONES,
 } from './overlaySections';
 
 describe('defaults', () => {
     it('ccBoss items', () => {
         const s = defaultCcSection('ccBoss');
-        expect(s.items.map(i => [i.id, i.label])).toEqual([[1164, '減物保'], [1165, '減魔保'], [1166, '增傷'], [323, '憤衝']]);
+        expect(s.items.map(i => [i.id, i.label])).toEqual([[1164, '減物保'], [1165, '減魔保'], [1166, '增傷'], [323, '憤衝'], [1122, '槍手之眼'], [1161, '弦音編織']]);
         expect(s.items[3].icon).toEqual({ kind: 'skill', id: 20018 });
-        expect(s.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: 'label', dim: 40, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
+        expect(s.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: 'label', dim: 40, bg: null, title: true, titleText: '', arrange: 'flow', gap: 'keep' });
     });
     it('ccSelf and ccParty', () => {
         const s = defaultCcSection('ccSelf');
-        expect(s.items.map(i => i.id)).toEqual([680, 192, 193, 476, 63, 1121, 1150, 1225]);
+        expect(s.items.map(i => i.id)).toEqual([680, 192, 193, 476, 63, 1121, 1150, 1225, 1120, 1123, 1145, 1174, 1221]);
         expect(s.look.title).toBe(true);
         const g = s.items[3];
         expect(g.ids).toEqual([476, 511]);
         expect(g.warnSec).toBe(15);
         expect(s.items[0].renew).toBe(1124);
         expect(defaultCcSection('ccParty').look.names).toBe('member');
-        expect(defaultCcSection('ccParty').items.map(i => i.id)).toEqual([680, 192, 193, 63, 1121, 1150, 476, 1120, 1122, 1225]);
+        expect(defaultCcSection('ccParty').items.map(i => i.id)).toEqual([680, 192, 193, 63, 1121, 1150, 476, 1120, 1225, 1123, 1145, 1174, 1221, 471]);
     });
     it('burst', () => {
         const s = defaultCcSection('burst');
         expect(s.look).toEqual({ size: 'c', px: 52, text: 'm', tpx: 12, names: 'label', dim: 100, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
-        expect(s.items.map(i => [i.id, i.label, i.warnHl, i.goneHl])).toEqual([[516, '覺醒', false, false], [900206, '戰吼', false, false]]);
+        expect(s.items.map(i => [i.id, i.label, i.warnHl, i.goneHl])).toEqual([[516, '覺醒', false, false], [900206, '戰吼', false, false], [803, '崩壞', false, false], [900207, '演奏中', false, false]]);
     });
     it('cooldown, dps, general', () => {
         const c = defaultCooldownSection();
         expect(c.items.map(i => [i.skillId, i.cooldownSec, i.ccId, i.who])).toEqual([
             [59005, 180, 803, 'party'], [59143, 60, 0, 'party'], [59123, 30, 0, 'party'], [59163, 45, 0, 'party']]);
-        expect(c.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: true, bg: null, title: false, titleText: '', arrange: 'flow', gap: 'keep' });
+        expect(c.look).toEqual({ size: 'm', px: 36, text: 'm', tpx: 12, names: true, bg: null, title: true, titleText: '', arrange: 'flow', gap: 'keep' });
         expect(defaultDpsLook().top).toEqual({ boss: true, hpPct: true, hpLeft: false, time: true, partyDps: true });
         expect(defaultDpsLook().bg).toEqual({ color: '#0e1013', alpha: 25 });
         expect(defaultGeneral()).toEqual({ bg: { color: '#0e1013', alpha: 0 }, warn: '#e8a33d', gone: '#e5534b', ok: '#5cc26a' });
@@ -113,8 +113,34 @@ describe('normalize', () => {
         expect(normalizeCcSection(null, 'ccSelf')).toEqual(defaultCcSection('ccSelf'));
         expect(normalizeCcSection({ items: [] }, 'ccSelf').items).toEqual([]);
     });
+    it('爆發提示 keeps only the colours that differ, and drops broken ones', () => {
+        const item = (o: object, sec: 'burst' | 'ccSelf' = 'burst') => normalizeCcSection({ items: [{ id: 516, ...o }] }, sec).items[0];
+        const tones = { on: '#112233', none: TONES.none, cast: '#445566' };
+        expect(item({ tones, noneOff: true })).toMatchObject({ tones: { on: '#112233' }, noneOff: true });
+        for (const it of [item({ tones: { on: 'red' }, noneOff: 1 }), item({ tones, noneOff: true }, 'ccSelf')]) {
+            expect('tones' in it || 'noneOff' in it).toBe(false);
+        }
+    });
+    it('keeps the opacity of a state within bounds', () => {
+        const burst = (dims: object) => normalizeCcSection({ items: [{ id: 516, dims }] }, 'burst').items[0].dims;
+        expect(burst({ none: 35, on: 3, cast: 50 })).toEqual({ none: 35, on: 10 });
+        expect(burst({ none: 'x' })).toBeUndefined();
+    });
+    it('雜項 saved before the mechanics gets them, switched off ones stay off', () => {
+        const ids = (items: object[]) => normalizeCcSection({ items }, 'misc').items.map(i => [i.id, i.enabled]);
+        expect(ids([{ id: 680 }])).toEqual([[680, true], [428, false], [907622, true], [952407, true]]);
+        expect(ids([{ id: 952407, enabled: false }])).toEqual([[952407, false], [428, false], [907622, true]]);
+    });
+    it('a ball saved before its highlight starts from the new defaults, and keeps its two reminders', () => {
+        const ball = (o: object) => normalizeCcSection({ items: [{ id: 952407, ...o }] }, 'misc').items[0];
+        expect(ball({ warnSec: 30, warnHl: false })).toMatchObject({ warnSec: 5, warnHl: true });
+        expect(ball({ warnSec: 8, warnHl: false })).toMatchObject({ warnSec: 8, warnHl: false });
+        const on = { text: true, voice: false, textMessage: '', voiceMessage: '', sound: '' };
+        expect(ball({ notices: { appear: on, warn: on }, warnAt: [9] })).toMatchObject({ notices: { appear: on, warn: on } });
+        expect(ball({ warnAt: [9] }).warnAt).toBeUndefined();
+    });
     it('round-trips defaults', () => {
-        for (const id of ['ccBoss', 'ccSelf', 'ccParty', 'burst'] as const) {
+        for (const id of ['ccBoss', 'ccSelf', 'ccParty', 'burst', 'misc'] as const) {
             expect(normalizeCcSection(JSON.parse(JSON.stringify(defaultCcSection(id))), id)).toEqual(defaultCcSection(id));
         }
         expect(normalizeCooldownSection(JSON.parse(JSON.stringify(defaultCooldownSection())))).toEqual(defaultCooldownSection());

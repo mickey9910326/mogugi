@@ -37,6 +37,9 @@ export const eventIdChestOpened = 43;
 export const eventIdPartyChest = 44;
 export const eventIdGameMessage = 45;
 export const eventIdParty = 46;
+export const eventIdCastStart = 47;
+export const eventIdFieldMark = 48;
+export const eventIdLightningBall = 49;
 
 export const eventIdMessageBox = -1;
 export const eventIdSessionReset = -2;
@@ -191,6 +194,35 @@ export type eventBardsongPulse = eventBase & {
     EventId: 25;
     Targets: string[];
     Stop: boolean;
+}
+
+/** A cast worth a countdown: anyone playing from a score (10003), or
+ *  崩壞的波動 (59005); Stop when it ends. Ms is unix milliseconds. */
+export type eventCastStart = eventBase & {
+    EventId: 47;
+    SkillId: number;
+    Ms: number;
+    Stop?: boolean;
+}
+
+/** A boss mechanic object on the arena's clock face; Clock is the hour, 12 up.
+ *  Id is the prop (rock) or the entity (orb). 'soon' has no clock: Id is the boss, Ms the
+ *  time of its rumble, 2.5 s before rocks may land. 'room': Id is the player 安全屋 comes to, told at Ms. */
+export type eventFieldMark = eventBase & {
+    EventId: 48;
+    Kind: 'rock' | 'orb' | 'room';
+    Clock: number;
+    State: 'on' | 'lit' | 'done' | 'gone' | 'soon';
+    Ms?: number;
+}
+
+/** The red ball circling a boss (Id): EndMs is unix milliseconds, Left of Total the hits it still takes. */
+export type eventLightningBall = eventBase & {
+    EventId: 49;
+    EndMs: number;
+    Left: number;
+    Total: number;
+    Gone?: boolean;
 }
 
 /** Fires from the broadcast combat-action packet (0x7936), damaging or not

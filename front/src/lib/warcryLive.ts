@@ -4,15 +4,13 @@ import { BARDSONG_CC_ID, BARDSONG_PULSE_SEC } from './bardsongTrack';
 
 // A performer still singing re-pulses every 10-11 s; past this with no pulse they stopped.
 export const REPULSE_SEC = 12;
-// Seconds until a singing performer's next pulse, which grants another 20 s.
-const NEXT_PULSE_SEC = 10;
 
 interface Run { start: number; last: number; performer: string; endAt: number | null }
 
 /**
  * The live 戰吼 buff of every entity the pulse lists reached, as a synthetic CC 900206.
- * While the performer keeps singing, the expiry counts the next pulse in (+20 s), so a
- * countdown only fires once the song is no longer refreshing them.
+ * The expiry counts only the seconds sure to remain. While the performer keeps singing it is
+ * marked `Renewing`, so a countdown waits until the song stops refreshing it.
  */
 export function warcryConditions(
     pulses: readonly eventBardsongPulse[], events: readonly eventBardsong[], ownerId: string, now: number,
@@ -39,12 +37,13 @@ export function warcryConditions(
     const out = new Map<string, EntityCondition>();
     for (const [id, r] of runs) {
         const singing = !stopped.has(r.performer) && lastPulse.get(r.performer) === r.last && now - r.last < REPULSE_SEC;
-        const until = r.endAt ?? r.last + BARDSONG_PULSE_SEC + (singing ? NEXT_PULSE_SEC : 0);
+        const until = r.endAt ?? r.last + BARDSONG_PULSE_SEC;
         if (until <= now) continue;
         out.set(id, {
             At: r.start, CCId: BARDSONG_CC_ID, DisableAt: until, AttackerId: r.performer, Params: {},
             // Keeps the alert's cast key (DisableAt - Shifted) fixed for the whole run.
             Shifted: until - (r.start + BARDSONG_PULSE_SEC),
+            ...(singing && r.endAt === null ? { Renewing: true as const } : {}),
         });
     }
     return out;

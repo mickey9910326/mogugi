@@ -70,6 +70,29 @@ component TileView {
     }
 }
 
+/// The renderer has no blur for texts: faint copies around one add up to a soft shadow.
+global Shadow {
+    out property <[{x: length, y: length, a: float}]> copies: [
+        { x: 0px, y: -1px, a: 0.03 }, { x: -2px, y: 1px, a: 0.03 }, { x: 2px, y: 1px, a: 0.03 }, { x: 0px, y: 3px, a: 0.03 },
+        { x: -1px, y: 0px, a: 0.07 }, { x: 1px, y: 0px, a: 0.07 }, { x: -1px, y: 2px, a: 0.07 }, { x: 1px, y: 2px, a: 0.07 },
+        { x: 0px, y: 0px, a: 0.12 }, { x: -1px, y: 1px, a: 0.12 }, { x: 1px, y: 1px, a: 0.12 }, { x: 0px, y: 2px, a: 0.12 },
+        { x: 0px, y: 1px, a: 0.19 },
+    ];
+    out property <[{x: length, y: length, a: float}]> none: [];
+}
+
+component Line inherits Text {
+    in property <OvText> t;
+    in property <float> grow;
+    text: root.t.text;
+    font-family: root.t.mono ? Theme.num-font : Theme.font;
+    font-weight: root.t.bold ? 700 : 400;
+    font-size: root.t.size * root.grow;
+    horizontal-alignment: root.t.center ? center : left;
+    vertical-alignment: center;
+    overflow: root.t.elide ? elide : clip;
+}
+
 component TextView {
     in property <OvText> t;
     /// A loud alert grows for a moment, three times.
@@ -88,23 +111,14 @@ component TextView {
     width: root.t.w;
     height: root.t.h;
     opacity: root.t.alpha;
-    for dark in root.t.shadow ? [true, false] : [false]: Text {
-        x: dark ? 1px : 0px;
-        y: dark ? 1px : 0px;
-        width: root.width;
-        height: root.height;
-        text: root.t.text;
-        color: dark ? #000000cc : Theme.rgb(root.t.color);
-        font-family: root.t.mono ? Theme.num-font : Theme.font;
-        font-weight: root.t.bold ? 700 : 400;
-        font-size: root.t.size * root.grow;
-        horizontal-alignment: root.t.center ? center : left;
-        vertical-alignment: center;
-        overflow: root.t.elide ? elide : clip;
+    for c in root.t.shadow ? Shadow.copies : Shadow.none: Line {
+        x: c.x; y: c.y; width: root.width; height: root.height;
+        t: root.t; grow: root.grow; color: black.with-alpha(c.a);
     }
+    Line { width: root.width; height: root.height; t: root.t; grow: root.grow; color: Theme.rgb(root.t.color); }
 }
 
-component LayerView {
+export component LayerView {
     in property <OvLayer> layer;
     for p in root.layer.rects: Rectangle {
         x: p.x; y: p.y; width: p.w; height: p.h;
@@ -174,7 +188,7 @@ export component OverlayEditor inherits OverlayBase {
     if root.edit.members: Panel {
         x: (root.width - self.width) / 2;
         y: root.height - self.height - 72px;
-        width: 340px;
+        width: 400px;
         height: rows.preferred-height;
         background: Theme.surface;
         TouchArea { }
@@ -183,7 +197,7 @@ export component OverlayEditor inherits OverlayBase {
             spacing: 4px;
             HorizontalLayout {
                 Dim { text: "角色"; horizontal-stretch: 1; }
-                for c in ["整體", "隊伍CC", "冷卻"]: Dim { text: c; width: 60px; horizontal-alignment: center; }
+                for c in ["整體", "隊伍CC", "冷卻", "演奏中"]: Dim { text: c; width: 60px; horizontal-alignment: center; }
             }
             for m in root.members: HorizontalLayout {
                 height: 24px;

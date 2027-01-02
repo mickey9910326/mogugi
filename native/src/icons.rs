@@ -18,9 +18,11 @@ pub fn open(gamedata: &Path) {
 
 pub fn wire(g: &GameIcons) {
     g.on_get(|kind, id| ICONS.with_borrow(|i| i.as_ref().map(|i| i.get(&kind, id, 0)).unwrap_or_default()));
-    g.on_sized(|kind, id, px| ICONS.with_borrow(|i| i.as_ref().map(|i| i.get(&kind, id, px.clamp(0, 256) as u32)).unwrap_or_default()));
+    g.on_sized(|kind, id, px| ICONS.with_borrow(|i| i.as_ref().map(|i| i.get(&kind, id, px.clamp(0, 512) as u32)).unwrap_or_default()));
 }
 
+/// mogugi's own picture, as kind "app"; large, so that it is never drawn bigger than it is.
+const APP: &[u8] = include_bytes!("../ui/assets/app.png");
 /// Shown where the game has no picture.
 const BLANK: (&str, i32) = ("cc", 1110);
 /// A full page of items shows a few hundred pictures; older ones are read again.
@@ -60,6 +62,9 @@ impl Icons {
     }
 
     fn read(&self, kind: &str, id: i32, px: u32) -> Option<Image> {
+        if kind == "app" {
+            return decode(APP, px);
+        }
         if kind == "arcana" {
             return decode(ARCANA.iter().find(|a| a.0 == id)?.1, px);
         }

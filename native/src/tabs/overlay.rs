@@ -11,20 +11,30 @@ adopt! {
     OsGeneral { colors, columns, party, filtered };
     OsSize { options };
     OsNamed {};
-    OsDps { font, columns, top };
-    OsLook { follow_options, size, text, names };
+    OsDps { font, columns, top, preview };
+    OsLook { follow_options, size, text, names, preview };
     OsChip {};
-    OsItem { watch, arcana, mate };
+    OsPart {};
+    OsToken {};
+    OsNotice { text_parts, voice_parts };
+    OsReminder { parts, tokens };
+    OsItem { watch, arcana, mate, tones, notices };
     OsBlock { look, items };
-    OsSection { who, blocks };
+    OsPreview { layer };
+    OsField { font, colors, preview };
+    OsSpoken {};
+    OsSection { who, blocks, burst, preview, fields };
     OsPick {};
     OsPicker { views, sources, items };
     OsCc {};
     OsCond { cc };
-    OsEditor { cc, conds };
+    OsEditor { cc, conds, text_parts, voice_parts };
     OsRule { editor };
     OsFound {};
-    OsAlerts { swatches, sizes, voices, kinds, targets, modes, joins, rules, found };
+    OsVoiceModel {};
+    OsAiVoice { models, speakers, space };
+    OsSpace {};
+    OsAlerts { swatches, size, rows, preview, voices, ai, kinds, targets, modes, joins, rules, found };
     OsExport {};
     OsRegion {};
     OsImport { rows };
@@ -33,6 +43,10 @@ adopt! {
 pub fn apply(ui: &MainWindow, channel: &str, json: &str) -> bool {
     if channel == "overlay.file" {
         file(ui, json);
+        return true;
+    }
+    if channel == "overlay.soundAsk" {
+        sound(ui, json);
         return true;
     }
     views!(ui, channel, json;
@@ -77,6 +91,35 @@ fn file(ui: &MainWindow, json: &str) {
                 act.invoke_run("ovset.fileBig".into());
             } else {
                 act.invoke_text("ovset.fileText".into(), text.into());
+            }
+        });
+    });
+}
+
+/// A .wav for the rule or the mechanic `target`; `n` counts the requests.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SoundAsk {
+    n: u32,
+    target: String,
+}
+
+fn sound(ui: &MainWindow, json: &str) {
+    let ask: SoundAsk = serde_json::from_str(json).unwrap_or_default();
+    if ask.n == 0 {
+        return;
+    }
+    let ui = ui.as_weak();
+    std::thread::spawn(move || {
+        let dialog = dialog::Ask { title: "選擇音檔", types: &["音檔", "*.wav"], extension: "wav" };
+        let Some(path) = dialog.open() else { return };
+        let big = std::fs::metadata(&path).is_ok_and(|m| m.len() > mogugi_native::speech::MAX_WAV);
+        let _ = ui.upgrade_in_event_loop(move |ui| {
+            let act = ui.global::<Act>();
+            if big {
+                act.invoke_text("ovset.soundBig".into(), ask.target.into());
+            } else {
+                act.invoke_pair("ovset.soundPicked".into(), ask.target.into(), path.into());
             }
         });
     });

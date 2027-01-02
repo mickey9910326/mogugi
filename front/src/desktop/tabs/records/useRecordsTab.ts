@@ -113,7 +113,7 @@ export function useRecordsTab() {
     // --- columns ---
     const isAny = (_v: unknown): _v is unknown => true;
     const colState = ref<BattleColState[]>(mergeBattleCols(loadSetting<unknown>('recordsColumns', null, isAny) as BattleColState[] | null));
-    watch(colState, v => saveSetting('recordsColumns', v), { deep: true });
+    watch(colState, v => saveSetting('recordsColumns', v, mergeBattleCols(null)), { deep: true });
     const colMenuOpen = ref(false);
     const colItems = computed(() => colState.value.map(c => ({
         key: c.key, label: BATTLE_COL_LABELS[c.key], checked: c.visible,

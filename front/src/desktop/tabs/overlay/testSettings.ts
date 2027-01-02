@@ -8,7 +8,11 @@ export const settings = ref<OverlaySettings>(defaultOverlaySettings());
 export const state = ref<OverlayState | null>(null);
 export const desktop = { setLayout: vi.fn(), removeLayout: vi.fn(), replaceLayouts: vi.fn(), updated: vi.fn() };
 
+export const custom = ref(true);
+
 export const linkMock = {
+    overlayCustom: custom,
+    setOverlayCustom(on: boolean) { custom.value = on; },
     overlaySettings: settings,
     updateOverlaySettings(mut: (s: OverlaySettings) => void) {
         desktop.updated();
@@ -27,6 +31,7 @@ export const setLayouts = (layout: OverlayState['layout'] = {}) => {
 };
 export function resetSettings() {
     settings.value = defaultOverlaySettings();
+    custom.value = true;
     setLayouts();
     Object.values(desktop).forEach(f => f.mockReset());
 }
