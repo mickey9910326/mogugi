@@ -62,6 +62,9 @@ MOGUGI 的 release note 是寫給**一般玩家**看的，不是給開發者。�
    - 公告不附檔，只放下載連結。
    - 發布後編輯 GitHub release（標題或內文），Discord 上的公告會跟著更新，不會再通知一次。
 6. 需要手動補傳鏡像時用 `python tools/r2-upload.py release <version>`（見該檔開頭的說明）。
+7. 要附圖時：圖放 `docs/images/`，和版本一起 commit，內文用 `![說明](https://raw.githubusercontent.com/mickey9910326/mogugi/<tag>/docs/images/<檔名>)` 獨立一行。
+   GitHub 直接顯示，Discord 公告會把第一張圖放在最下方。程式內的更新提示只有純文字，所以 `dist/notes-<version>.md` 不放圖，
+   另存一份附圖的 `dist/release-<version>.md` 給 `gh release create --notes-file` 用。
 
 ## 自動更新
 
