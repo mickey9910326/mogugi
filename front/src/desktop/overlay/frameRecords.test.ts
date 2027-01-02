@@ -7,7 +7,9 @@ const replaceLayouts = vi.fn();
 vi.mock('./useOverlayState', () => ({ useOverlayState: () => ({ state, replaceLayouts }) }));
 
 import { frameField, defaultFrameRec } from '@/lib/overlayFrames';
+import { layoutOf } from '@/lib/overlayComponents';
 import { startFrameRecords } from './frameRecords';
+import { overlayCustom } from './overlayLink';
 
 const L = (o: Partial<OverlayLayout> = {}): OverlayLayout => ({ enabled: true, anchor: 'tl', x: 1, y: 2, width: 120, maxRows: 1, ...o });
 const misc = Object.fromEntries([428, 907622, 952407].map((id, i) => [`misc-${id}`, L({ frame: frameField(defaultFrameRec('misc', 'unit', i + 1)) })]));
@@ -63,5 +65,22 @@ describe('startFrameRecords', () => {
         emit({ 'ccParty-g1': L() });
         await nextTick();
         expect(replaceLayouts).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores the frames left alone once the player has changed something', async () => {
+        const ccSelf = L();
+        stop = startFrameRecords();
+        emit({ ccSelf });
+        await nextTick();
+        expect(replaceLayouts).not.toHaveBeenCalled();
+        overlayCustom.value = true;
+        await nextTick();
+        const saves = replaceLayouts.mock.calls[0][0];
+        expect(Object.keys(saves).sort()).toEqual(['alerts', 'burst', 'ccBoss', 'ccParty', 'cooldown', 'dps', 'orbs', 'rocks']);
+        expect(saves.ccParty).toEqual(layoutOf('ccParty', {}));
+        emit({ ccSelf, ...saves });
+        await nextTick();
+        expect(replaceLayouts).toHaveBeenCalledTimes(1);
+        overlayCustom.value = false;
     });
 });

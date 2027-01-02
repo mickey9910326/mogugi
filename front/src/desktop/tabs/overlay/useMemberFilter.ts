@@ -10,11 +10,11 @@ export const MEMBER_COLS: { key: MemberKey; label: string }[] = [
 export function useMemberFilter() {
     const rows = computed(() => memberRows(liveParty.value, ownerCharacterName.value));
     const stored = (name: string) => storedMember(overlaySettings.value.members, name);
-    const set = (name: string, key: MemberKey, v: boolean) => updateOverlaySettings(s => { s.members = setMember(s.members, name, key, v); });
+    const set = (name: string, key: MemberKey, v: boolean) => updateOverlaySettings(s => { s.members = setMember(s.members, name, key, v); }, true);
     const disabled = (name: string, key: MemberKey, isSelf: boolean) =>
         memberCellDisabled(overlaySettings.value.members, name, key, isSelf, overlaySettings.value.ccParty.withSelf);
-    const move = (from: number, to: number) => updateOverlaySettings(s => { s.members = moveMember(s.members, from, to); });
-    const remove = (name: string) => updateOverlaySettings(s => { s.members = removeMember(s.members, name); });
-    const clear = () => updateOverlaySettings(s => { s.members = []; });
+    const move = (from: number, to: number) => updateOverlaySettings(s => { s.members = moveMember(s.members, from, to); }, true);
+    const remove = (name: string) => updateOverlaySettings(s => { s.members = removeMember(s.members, name); }, true);
+    const clear = () => updateOverlaySettings(s => { s.members = []; }, true);
     return { rows, stored, set, disabled, move, remove, clear };
 }

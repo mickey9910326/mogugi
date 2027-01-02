@@ -16,7 +16,7 @@ const CLIP_WAIT_MS = 300;
 const CLIP_TRIES = 100;
 
 export const setAlerts = (mut: (a: AlertsOverlaySettings) => void) => updateOverlaySettings(s => mut(s.alerts));
-export const setVoice = (mut: (v: VoiceSettings) => void) => updateOverlaySettings(s => mut(s.voice));
+export const setVoice = (mut: (v: VoiceSettings) => void) => updateOverlaySettings(s => mut(s.voice), true);
 
 /** One reminder's own speed or volume; undefined follows the rest again. */
 export const setOwnVoice = (key: string, change: OwnVoice) => setVoice(v => {

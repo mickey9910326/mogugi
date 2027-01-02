@@ -23,7 +23,7 @@ export const SPEAKERS: { sid: number; title: string }[] = [
     ...Array.from({ length: 3 }, (_, sid) => ({ sid, title: `英文女聲 ${sid + 1}` })),
 ];
 
-export const setAiVoice = (mut: (a: AiVoice) => void) => updateOverlaySettings(s => mut(s.voice.ai));
+export const setAiVoice = (mut: (a: AiVoice) => void) => updateOverlaySettings(s => mut(s.voice.ai), true);
 const mb = (n: number) => Math.round(n / 1e6);
 const sizeText = (n: number) => (n === 0 ? '0 MB' : n < 1e7 ? `${Math.max(0.1, n / 1e6).toFixed(1)} MB` : `${mb(n)} MB`);
 const POLL_MS = 1000;

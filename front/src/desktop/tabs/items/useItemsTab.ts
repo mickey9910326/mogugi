@@ -120,14 +120,14 @@ export function useItemsTab() {
         : null;
     const visibleCols = ref<string[]>(merged ? merged.cols : parseVisibleCols(null));
     saveSetting('itemsColumnsSeen', merged ? merged.seen : ITEM_COLUMNS.map(c => c.key));
-    watch(visibleCols, v => saveSetting('itemsColumns', v), { deep: true });
+    watch(visibleCols, v => saveSetting('itemsColumns', v, DEFAULT_COLS), { deep: true });
     const toggleCol = (key: string, on: boolean) => {
         visibleCols.value = on ? [...visibleCols.value, key] : visibleCols.value.filter(k => k !== key);
     };
     // mergeItemColumnOrder does the real validation.
     const anyValue = (_v: unknown): _v is unknown => true;
     const colOrder = ref(mergeItemColumnOrder(loadSetting<unknown>('itemsColumnOrder', null, anyValue)));
-    watch(colOrder, v => saveSetting('itemsColumnOrder', v), { deep: true });
+    watch(colOrder, v => saveSetting('itemsColumnOrder', v, ITEM_COLUMNS.map(c => c.key)), { deep: true });
     const colByKey = new Map(ITEM_COLUMNS.map(c => [c.key, c]));
     const colItems = computed(() => colOrder.value.map(k => ({
         key: k,

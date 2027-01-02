@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlaySettings,
+    defaultAiVoice, defaultOverlaySettings, normalizeOverlaySettings, loadOverlaySettings, saveOverlayCustom, saveOverlaySettings,
     ALERT_FONT_PX, alertPx, defaultRules,
 } from './overlaySettings';
 import { ORB_COLORS } from './overlaySections';
@@ -167,6 +167,25 @@ describe('new settings', () => {
         s.mechanics.safeRoom.voice = true;
         saveOverlaySettings(s);
         expect(loadOverlaySettings().mechanics.safeRoom.voice).toBe(true);
+    });
+    it('an overlay left alone follows the defaults, but for the teammates and the voice', () => {
+        const s = defaultOverlaySettings();
+        const members = [{ name: '甲', all: false, ccParty: true, cooldown: true, playing: true }];
+        const voice = { ...s.voice, muted: false, volume: 40 };
+        saveOverlaySettings({ ...s, ccSelf: { ...s.ccSelf, items: [] }, scale: 130, members, voice });
+        expect(loadOverlaySettings().scale).toBe(130);
+        saveOverlayCustom(false);
+        expect(loadOverlaySettings()).toEqual({ ...defaultOverlaySettings(), members, voice });
+    });
+    it('a player of v0.8.2 who only moved frames keeps the items of then', () => {
+        saveOverlayCustom(true);
+        const s = loadOverlaySettings();
+        const ids = (sec: 'ccBoss' | 'ccSelf' | 'ccParty' | 'burst') => s[sec].items.filter(i => i.enabled).map(i => i.id);
+        expect(ids('ccBoss')).toEqual([1164, 1165, 1166, 323]);
+        expect(ids('ccSelf')).toEqual([680, 192, 193, 476, 63, 1121, 1150, 1225]);
+        expect(ids('ccParty')).toEqual([680, 192, 193, 63, 1121, 1150, 476, 1120, 1122, 1225]);
+        expect(s.ccParty.items[0].notices).toBeUndefined();
+        expect([s.ccBoss.look.title, s.voice.muted, s.mechanics.safeRoom.voice, s.mechanics.faith.outside]).toEqual([false, false, false, true]);
     });
     it('信念 added to another section is a CC like any other', () => {
         const notices = { gone: { text: true, voice: false, textMessage: '', voiceMessage: '', sound: '' } };

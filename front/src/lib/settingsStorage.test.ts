@@ -29,6 +29,13 @@ describe('settingsStorage', () => {
         expect(calls).toEqual([]);
     });
 
+    it('a value back at its default is not stored', () => {
+        saveSetting('fontSize', 15, 13);
+        expect(settingsStorage.getItem('fontSize')).toBe('15');
+        saveSetting('fontSize', 13, 13);
+        expect(settingsStorage.getItem('fontSize')).toBeNull();
+    });
+
     it('hydrate reads the battle and ui tables', async () => {
         stubFetch({
             battle: { bossCC: [803, 1026], ccPickMode: 'list', general: { hpGuideStep: 10 } },

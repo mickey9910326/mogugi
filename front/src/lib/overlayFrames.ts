@@ -1,5 +1,5 @@
 // Per-frame record (name, title switch, optional own look) stored as JSON in OverlayLayout.frame.
-import { COMPONENT_NAMES, defaultLayoutOf, MIN_WIDTH, sectionItems } from './overlayComponents';
+import { COMPONENT_NAMES, defaultLayoutOf, FIXED_FRAMES, layoutOf, MIN_WIDTH, sectionItems } from './overlayComponents';
 import { frameOfKey, groupIdsOf, isGroupOf, type Layouts } from './overlayGroups';
 import type { ComponentId, OverlayLayout } from './overlayProtocol';
 import type { OverlaySettings } from './overlaySettings';
@@ -103,6 +103,10 @@ export function missingFrameRecords(s: OverlaySettings, stored: Layouts): Record
     }
     return out;
 }
+
+/** The frames every player has that are not stored yet, as they show now. */
+export const missingDefaults = (stored: NonNullable<Layouts>): Record<ComponentId, OverlayLayout> =>
+    Object.fromEntries(FIXED_FRAMES.filter(id => !stored[id]).map(id => [id, { ...layoutOf(id, stored) }]));
 
 export const sectionTitle = (s: OverlaySettings, sec: SectionId): string =>
     (sec === 'cooldown' ? s.cooldown.look : s[sec].look).titleText || COMPONENT_NAMES[sec];

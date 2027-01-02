@@ -95,12 +95,12 @@ const maxOverlayFrame = 2048
 // older version are dropped on load so everyone starts from the new defaults.
 const overlayLayoutVersion = 2
 
-// overlayDefaults says which default layouts the file goes with. A file without
-// it is from v0.8.2 or older, where a layout left alone was not written.
-const overlayDefaults = 2
+// overlayCustomKey in [ui] says whether the player has changed anything of the
+// overlay; until then every version's own defaults apply. The front end keeps it.
+const overlayCustomKey = "overlayCustom"
 
 // oldOverlayDefaults are the v0.8.2 defaults that changed; the front end has
-// the same in overlayLegacy.ts.
+// the same in overlayLegacy.ts, with the settings.
 var oldOverlayDefaults = map[string]OverlayLayout{
 	"ccBoss":  {Enabled: false, Anchor: "tl", X: 249, Y: 107, Width: 300, MaxRows: 1},
 	"ccSelf":  {Enabled: true, Anchor: "tl", X: 249, Y: 232, Width: 300, MaxRows: 1},
@@ -110,12 +110,32 @@ var oldOverlayDefaults = map[string]OverlayLayout{
 	"alerts":  {Enabled: false, Anchor: "tr", X: -765, Y: 33, Width: 320, MaxRows: 4},
 }
 
+// settleOverlays drops the layouts of an overlay that the player never changed;
+// a file without the mark, of v0.8.2 or older, had nothing stored in that case.
+func settleOverlays(c *appConfig) {
+	settings := c.UI["ui"]["overlay"]
+	custom, known := c.UI["ui"][overlayCustomKey].(bool)
+	if !known {
+		custom = len(c.Overlays) > 0 || settings != nil
+		if c.UI == nil {
+			c.UI = map[string]map[string]any{}
+		}
+		if c.UI["ui"] == nil {
+			c.UI["ui"] = map[string]any{}
+		}
+		c.UI["ui"][overlayCustomKey] = custom
+		if saved, _ := settings.(map[string]any); custom && saved["mechanics"] == nil {
+			keepOldOverlays(c)
+		}
+	}
+	if !custom {
+		c.Overlays = nil
+	}
+}
+
 // keepOldOverlays writes down the layouts a player of an older version saw
 // without having saved them, so that new defaults move nothing.
 func keepOldOverlays(c *appConfig) {
-	if saved, ok := c.UI["ui"]["overlay"].(map[string]any); ok && saved["mechanics"] != nil {
-		return // a build after v0.8.2
-	}
 	for id, l := range oldOverlayDefaults {
 		_, has := c.Overlays[id]
 		// The older single CC frame is where ccBoss goes.
@@ -203,7 +223,6 @@ func parseAppConfig(text string) (appConfig, string) {
 		} `toml:"overlay"`
 		Overlays             map[string]OverlayLayout `toml:"overlays"`
 		OverlayLayoutVersion int                      `toml:"overlayLayoutVersion"`
-		OverlayDefaults      int                      `toml:"overlayDefaults"`
 	}
 	if _, err := toml.Decode(text, &raw); err != nil {
 		return defaultAppConfig(), fmt.Sprintf("設定檔格式錯誤：%v", err)
@@ -256,9 +275,6 @@ func parseAppConfig(text string) (appConfig, string) {
 		}
 	}
 	cfg.UI = parseUiSettings(all)
-	if raw.OverlayLayoutVersion == overlayLayoutVersion && raw.OverlayDefaults == 0 {
-		keepOldOverlays(&cfg)
-	}
 	// An invalid value falls back to its default; the other keys still apply.
 	msg := ""
 	if raw.DpsDisplay != nil {
@@ -293,6 +309,7 @@ func parseAppConfig(text string) (appConfig, string) {
 const appConfigTemplate = `# mogugi 設定檔。手動修改後要重新啟動 mogugi 才會生效。
 # 也可以在 mogugi 的「設定」分頁修改，不必手動編輯。
 # 這個檔案由 mogugi 產生；每次儲存設定都會整份重寫，手動加的註解和不認得的選項不會保留。
+# 選項前面有 # 代表使用預設值；要自己指定時，把那一行最前面的 # 拿掉再改。
 
 # 是否保存封包原始紀錄（logs/packet_capture_*.pcapng）。
 # 可以拿到其他家 DPS Meter 還原，但檔案會隨時間變大。true 或 false。
@@ -332,7 +349,6 @@ contributeDrops = %t
 # 以下由 mogugi 自動維護，不需要手動修改。
 trayHintShown = %t
 overlayLayoutVersion = %d
-overlayDefaults = %d
 `
 
 // dpsMode maps an unset value to the default mode.
@@ -353,7 +369,20 @@ func memoryLimitOrDefault(mb int) int {
 
 // renderAppConfig prints the file from the template with CRLF line endings.
 func renderAppConfig(c appConfig) string {
-	s := fmt.Sprintf(appConfigTemplate, c.SavePcapng, c.SavePacketLog, c.AutoOpenBrowser, c.AutoPort, c.Port, c.AllowLan, dpsMode(c.DpsDisplay), memoryLimitOrDefault(c.MemoryLimitMB), c.AutoCheckUpdate, c.ContributeDrops, c.TrayHintShown, overlayLayoutVersion, overlayDefaults)
+	s := fmt.Sprintf(appConfigTemplate, c.SavePcapng, c.SavePacketLog, c.AutoOpenBrowser, c.AutoPort, c.Port, c.AllowLan, dpsMode(c.DpsDisplay), memoryLimitOrDefault(c.MemoryLimitMB), c.AutoCheckUpdate, c.ContributeDrops, c.TrayHintShown, overlayLayoutVersion)
+	// An option left at its default is a comment, so a default that changes later
+	// still applies. What others may see of the player stays spelled out.
+	d := defaultAppConfig()
+	for key, left := range map[string]bool{
+		"savePcapng": c.SavePcapng == d.SavePcapng, "savePacketLog": c.SavePacketLog == d.SavePacketLog,
+		"autoOpenBrowser": c.AutoOpenBrowser == d.AutoOpenBrowser, "autoPort": c.AutoPort == d.AutoPort, "port": c.Port == d.Port,
+		"dpsDisplay": dpsMode(c.DpsDisplay) == d.DpsDisplay, "memoryLimitMB": memoryLimitOrDefault(c.MemoryLimitMB) == d.MemoryLimitMB,
+		"autoCheckUpdate": c.AutoCheckUpdate == d.AutoCheckUpdate,
+	} {
+		if left {
+			s = strings.Replace(s, "\n"+key+" = ", "\n# "+key+" = ", 1)
+		}
+	}
 	if w := c.Window; w.Width > 0 {
 		s += fmt.Sprintf("\n[window]\nx = %d\ny = %d\nwidth = %d\nheight = %d\nmaximized = %t\n", w.X, w.Y, w.Width, w.Height, w.Maximized)
 	}
@@ -454,6 +483,7 @@ func loadAppConfig(path string) (cfg appConfig, loadError string, created bool) 
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		cfg = defaultAppConfig()
+		settleOverlays(&cfg)
 		if werr := saveAppConfig(path, cfg); werr != nil {
 			return cfg, fmt.Sprintf("無法建立設定檔：%v", werr), false
 		}
@@ -463,6 +493,7 @@ func loadAppConfig(path string) (cfg appConfig, loadError string, created bool) 
 		return defaultAppConfig(), fmt.Sprintf("無法讀取設定檔：%v", err), false
 	}
 	cfg, loadError = parseAppConfig(string(b))
+	settleOverlays(&cfg)
 	return cfg, loadError, false
 }
 

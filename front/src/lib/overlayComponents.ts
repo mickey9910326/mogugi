@@ -39,6 +39,8 @@ const FIXED: Record<FixedId, OverlayLayout> = {
     rocks: { enabled: false, anchor: 'center', x: 330, y: -60, width: 200, maxRows: 1 },
     orbs: { enabled: true, anchor: 'center', x: 364, y: 90, width: 267, maxRows: 1 },
 };
+/** The frames that are always there; 雜項 is one for each item (see miscLayouts). */
+export const FIXED_FRAMES: readonly ComponentId[] = [...Object.keys(FIXED), ...SECTION_ORDER.filter(s => s !== 'misc')];
 const isFixedId = (id: ComponentId): id is FixedId => Object.hasOwn(FIXED, id);
 
 /** A 雜項 frame in the row at the top; from the right, so the row keeps clear of the lists on the left of a narrow screen. */

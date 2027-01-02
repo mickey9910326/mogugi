@@ -8,7 +8,7 @@ import { REGIONS } from '@/lib/overlayShareMerge';
 
 vi.mock('../../overlay/overlayLink', async () => (await import('./testSettings')).linkMock);
 vi.mock('../../overlay/useOverlayState', async () => (await import('./testSettings')).stateMock);
-import { desktop, resetSettings, setLayouts, settings, use } from './testSettings';
+import { custom, desktop, resetSettings, setLayouts, settings, use } from './testSettings';
 import { useShareExport } from './useShareExport';
 import { useShareImport } from './useShareImport';
 
@@ -66,6 +66,17 @@ describe('importing a share code', () => {
         expect(settings.value).toEqual(before);
         p.reset();
         expect(p.resetting.value).toBe(false);
+    });
+
+    it('only with everything reset does the overlay follow later defaults again, and not after an undo', () => {
+        const p = use(useShareImport);
+        const reset = (skip: () => void) => { p.startReset(); skip(); p.apply(); return custom.value; };
+        expect(reset(() => { p.picks.dps.position = false; })).toBe(true);
+        expect(reset(() => {})).toBe(false);
+        custom.value = true;
+        expect(reset(() => {})).toBe(false);
+        p.undo();
+        expect(custom.value).toBe(true);
     });
 
     it('a region left out loses its position; 通用 never gets one', async () => {

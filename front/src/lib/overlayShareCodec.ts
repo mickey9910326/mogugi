@@ -2,7 +2,8 @@ import { withOldLayouts } from './overlayLegacy';
 import { defaultAiVoice, defaultOverlaySettings, isOldSettings, normalizeOverlaySettings, SETTINGS_VERSION, upgradeSettings, type OverlaySettings } from './overlaySettings';
 import { itemsToShare, withReadySounds, withSounds } from './overlaySections';
 import type { OverlayLayout } from './overlayProtocol';
-import { layoutOf } from './overlayComponents';
+import { FIXED_FRAMES, layoutOf } from './overlayComponents';
+import { sameLayout } from './overlayLayout';
 import { deflateToBase64Url, inflateText } from './deflateText';
 
 export const SHARE_PREFIX = 'mogugi-overlay:';
@@ -66,7 +67,8 @@ export async function encodeShare(
     delete voice.own;
     const outLayouts: Record<string, OverlayLayout> = {};
     for (const [id, l] of Object.entries(layouts ?? {})) {
-        if (id !== 'cc' && l) outLayouts[id] = l;
+        // A frame at its default takes no room in the string; the receiver has the same default.
+        if (id !== 'cc' && l && !(FIXED_FRAMES.includes(id) && !l.frame && sameLayout(l, layoutOf(id, {})))) outLayouts[id] = l;
     }
     // A legacy cc record is the BOSS position; carry it as ccBoss since cc itself is not exported.
     if (layouts?.cc && !layouts.ccBoss) outLayouts.ccBoss = layoutOf('ccBoss', layouts);

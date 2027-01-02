@@ -1,4 +1,5 @@
 import { normalizeMembers, type MemberFilter } from './memberFilter';
+import { OLD_SETTINGS } from './overlayLegacy';
 import { loadSetting, saveSetting } from './settingsStorage';
 import {
     BALL_ITEM, cleanTextLook, type TextLook, defaultCcSection, defaultCooldownSection, defaultDpsLook, defaultFieldLook, defaultGeneral, normalizeCcSection,
@@ -361,13 +362,25 @@ export function upgradeSettings(s: OverlaySettings): OverlaySettings {
 }
 
 const KEY = 'overlay';
+const CUSTOM = 'overlayCustom';
 const isAny = (_v: unknown): _v is unknown => true;
 
+const stored = (): unknown => loadSetting<unknown>(KEY, null, isAny) ?? null;
+
+/** False while the player has changed nothing of the overlay: it then follows the defaults of each version. */
+export const loadOverlayCustom = (): boolean =>
+    loadSetting(CUSTOM, stored() !== null, (v): v is boolean => typeof v === 'boolean');
+export const saveOverlayCustom = (on: boolean): void => saveSetting(CUSTOM, on);
+
 export function loadOverlaySettings(): OverlaySettings {
-    const saved = loadSetting<unknown>(KEY, null, isAny);
+    const saved = stored();
+    const custom = loadOverlayCustom();
+    if (custom && saved === null) return upgradeSettings(normalizeOverlaySettings(OLD_SETTINGS));
     const old = typeof saved !== 'object' || saved === null || (saved as { v?: unknown }).v !== SETTINGS_VERSION;
     if (old) return defaultOverlaySettings();
     const s = normalizeOverlaySettings(saved);
+    // Teammates and the voice are the player's own and no reason to stay with old defaults.
+    if (!custom) return { ...defaultOverlaySettings(), members: s.members, voice: s.voice };
     return isOldSettings(saved) ? upgradeSettings(s) : s;
 }
 

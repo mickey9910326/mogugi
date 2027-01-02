@@ -4,7 +4,7 @@ import {
     REGIONS, applyOps, mergeImport, undoOps, type Layouts, type RegionId, type RegionPick,
 } from '@/lib/overlayShareMerge';
 import { defaultOverlaySettings, type OverlaySettings } from '@/lib/overlaySettings';
-import { overlaySettings, updateOverlaySettings } from '../../overlay/overlayLink';
+import { overlayCustom, overlaySettings, setOverlayCustom, updateOverlaySettings } from '../../overlay/overlayLink';
 import { useOverlayState } from '../../overlay/useOverlayState';
 
 /** A reset leaves only the AI voice, which took a download and time to make. */
@@ -25,7 +25,7 @@ export function useShareImport() {
 
     let seq = 0;
     // Taken at apply time; dropped when the dialog closes.
-    let snapshot: { settings: OverlaySettings; layouts: Layouts; ops: ReturnType<typeof mergeImport> } | null = null;
+    let snapshot: { settings: OverlaySettings; layouts: Layouts; ops: ReturnType<typeof mergeImport>; custom: boolean } | null = null;
 
     function reset() {
         seq++;
@@ -93,10 +93,12 @@ export function useShareImport() {
         const settingsBefore = JSON.parse(JSON.stringify(overlaySettings.value)) as OverlaySettings;
         const r = mergeImport(settingsBefore, JSON.parse(JSON.stringify(layouts)) as Layouts, p, eff,
             resetting.value ? kept(p.settings, settingsBefore) : undefined);
-        snapshot = { settings: settingsBefore, layouts: JSON.parse(JSON.stringify(layouts)) as Layouts, ops: r };
+        snapshot = { settings: settingsBefore, layouts: JSON.parse(JSON.stringify(layouts)) as Layouts, ops: r, custom: overlayCustom.value };
         replaceLayouts(r.saves, r.removes);
         // members stay local: an import never touches them.
-        updateOverlaySettings(s => { Object.assign(s, r.settings, { members: s.members }); });
+        updateOverlaySettings(s => { Object.assign(s, r.settings, { members: s.members }); }, true);
+        // With everything reset, the overlay follows the defaults of later versions again.
+        setOverlayCustom(!resetting.value || REGIONS.some(x => !eff[x.id]!.import || (x.hasPosition && !eff[x.id]!.position)));
         applied.value = {
             regions: REGIONS.filter(x => eff[x.id]!.import).length,
             withPos: REGIONS.filter(x => eff[x.id]!.import && eff[x.id]!.position).length,
@@ -108,7 +110,8 @@ export function useShareImport() {
         const u = undoOps(snapshot.layouts, applyOps(snapshot.layouts, snapshot.ops));
         replaceLayouts(u.saves, u.removes);
         const before = snapshot.settings;
-        updateOverlaySettings(s => { Object.assign(s, JSON.parse(JSON.stringify(before)), { members: s.members }); });
+        updateOverlaySettings(s => { Object.assign(s, JSON.parse(JSON.stringify(before)), { members: s.members }); }, true);
+        setOverlayCustom(snapshot.custom);
         undone.value = true;
     }
     return {

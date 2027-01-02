@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { settingsStorage } from '@/lib/settingsStorage';
 import {
-    DEFAULT_CC_LIST, DEFAULT_CHART_HIDDEN, DEFAULT_SELF_CC_LIST, DEFAULT_SELF_CHART_HIDDEN, loadChartHidden, loadSelfChartHidden,
+    DEFAULT_CC_LIST, DEFAULT_CHART_HIDDEN, DEFAULT_SELF_CC_LIST, DEFAULT_SELF_CHART_HIDDEN, forgetTracking, loadChartHidden, loadSelfChartHidden,
     loadSelfTracked, loadTracked, saveChartHidden, saveSelfChartHidden, saveSelfTracked, saveTracked,
 } from '@/lib/ccTracking';
 
@@ -44,4 +44,6 @@ export function resetCCTracking() {
     setChartHiddenCCIds(new Set(DEFAULT_CHART_HIDDEN));
     setSelfTrackedCCIds([...DEFAULT_SELF_CC_LIST]);
     setSelfChartHiddenCCIds(new Set(DEFAULT_SELF_CHART_HIDDEN));
+    // Not stored, the lists follow the defaults of later versions.
+    forgetTracking(settingsStorage);
 }

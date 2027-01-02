@@ -54,6 +54,11 @@ describe('overlayShareCodec', () => {
         expect(r.ok && [r.payload.settings.misc, r.payload.settings.burst]).toEqual([s.misc, s.burst]);
     });
 
+    it('leaves out the frames at their default', async () => {
+        const dps = { ...layoutOf('dps', {}), x: -30 };
+        const r = await decodeShare(await encodeShare(sample(), { dps, ccSelf: layoutOf('ccSelf', {}), ccParty: layoutOf('ccParty', {}) }));
+        expect(r.ok && r.payload.layouts).toEqual({ dps });
+    });
     it('exports a legacy cc record as ccBoss and never exports cc', async () => {
         const cc = { enabled: true, anchor: 'tr', x: -40, y: 60, width: 250, maxRows: 5 } as OverlayLayout;
         const r = await decodeShare(await encodeShare(sample(), { cc, dps: L.dps }));

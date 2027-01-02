@@ -51,7 +51,10 @@ export function loadSkillCcModel(s: Storage): SkillCcModel {
 }
 
 export function saveSkillCcModel(s: Storage, m: SkillCcModel): void {
-    s.setItem(MODEL_KEY, JSON.stringify(m));
+    const text = JSON.stringify(m);
+    // Not stored, the lists follow the defaults of later versions.
+    if (text === JSON.stringify(defaultSkillCcModel())) s.removeItem(MODEL_KEY);
+    else s.setItem(MODEL_KEY, text);
 }
 
 /** Common first, then the arcana's lists, deduped by canonical CC id (first occurrence kept). */
