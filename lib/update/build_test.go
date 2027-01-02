@@ -55,7 +55,7 @@ func TestBuildFeedKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := f.App.Files[0]
-	if e.Name != "mogugi_0.7.0.exe" || e.URL != "https://cdn.moguforge.com/mogugi/v0.7.0/mogugi_0.7.0.exe" ||
+	if e.Name != "mogugi.exe" || e.URL != "https://cdn.moguforge.com/mogugi/v0.7.0/mogugi.exe" ||
 		e.Size != 11 || e.SHA256 != sum([]byte("MZ-fake-exe")) {
 		t.Fatalf("bad exe file %+v", e)
 	}
@@ -142,7 +142,7 @@ func TestVerifyMissingOrWrongFile(t *testing.T) {
 	in, _, _ := fixture(t)
 	f, _ := BuildFeed(in)
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "mogugi_0.7.0.exe"), []byte("MZ-fake-exe"))
+	writeFile(t, filepath.Join(dir, "mogugi.exe"), []byte("MZ-fake-exe"))
 	writeFile(t, filepath.Join(dir, "gamedata", "mabi_tw.sqlite"), []byte("aaaa-data"))
 	if _, err := VerifyFiles(f, dir); err == nil {
 		t.Fatal("missing icons must fail")
@@ -152,7 +152,7 @@ func TestVerifyMissingOrWrongFile(t *testing.T) {
 	if err != nil || len(ups) != 3 {
 		t.Fatalf("ok case: %v %v", ups, err)
 	}
-	if ups[0].Key != "mogugi/v0.7.0/mogugi_0.7.0.exe" {
+	if ups[0].Key != "mogugi/v0.7.0/mogugi.exe" {
 		t.Fatalf("key %q", ups[0].Key)
 	}
 	writeFile(t, filepath.Join(dir, "gamedata", "mabi_tw.sqlite"), []byte("aaaa-DATA"))

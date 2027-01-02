@@ -294,11 +294,12 @@ Write-Step "Packaging..."
 $distDir = "dist"
 if (-not (Test-Path $distDir)) { New-Item -ItemType Directory -Path $distDir | Out-Null }
 
-$releaseExe = "mogugi_$Version.exe"
+# No version in the name; lib/update/build.go signs the same one.
+$releaseExe = "mogugi.exe"
 $releaseZip = "$distDir/mogugi_$Version.zip"
 
 # Drop the previous zip, and any standalone exe left by older releases (zip only now).
-foreach ($stale in @($releaseZip, "$distDir/$releaseExe")) {
+foreach ($stale in @($releaseZip, "$distDir/mogugi_$Version.exe")) {
     if (-not (Test-Path $stale)) { continue }
     try {
         Remove-Item $stale -Force

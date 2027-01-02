@@ -52,7 +52,7 @@ MOGUGI 的 release note 是寫給**一般玩家**看的，不是給開發者。�
 
 ## 發布流程（參考）
 
-1. `release.ps1` 產生 `dist/mogugi_<version>.zip`（內含 exe 與 `gamedata/` 資料夾）與簽好章的 `dist/update.json`（見下方「自動更新」）。
+1. `release.ps1` 產生 `dist/mogugi_<version>.zip`（內含 `mogugi.exe` 與 `gamedata/` 資料夾，exe 檔名不帶版本號）與簽好章的 `dist/update.json`（見下方「自動更新」）。
 2. **先把 release note 草稿貼給使用者確認。**
 3. `git tag vX.Y.Z` → `git push github master` → `git push github vX.Y.Z`。
 4. `gh release create vX.Y.Z <zip> dist/update.json --title "vX.Y.Z" --notes-file <note>`。

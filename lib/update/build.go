@@ -60,7 +60,7 @@ func BuildFeed(in BuildInput) (Feed, error) {
 	if err != nil {
 		return Feed{}, err
 	}
-	name := "mogugi_" + in.AppVersion + ".exe"
+	const name = "mogugi.exe" // as in the zip, see release.ps1
 	notes, err := os.ReadFile(in.NotesPath)
 	if err != nil {
 		return Feed{}, err

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Mirrors release.ps1: mogugi_X.exe at the zip root, gamedata/ beside it.
+// Mirrors release.ps1: mogugi.exe at the zip root, gamedata/ beside it.
 func TestVerifyFilesOnReleaseZipLayout(t *testing.T) {
 	in, _, _ := fixture(t)
 	f, err := BuildFeed(in)
@@ -34,7 +34,7 @@ func TestVerifyFilesOnReleaseZipLayout(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	add("mogugi_0.7.0.exe", in.ExePath)
+	add("mogugi.exe", in.ExePath)
 	for _, n := range []string{"manifest.json", "mabi_tw.sqlite", "icons.sqlite"} {
 		add("gamedata/"+n, filepath.Join(in.GameDataDir, n))
 	}
