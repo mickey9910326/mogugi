@@ -82,6 +82,7 @@ var OpCodeStringMap = map[uint32]string{
 	0xAF9A: "OpcodeActiveChart",
 	0xAF9B: "OpcodeCardDeck",
 	0xAFCC: "OpcodeMissionStart",
+	0xAFF1: "OpcodePartyLootSolo",
 	0xAFF5: "OpcodePartyLootStart",
 	0xAFF6: "OpcodePartyLootOwn",
 	0xAFFA: "OpcodePartyLootResult",

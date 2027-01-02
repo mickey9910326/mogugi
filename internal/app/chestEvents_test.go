@@ -258,6 +258,43 @@ func TestPartyChestStates(t *testing.T) {
 	}
 }
 
+// Alone in the dungeon nothing is shared out: one packet lists it all, as in
+// the 2027-01-02 布里萊赫 capture.
+func TestPartyChestSolo(t *testing.T) {
+	solo := func(at time.Time) *packet.GamePacket {
+		return &packet.GamePacket{At: at, Op: packet.OpcodePartyLootSolo, Id: chestOwner, Msg: packet.Message{packet.NewMessageElemInt(2),
+			gmStr("id:5100330 count:2"), packet.NewMessageElemInt(2), gmStr("id:4090042"), packet.NewMessageElemInt(1)}}
+	}
+	p := newEventPublisherForTest(t)
+	p.ownerName = "我"
+	p.handlePacket(fiveItems(ms(0)))
+	p.handlePacket(solo(ms(10)))
+	p.handlePacket(lootResult(ms(20), 0, "A")) // a late one of another chest
+	evs := partyEvents(p)
+	if len(evs) != 2 {
+		t.Fatalf("got %d states, want 2", len(evs))
+	}
+	want := []event.PartyChestItem{{ItemClass: 5100330, Count: 2, Winner: "我"}, {ItemClass: 4090042, Count: 1, Winner: "我"}}
+	got := evs[1]
+	if got.Id != fmt.Sprint(chestOwner) || got.At != ms(10).Unix() || !got.Done || fmt.Sprint(got.Members) != fmt.Sprint([]string{got.Id}) || fmt.Sprint(got.Items) != fmt.Sprint(want) {
+		t.Fatalf("solo = %+v", got)
+	}
+
+	p = newEventPublisherForTest(t)
+	p.handlePacket(solo(ms(0)))
+	if evs := partyEvents(p); len(evs) != 1 || evs[0].Done {
+		t.Fatalf("without a name nobody is told to have won: %+v", evs)
+	}
+
+	p = newEventPublisherForTest(t)
+	cut := solo(ms(0))
+	cut.Msg = cut.Msg[:3]
+	p.handlePacket(cut)
+	if n := len(partyEvents(p)); n != 0 {
+		t.Fatalf("cut packet published %d states", n)
+	}
+}
+
 func TestPartyChestOwnBeforeLastWinner(t *testing.T) {
 	p := newEventPublisherForTest(t)
 	p.handlePacket(fiveItems(ms(0)))
