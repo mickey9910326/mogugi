@@ -3,7 +3,8 @@
 
     pip install boto3
 
-    # mirror a built release (the same keys discord-release.yml writes)
+    # mirror the zip of a built release (the same key discord-release.yml writes);
+    # the files of the update feed are published by that workflow alone
     python tools/r2-upload.py release 0.5.5
 
     # anything else
@@ -88,14 +89,11 @@ def upload(s3, src: Path, key: str, content_type: str, cache_control: str) -> No
 
 
 def cmd_release(args) -> int:
-    dist = Path(args.dist)
-    s3 = client()
-    for suffix in (".exe", ".zip"):
-        src = dist / f"mogugi_{args.version}{suffix}"
-        if not src.is_file():
-            sys.exit(f"not found: {src} (run release.ps1 first)")
-        ct = guess_type(src)
-        upload(s3, src, f"mogugi/v{args.version}/{src.name}", ct, IMMUTABLE)
+    src = Path(args.dist) / f"mogugi_{args.version}.zip"
+    if not src.is_file():
+        sys.exit(f"not found: {src} (run release.ps1 first)")
+    # Not guess_type: Windows may name zip files x-zip-compressed.
+    upload(client(), src, f"mogugi/v{args.version}/{src.name}", "application/zip", IMMUTABLE)
     return 0
 
 
@@ -123,7 +121,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    rel = sub.add_parser("release", help="mirror dist/mogugi_<version>.exe and .zip")
+    rel = sub.add_parser("release", help="mirror dist/mogugi_<version>.zip")
     rel.add_argument("version", help="e.g. 0.5.5")
     rel.add_argument("--dist", default="dist")
     rel.set_defaults(func=cmd_release)
